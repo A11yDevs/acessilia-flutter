@@ -1,0 +1,80 @@
+# Documentação — Acessilia RFW (Server-Driven UI)
+
+O projeto **Acessilia** utiliza o pacote oficial **[Remote Flutter Widgets (`rfw`)](https://pub.dev/packages/rfw)** da equipe Flutter combinado com um servidor HTTP em **Dart Shelf**, com foco em acessibilidade (`Semantics`), cache local e fallback offline.
+
+## Índice
+
+- [Contrato RFW e Bibliotecas Locais](./sdui-contract.md)
+- [Servidor RFW (Dart Shelf API)](./server-api.md)
+- [Cliente Flutter com RFW (`app/`)](./flutter-engine.md)
+
+## Estrutura do Repositório
+
+```text
+acessilia-flutter/
+├── server/   # Servidor HTTP em Dart Shelf servindo templates .rfwtxt (acessilia_sdui_server)
+├── app/      # Aplicativo Flutter com rfw ^2.0.0 e bibliotecas de acessibilidade (acessilia_app)
+└── docs/     # Documentação do projeto
+```
+
+## Fluxo de Funcionamento
+
+```mermaid
+sequenceDiagram
+    participant App as Flutter App (RfwScreenPage)
+    participant Repo as RfwRepository
+    participant Cache as SharedPreferences
+    participant Server as Dart Shelf Server
+
+    App->>Repo: fetchScreen("home")
+    Repo->>Server: GET /api/v1/screens/home
+    alt Servidor disponível (200 OK)
+        Server-->>Repo: JSON { title, rfwtxt, initialData }
+        Repo->>Cache: Salva resposta em cache
+        Repo-->>App: RfwFetchResult(isFromCache: false)
+    else Falha de rede / timeout
+        Repo->>Cache: Busca último payload salvo
+        alt Cache encontrado
+            Cache-->>Repo: Payload em cache
+            Repo-->>App: RfwFetchResult(isFromCache: true)
+        else Sem cache (tela "home")
+            Repo-->>App: RfwFetchResult(isOfflineFallback: true)
+        end
+    end
+    App->>App: parseLibraryFile(rfwtxt) + Runtime.update()
+    App->>App: Renderiza via RemoteWidget
+```
+
+## Início Rápido
+
+### 1. Subir o servidor
+```powershell
+cd server
+dart pub get
+dart run bin/server.dart
+```
+O servidor sobe por padrão em `http://0.0.0.0:8080`.
+
+### 2. Executar o aplicativo Flutter
+```powershell
+cd app
+flutter pub get
+flutter run
+```
+
+Para apontar para outro endereço do servidor:
+```powershell
+flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8080
+```
+
+### 3. Executar análises e testes
+```powershell
+# server
+cd server
+dart test
+
+# app
+cd ..\app
+flutter analyze
+flutter test
+```
