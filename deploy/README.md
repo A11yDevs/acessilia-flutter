@@ -9,6 +9,7 @@ Este diretório contém a configuração para que o **próprio servidor** monito
 3. **Lock de concorrência (`flock`):** evita que duas atualizações rodem ao mesmo tempo.
 4. **Build antes do restart:** `docker compose build sdui-server` roda antes de substituir o container em produção. Se o build falhar, a versão antiga continua no ar.
 5. **Verificação `/health`:** após subir o novo container, o script valida `http://127.0.0.1:${PORT}/health`.
+6. **Retry automático:** o último commit implantado com sucesso fica em `/var/lib/acessilia-flutter/last-deployed`. Se build ou health falharem, o marcador não avança e o timer tenta de novo a cada 2 minutos até o deploy passar.
 
 ## Passo a passo no Servidor Linux
 

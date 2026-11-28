@@ -4,10 +4,14 @@ set -euo pipefail
 # Pull-based auto-deploy for Acessilia RFW Server.
 # Checks origin/main for new commits, builds the new Docker image BEFORE
 # replacing the running container, and verifies /health after startup.
+# Only advances the "last deployed" marker after a successful health check,
+# so failed deploys are retried automatically on the next timer tick.
 
 REPO_DIR="${REPO_DIR:-/opt/acessilia-flutter}"
 BRANCH="${BRANCH:-main}"
 LOCK_FILE="${LOCK_FILE:-/tmp/acessilia-flutter-deploy.lock}"
+STATE_DIR="${STATE_DIR:-/var/lib/acessilia-flutter}"
+STATE_FILE="${STATE_FILE:-$STATE_DIR/last-deployed}"
 LOG_PREFIX="[acessilia-flutter-deploy]"
 
 exec 9>"$LOCK_FILE"
@@ -28,16 +32,20 @@ fi
 
 PORT="${PORT:-8080}"
 
+mkdir -p "$STATE_DIR"
+LAST_DEPLOYED="$(cat "$STATE_FILE" 2>/dev/null || true)"
+
 git fetch origin "$BRANCH" --quiet
 
-LOCAL_HASH="$(git rev-parse HEAD)"
 REMOTE_HASH="$(git rev-parse "origin/$BRANCH")"
 
-if [[ "$LOCAL_HASH" == "$REMOTE_HASH" ]]; then
+# Só considera "já implantado" o último commit que passou no build E no health.
+# Se um deploy falhar, o marcador não avança e o timer tenta de novo.
+if [[ "$LAST_DEPLOYED" == "$REMOTE_HASH" ]]; then
   exit 0
 fi
 
-echo "$LOG_PREFIX Novo commit detectado ($LOCAL_HASH -> $REMOTE_HASH). Atualizando..."
+echo "$LOG_PREFIX Novo commit detectado (${LAST_DEPLOYED:-<nenhum>} -> $REMOTE_HASH). Atualizando..."
 
 # Garante fast-forward limpo sem merge acidental
 git pull --ff-only origin "$BRANCH"
@@ -61,9 +69,12 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [[ "$HEALTH_OK" == "1" ]]; then
+  printf '%s\n' "$REMOTE_HASH" > "$STATE_FILE.tmp"
+  mv "$STATE_FILE.tmp" "$STATE_FILE"
   echo "$LOG_PREFIX Deploy concluído com sucesso! Commit ativo: $REMOTE_HASH"
 else
   echo "$LOG_PREFIX ALERTA: /health não respondeu após o deploy do commit $REMOTE_HASH" >&2
+  echo "$LOG_PREFIX O marcador $STATE_FILE não foi atualizado; nova tentativa no próximo ciclo." >&2
   exit 1
 fi
 
