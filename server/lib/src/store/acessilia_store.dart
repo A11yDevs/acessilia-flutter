@@ -1,11 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
-/// In-memory store replicating the core backend domain of acessilia-ufg
+/// Persistent JSON-backed store replicating the core backend domain of acessilia-ufg
 /// (accessibility preferences, materials + TTS chunks, webhooks, and SSE notifications).
 class AcessiliaStore {
-  AcessiliaStore() {
-    _seedData();
+  AcessiliaStore({String? storagePath, bool enablePersistence = true})
+      : _storageFile = enablePersistence
+            ? File(
+                storagePath ??
+                    Platform.environment['DATA_FILE'] ??
+                    'data/acessilia_db.json',
+              )
+            : null {
+    _loadOrSeed();
   }
+
+  final File? _storageFile;
 
   final Map<String, Map<String, dynamic>> _preferencesByUser =
       <String, Map<String, dynamic>>{};
@@ -19,6 +30,65 @@ class AcessiliaStore {
 
   Stream<Map<String, dynamic>> get notificationsStream =>
       _notificationController.stream;
+
+  void _loadOrSeed() {
+    final file = _storageFile;
+    if (file != null && file.existsSync()) {
+      try {
+        final raw = jsonDecode(file.readAsStringSync());
+        if (raw is Map<String, dynamic>) {
+          final prefs = raw['preferences'];
+          if (prefs is Map) {
+            prefs.forEach((key, value) {
+              if (value is Map) {
+                _preferencesByUser[key.toString()] =
+                    Map<String, dynamic>.from(value);
+              }
+            });
+          }
+          final mats = raw['materials'];
+          if (mats is List) {
+            for (final item in mats) {
+              if (item is Map) {
+                _materials.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+          final jobs = raw['jobs'];
+          if (jobs is Map) {
+            jobs.forEach((key, value) {
+              if (value is Map) {
+                _jobsByExternalId[key.toString()] =
+                    Map<String, dynamic>.from(value);
+              }
+            });
+          }
+          if (_preferencesByUser.isNotEmpty && _materials.isNotEmpty) {
+            return;
+          }
+        }
+      } catch (_) {
+        // If file is corrupted or unreadable, fall back to seed data.
+      }
+    }
+
+    _seedData();
+    _persist();
+  }
+
+  void _persist() {
+    final file = _storageFile;
+    if (file == null) return;
+    if (!file.parent.existsSync()) {
+      file.parent.createSync(recursive: true);
+    }
+    final payload = <String, dynamic>{
+      'preferences': _preferencesByUser,
+      'materials': _materials,
+      'jobs': _jobsByExternalId,
+    };
+    file.writeAsStringSync(jsonEncode(payload));
+  }
 
   void _seedData() {
     _preferencesByUser['default'] = <String, dynamic>{
@@ -83,6 +153,7 @@ class AcessiliaStore {
       current['preferredDownloadFormat'] = prefs['preferredDownloadFormat'];
     }
     _preferencesByUser[userId] = current;
+    _persist();
   }
 
   List<Map<String, dynamic>> listMaterials() =>
@@ -133,6 +204,8 @@ class AcessiliaStore {
             status == 'COMPLETED' ? 'AGUARDANDO_REVISAO' : 'ERRO';
       }
     }
+
+    _persist();
 
     emitNotification(<String, dynamic>{
       'type': 'JOB_$status',

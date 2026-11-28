@@ -1,11 +1,13 @@
 import 'dart:convert';
 
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
+import 'package:acessilia_sdui_server/src/store/acessilia_store.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final handler = createSduiRouter().call;
+  final handler =
+      createSduiRouter(store: AcessiliaStore(enablePersistence: false)).call;
 
   test('GET /health returns 200 ok', () async {
     final response = await handler(
