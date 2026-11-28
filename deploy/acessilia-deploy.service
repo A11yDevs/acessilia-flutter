@@ -1,0 +1,11 @@
+[Unit]
+Description=Acessilia RFW Server Pull-Based Auto Deploy
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/acessilia-flutter
+ExecStart=/bin/bash /opt/acessilia-flutter/deploy/auto-deploy.sh
+StandardOutput=journal
+StandardError=journal
