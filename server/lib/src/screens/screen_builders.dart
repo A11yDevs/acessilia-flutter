@@ -65,16 +65,11 @@ widget root = Center(
           textAlign: "center",
         ),
         SizedBox(height: 32.0),
-        AccessibleSemantics(
-          label: "Entrar na sua conta",
-          hint: "Toque para acessar a tela de login",
-          isButton: true,
-          child: ElevatedButton(
-            onPressed: event "navigate" { screenId: "login" },
-            child: Padding(
-              padding: [16.0, 12.0],
-              child: Text(text: "Entrar na sua conta"),
-            ),
+        ElevatedButton(
+          onPressed: event "navigate" { screenId: "login" },
+          child: Padding(
+            padding: [16.0, 12.0],
+            child: Text(text: "Entrar na sua conta"),
           ),
         ),
       ],
