@@ -7,8 +7,8 @@ set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/opt/acessilia-flutter}"
 BRANCH="${BRANCH:-main}"
-LOCK_FILE="${LOCK_FILE:-/tmp/acessilia-deploy.lock}"
-LOG_PREFIX="[acessilia-deploy]"
+LOCK_FILE="${LOCK_FILE:-/tmp/acessilia-flutter-deploy.lock}"
+LOG_PREFIX="[acessilia-flutter-deploy]"
 
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
@@ -46,13 +46,21 @@ git pull --ff-only origin "$BRANCH"
 echo "$LOG_PREFIX Construindo nova imagem Docker..."
 docker compose build sdui-server
 
-# Sobe o container atualizado
+# Sobe/reconcilia os serviços e remove containers órfãos (ex.: Caddy antigo).
+# O Apache do host continua sendo o único ponto de entrada externo.
 echo "$LOG_PREFIX Reiniciando serviço sdui-server na porta $PORT..."
-docker compose up -d --remove-orphans sdui-server
+docker compose up -d --remove-orphans
 
-# Verifica saúde do serviço após subir
-sleep 2
-if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null; then
+# Verifica saúde do serviço após subir (tenta por até 30s)
+HEALTH_OK=0
+for _ in $(seq 1 30); do
+  if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
+    HEALTH_OK=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$HEALTH_OK" == "1" ]]; then
   echo "$LOG_PREFIX Deploy concluído com sucesso! Commit ativo: $REMOTE_HASH"
 else
   echo "$LOG_PREFIX ALERTA: /health não respondeu após o deploy do commit $REMOTE_HASH" >&2

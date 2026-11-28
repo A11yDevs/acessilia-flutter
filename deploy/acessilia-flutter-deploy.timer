@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Acessilia Flutter RFW Auto Deploy every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+Unit=acessilia-flutter-deploy.service
+
+[Install]
+WantedBy=timers.target

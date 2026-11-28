@@ -24,4 +24,6 @@ O `rfw` padrão (`createCoreWidgets` / `createMaterialWidgets`) não expõe `Sem
 
 - **Cache:** Toda resposta `200 OK` é salva no `SharedPreferences` (`rfw_cache_<screenId>`).
 - **Offline:** Se o servidor estiver inacessível, `RfwRepository` tenta o cache local; para a tela `home` sem cache, exibe um template `.rfwtxt` embutido de **Modo Offline**.
-- **URL Base:** `http://10.0.2.2:8080` no Android e `http://localhost:8080` nas demais plataformas, configurável via `--dart-define=SDUI_BASE_URL=...`.
+- **URL Base (desenvolvimento):** `http://10.0.2.2:8080` no Android e `http://localhost:8080` nas demais plataformas.
+- **URL Base (produção):** `--dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app` (sem barra final; o repositório anexa `/api/v1/...`). Como produção usa HTTPS, não são necessárias exceções de ATS (iOS) nem cleartext (Android); o `INTERNET` do Android já está no manifest principal.
+- **iOS local:** `NSAllowsLocalNetworking` está habilitado apenas para facilitar testes em `http://localhost`; para o domínio público o TLS padrão é usado.

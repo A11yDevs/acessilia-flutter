@@ -17,24 +17,39 @@ Este diretório contém a configuração para que o **próprio servidor** monito
    sudo git clone https://github.com/A11yDevs/acessilia-flutter.git /opt/acessilia-flutter
    cd /opt/acessilia-flutter
    cp .env.example .env
-   # Edite .env se quiser trocar PORT=8080
+   # Ajuste PORT apenas se 8080 já estiver em uso no host
    chmod +x deploy/auto-deploy.sh
    ```
 
-2. **Suba o container inicial:**
+2. **Suba o container inicial do servidor:**
    ```bash
    docker compose up -d --build
    ```
 
 3. **Ative o verificador automático (Systemd Timer a cada 2 minutos):**
    ```bash
-   sudo cp deploy/acessilia-deploy.service /etc/systemd/system/
-   sudo cp deploy/acessilia-deploy.timer /etc/systemd/system/
+   sudo cp deploy/acessilia-flutter-deploy.service /etc/systemd/system/
+   sudo cp deploy/acessilia-flutter-deploy.timer /etc/systemd/system/
    sudo systemctl daemon-reload
-   sudo systemctl enable --now acessilia-deploy.timer
+   sudo systemctl enable --now acessilia-flutter-deploy.timer
    ```
 
 4. **Acompanhar logs:**
    ```bash
-   journalctl -u acessilia-deploy.service -f
+   journalctl -u acessilia-flutter-deploy.service -f
    ```
+
+## Acesso externo em produção (Apache reverse proxy)
+
+O firewall da rede libera apenas a porta **80** para fora e ela já é usada pelo Apache. Por isso o servidor RFW **não abre portas públicas**: ele fica em `127.0.0.1:${PORT}` e o Apache já existente encaminha um subcaminho.
+
+- URL pública: `https://www.acessilia3.inf.ufg.br/app/`
+- Mapeamento (o Apache remove o prefixo `/app/`):
+  `https://www.acessilia3.inf.ufg.br/app/api/v1/screens/home` → `http://127.0.0.1:8080/api/v1/screens/home`
+- Configuração de exemplo para colar no VirtualHost que atende o domínio: [`apache-acessilia.conf`](./apache-acessilia.conf).
+- Habilite os módulos (Debian/Ubuntu): `sudo a2enmod proxy proxy_http headers` e recarregue o Apache.
+- Health público: `https://www.acessilia3.inf.ufg.br/app/health`.
+- Nenhuma porta nova precisa ser liberada no firewall; o Apache já é o ponto de entrada.
+
+> Ajuste `PORT` no `.env` se `8080` já estiver em uso no host e mantenha a mesma porta no `ProxyPass` do Apache.
+> Se o Apache rodar em container, `127.0.0.1` não funciona: coloque os serviços na mesma rede Docker e use `sdui-server:8080` no `ProxyPass`.

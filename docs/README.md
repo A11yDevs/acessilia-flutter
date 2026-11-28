@@ -67,7 +67,28 @@ Para apontar para outro endereço do servidor:
 flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8080
 ```
 
-### 3. Executar análises e testes
+### 3. Produção (acesso externo via Apache)
+
+O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor RFW roda em `127.0.0.1:8080` e o Apache já existente publica o subcaminho `/app/`:
+
+```bash
+cp .env.example .env
+# Ajuste PORT apenas se 8080 estiver em uso
+docker compose up -d --build
+```
+
+Adicione o bloco de [`deploy/apache-acessilia.conf`](../deploy/apache-acessilia.conf) ao VirtualHost que atende `www.acessilia3.inf.ufg.br` e recarregue o Apache. A URL pública fica `https://www.acessilia3.inf.ufg.br/app/`.
+
+Gere o app apontando para esse endpoint (sem barra final):
+
+```powershell
+flutter build apk --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+flutter build ios --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+```
+
+Detalhes de deploy contínuo e proxy em [`deploy/README.md`](../deploy/README.md).
+
+### 4. Executar análises e testes
 ```powershell
 # server
 cd server

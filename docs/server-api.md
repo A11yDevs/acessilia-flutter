@@ -2,6 +2,8 @@
 
 O servidor (`acessilia_sdui_server`) é implementado em **Dart** puro utilizando `shelf` e `shelf_router`, servindo templates `.rfwtxt` e processando envios de formulários.
 
+Em produção, o servidor não é exposto diretamente: ele escuta em `127.0.0.1:${PORT}` e o **Apache** do host (o mesmo que já recebe o tráfego liberado pelo firewall) faz reverse proxy do subcaminho `/app/`, removendo o prefixo. Exemplo: `https://www.acessilia3.inf.ufg.br/app/api/v1/screens/home` → `http://127.0.0.1:8080/api/v1/screens/home`. Nenhuma porta nova é liberada no firewall.
+
 ## Arquivos Principais
 
 - `server/bin/server.dart`: ponto de entrada HTTP (`InternetAddress.anyIPv4`, porta `PORT` ou `8080`), logs e CORS.
