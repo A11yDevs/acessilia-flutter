@@ -29,6 +29,8 @@ class ScreenBuilders {
     switch (screenId) {
       case 'home':
         return _buildHomeScreen();
+      case 'login':
+        return _buildLoginScreen();
       case 'details':
         return _buildDetailsScreen(queryParams);
       case 'form':
@@ -41,74 +43,97 @@ class ScreenBuilders {
   static RfwScreenPayload _buildHomeScreen() {
     return const RfwScreenPayload(
       screenId: 'home',
-      title: 'Acessilia RFW',
+      title: 'Acessilia',
       rfwtxt: r'''
 import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
+widget root = Center(
+  child: Padding(
+    padding: [24.0],
+    child: Column(
+      mainAxisAlignment: "center",
+      crossAxisAlignment: "center",
+      children: [
+        SemanticHeader(
+          text: "Bem-vindo ao Acessilia",
+        ),
+        SizedBox(height: 12.0),
+        Text(
+          text: "Transformando documentos. Gerando acessibilidade.",
+          textAlign: "center",
+        ),
+        SizedBox(height: 32.0),
+        AccessibleSemantics(
+          label: "Entrar na sua conta",
+          hint: "Toque para acessar a tela de login",
+          isButton: true,
+          child: ElevatedButton(
+            onPressed: event "navigate" { screenId: "login" },
+            child: Padding(
+              padding: [16.0, 12.0],
+              child: Text(text: "Entrar na sua conta"),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildLoginScreen() {
+    return const RfwScreenPayload(
+      screenId: 'login',
+      title: 'Entrar na sua conta',
+      initialData: <String, Object>{
+        'form': <String, Object>{
+          'email': '',
+          'password': '',
+        },
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
 widget root = ListView(
-  padding: [16.0],
+  padding: [24.0],
   children: [
     SemanticHeader(
-      text: "Bem-vindo ao Acessilia",
+      text: "Acesse sua conta",
     ),
     SizedBox(height: 8.0),
     Text(
-      text: "Interface renderizada com Remote Flutter Widgets (RFW) oficial do Flutter.",
-      textDirection: "ltr",
+      text: "Informe seu e-mail institucional e senha para continuar.",
+    ),
+    SizedBox(height: 24.0),
+    AccessibleTextField(
+      label: "E-mail",
+      hint: "exemplo@ufg.br",
+      initialValue: data.form.email,
+      onChanged: event "fieldChanged" { key: "email" },
     ),
     SizedBox(height: 16.0),
-    AccessibleCard(
-      label: "Acessibilidade e Contraste. Componentes com suporte a Semantics e leitores de tela.",
-      hint: "Toque para ver detalhes",
-      onTap: event "navigate" { screenId: "details", id: "accessibility" },
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
-          Text(
-            text: "Acessibilidade & Semantics",
-            style: { fontSize: 18.0, fontWeight: "w600" },
-          ),
-          SizedBox(height: 8.0),
-          Text(
-            text: "Wrappers semânticos via LocalWidgetLibrary nativa.",
-          ),
-        ],
-      ),
+    AccessibleTextField(
+      label: "Senha",
+      hint: "Digite sua senha",
+      initialValue: data.form.password,
+      onChanged: event "fieldChanged" { key: "password" },
+    ),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "submit" { endpoint: "/api/v1/actions/submit" },
+      child: Text(text: "Entrar"),
     ),
     SizedBox(height: 12.0),
-    AccessibleCard(
-      label: "Formulários Dinâmicos. Envie dados estruturados para o servidor.",
-      hint: "Toque para ver detalhes",
-      onTap: event "navigate" { screenId: "details", id: "forms" },
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
-          Text(
-            text: "Formulários Dinâmicos",
-            style: { fontSize: 18.0, fontWeight: "w600" },
-          ),
-          SizedBox(height: 8.0),
-          Text(
-            text: "Campos interativos sincronizados com DynamicContent.",
-          ),
-        ],
-      ),
-    ),
-    SizedBox(height: 20.0),
-    Row(
-      mainAxisAlignment: "spaceBetween",
-      children: [
-        ElevatedButton(
-          onPressed: event "navigate" { screenId: "form" },
-          child: Text(text: "Abrir Formulário"),
-        ),
-        OutlinedButton(
-          onPressed: event "refresh" {},
-          child: Text(text: "Atualizar Tela"),
-        ),
-      ],
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );

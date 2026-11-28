@@ -28,8 +28,8 @@ void main() {
     final body =
         jsonDecode(await response.readAsString()) as Map<String, dynamic>;
     expect(body['screenId'], 'home');
-    expect(body['title'], 'Acessilia RFW');
-    expect(body['rfwtxt'], contains('widget root ='));
+    expect(body['title'], 'Acessilia');
+    expect(body['rfwtxt'], contains('Entrar na sua conta'));
   });
 
   test('GET /api/v1/screens/unknown returns 404', () async {
