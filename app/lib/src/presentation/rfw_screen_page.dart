@@ -176,13 +176,6 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(screen?.title ?? 'Carregando...'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Atualizar',
-            icon: const Icon(Icons.refresh),
-            onPressed: _isLoading ? null : _loadScreen,
-          ),
-        ],
       ),
       body: _buildBody(screen),
     );
