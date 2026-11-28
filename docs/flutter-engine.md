@@ -27,3 +27,10 @@ O `rfw` padrão (`createCoreWidgets` / `createMaterialWidgets`) não expõe `Sem
 - **URL Base (desenvolvimento):** `http://10.0.2.2:8080` no Android e `http://localhost:8080` nas demais plataformas.
 - **URL Base (produção):** `--dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app` (sem barra final; o repositório anexa `/api/v1/...`). Como produção usa HTTPS, não são necessárias exceções de ATS (iOS) nem cleartext (Android); o `INTERNET` do Android já está no manifest principal.
 - **iOS local:** `NSAllowsLocalNetworking` está habilitado apenas para facilitar testes em `http://localhost`; para o domínio público o TLS padrão é usado.
+
+## Formulários e acessibilidade
+
+- O evento `fieldChanged` com `key: "highContrast"` aplica `ColorScheme.highContrastLight` ao `MaterialApp`; o valor não é persistido entre execuções.
+- `AccessibleTextField` aceita `obscureText`, usado pelo campo de senha da tela `login`.
+- `submitForm` aceita somente os endpoints declarados no contrato e converte respostas HTTP não-2xx em `RfwSubmitException`, exibida ao usuário.
+- Falhas de rede, cache corrompido e payloads inválidos degradam para o template offline sem expor detalhes internos.

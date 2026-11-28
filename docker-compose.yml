@@ -11,6 +11,11 @@ services:
     environment:
       - PORT=${PORT:-8080}
       - DATA_FILE=/app/data/acessilia_db.json
+      - SDUI_BIND_ADDRESS=${SDUI_BIND_ADDRESS:-0.0.0.0}
+      - SDUI_ALLOWED_ORIGINS=${SDUI_ALLOWED_ORIGINS:-}
+      - SDUI_API_TOKEN=${SDUI_API_TOKEN:-}
+      - SDUI_WEBHOOK_TOKEN=${SDUI_WEBHOOK_TOKEN:-}
+      - BOT_ACESS_API_URL=${BOT_ACESS_API_URL:-https://www.acessilia3.inf.ufg.br}
     volumes:
       - ./server/data:/app/data
     restart: unless-stopped

@@ -33,10 +33,12 @@ class AcessiliaStore {
 
   void _loadOrSeed() {
     final file = _storageFile;
+    var loaded = false;
     if (file != null && file.existsSync()) {
       try {
         final raw = jsonDecode(file.readAsStringSync());
         if (raw is Map<String, dynamic>) {
+          loaded = true;
           final prefs = raw['preferences'];
           if (prefs is Map) {
             prefs.forEach((key, value) {
@@ -63,16 +65,28 @@ class AcessiliaStore {
               }
             });
           }
-          if (_preferencesByUser.isNotEmpty && _materials.isNotEmpty) {
-            return;
-          }
         }
       } catch (_) {
-        // If file is corrupted or unreadable, fall back to seed data.
+        loaded = false;
+        _preferencesByUser.clear();
+        _materials.clear();
+        _jobsByExternalId.clear();
       }
     }
 
-    _seedData();
+    if (!loaded) {
+      _seedData();
+    } else {
+      if (!_preferencesByUser.containsKey('default')) {
+        _seedPreferences();
+      }
+      if (_materials.isEmpty) {
+        _seedMaterials();
+      }
+      if (_jobsByExternalId.isEmpty) {
+        _seedJobs();
+      }
+    }
     _persist();
   }
 
@@ -90,14 +104,24 @@ class AcessiliaStore {
     file.writeAsStringSync(jsonEncode(payload));
   }
 
-  void _seedData() {
-    _preferencesByUser['default'] = <String, dynamic>{
-      'contrastMode': 'normal',
-      'fontSize': 16,
-      'dyslexiaFont': false,
-      'preferredDownloadFormat': 'HTML',
-    };
+  static const defaultPreferences = <String, Object>{
+    'contrastMode': 'normal',
+    'fontSize': 16,
+    'dyslexiaFont': false,
+    'preferredDownloadFormat': 'HTML',
+  };
 
+  void _seedData() {
+    _seedPreferences();
+    _seedMaterials();
+    _seedJobs();
+  }
+
+  void _seedPreferences() {
+    _preferencesByUser['default'] = Map<String, dynamic>.from(defaultPreferences);
+  }
+
+  void _seedMaterials() {
     _materials.addAll(<Map<String, dynamic>>[
       <String, dynamic>{
         'id': 1,
@@ -121,7 +145,9 @@ class AcessiliaStore {
             '<p>Materiais acadêmicos devem possuir texto selecionável, estrutura hierárquica e descrições alternativas.</p>',
       },
     ]);
+  }
 
+  void _seedJobs() {
     _jobsByExternalId['job-demo-1'] = <String, dynamic>{
       'externalJobId': 'job-demo-1',
       'materialId': 2,
@@ -130,9 +156,10 @@ class AcessiliaStore {
   }
 
   Map<String, dynamic> getPreferences([String userId = 'default']) {
-    return Map<String, dynamic>.from(
-      _preferencesByUser[userId] ?? _preferencesByUser['default']!,
-    );
+    final prefs = _preferencesByUser[userId] ?? _preferencesByUser['default'];
+    return prefs != null
+        ? Map<String, dynamic>.from(prefs)
+        : Map<String, dynamic>.from(defaultPreferences);
   }
 
   void savePreferences(
@@ -169,6 +196,12 @@ class AcessiliaStore {
   List<Map<String, dynamic>> createTtsChunksFromHtml(String html) {
     final stripped = html
         .replaceAll(RegExp(r'<[^>]+>'), '\n')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
         .split('\n')
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
@@ -221,5 +254,9 @@ class AcessiliaStore {
     if (!_notificationController.isClosed) {
       _notificationController.add(event);
     }
+  }
+
+  void dispose() {
+    _notificationController.close();
   }
 }

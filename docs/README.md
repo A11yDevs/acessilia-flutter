@@ -73,7 +73,8 @@ O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor
 
 ```bash
 cp .env.example .env
-# Ajuste PORT apenas se 8080 estiver em uso
+# Ajuste PORT se 8080 estiver em uso; SDUI_ALLOWED_ORIGINS,
+# SDUI_API_TOKEN e SDUI_WEBHOOK_TOKEN reforçam a segurança em produção
 docker compose up -d --build
 ```
 

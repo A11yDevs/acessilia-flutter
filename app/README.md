@@ -1,17 +1,33 @@
 # acessilia_app
 
-A new Flutter project.
+Cliente Flutter do Acessilia: telas Server-Driven UI renderizadas em tempo de
+execução com o pacote oficial [Remote Flutter Widgets (rfw)](https://pub.dev/packages/rfw).
 
-## Getting Started
+## Execução
 
-This project is a starting point for a Flutter application.
+```powershell
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+Para apontar para outro servidor:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8080
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Estrutura
+
+- `lib/main.dart`: tema Material 3 (com modo alto contraste) e widget raiz.
+- `lib/src/data/rfw_repository.dart`: busca HTTP, cache em `SharedPreferences` e fallback offline.
+- `lib/src/presentation/rfw_screen_page.dart`: runtime RFW, dados dinâmicos e eventos.
+- `lib/src/rfw/acessilia_local_widgets.dart`: widgets locais de acessibilidade e formulário.
+
+## Testes
+
+```powershell
+flutter analyze
+flutter test
+```
+
+A documentação completa está em [`../docs`](../docs/README.md).

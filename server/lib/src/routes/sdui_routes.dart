@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
@@ -7,10 +8,51 @@ import 'package:shelf_router/shelf_router.dart';
 import '../screens/screen_builders.dart';
 import '../store/acessilia_store.dart';
 
+String? _configuredToken(String? value) =>
+    value != null && value.isNotEmpty ? value : null;
+
+bool _isAuthorized(Request request, String? token) {
+  if (token == null) return true;
+  return request.headers['authorization'] == 'Bearer $token';
+}
+
+Response _unauthorized() => _jsonResponse(401, <String, dynamic>{
+      'error': 'Não autorizado.',
+    });
+
+String? _stringValue(Map<String, dynamic> data, String key) {
+  final value = data[key];
+  return value is String ? value : null;
+}
+
+/// Error-handling middleware that keeps internal exceptions out of responses.
+Middleware errorHandlerMiddleware() {
+  return (Handler innerHandler) {
+    return (Request request) async {
+      try {
+        return await innerHandler(request);
+      } catch (_) {
+        return _jsonResponse(500, <String, dynamic>{
+          'error': 'Erro interno do servidor.',
+        });
+      }
+    };
+  };
+}
+
 /// Builds the Shelf [Router] for the RFW SDUI + Acessilia backend API.
-Router createSduiRouter({AcessiliaStore? store}) {
+Router createSduiRouter({
+  AcessiliaStore? store,
+  String? apiToken,
+  String? webhookToken,
+}) {
   final router = Router();
   final dataStore = store ?? AcessiliaStore();
+  final effectiveApiToken =
+      _configuredToken(apiToken ?? Platform.environment['SDUI_API_TOKEN']);
+  final effectiveWebhookToken = _configuredToken(
+    webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN'],
+  );
 
   router.get('/health', (Request request) {
     return _jsonResponse(200, <String, dynamic>{
@@ -45,8 +87,8 @@ Router createSduiRouter({AcessiliaStore? store}) {
       });
     }
 
-    final name = (data['name'] as String? ?? '').trim();
-    final message = (data['message'] as String? ?? '').trim();
+    final name = _stringValue(data, 'name')?.trim() ?? '';
+    final message = _stringValue(data, 'message')?.trim() ?? '';
 
     if (name.isEmpty || message.isEmpty) {
       return _jsonResponse(422, <String, dynamic>{
@@ -57,19 +99,51 @@ Router createSduiRouter({AcessiliaStore? store}) {
 
     return _jsonResponse(200, <String, dynamic>{
       'ok': true,
-      'received': data,
+      'received': <String, Object>{
+        'name': name,
+        'message': message,
+        if (data['highContrast'] is bool)
+          'highContrast': data['highContrast'] as bool,
+      },
       'message': 'Obrigado, $name! Feedback recebido pelo servidor.',
+    });
+  });
+
+  router.post('/api/v1/actions/login', (Request request) async {
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+
+    final email = _stringValue(data, 'email')?.trim() ?? '';
+    final password = _stringValue(data, 'password') ?? '';
+
+    if (email.isEmpty || password.isEmpty || !email.contains('@')) {
+      return _jsonResponse(422, <String, dynamic>{
+        'ok': false,
+        'message': 'Informe um e-mail e uma senha válidos.',
+      });
+    }
+
+    return _jsonResponse(200, <String, dynamic>{
+      'ok': true,
+      'email': email,
+      'message': 'Credenciais recebidas. Autenticação completa em breve.',
     });
   });
 
   // --- Acessilia Backend Endpoints (espelhando acessilia-ufg) ---
 
   router.get('/api/v1/usuarios/preferencias', (Request request) {
+    if (!_isAuthorized(request, effectiveApiToken)) return _unauthorized();
     final userId = request.url.queryParameters['userId'] ?? 'default';
     return _jsonResponse(200, dataStore.getPreferences(userId));
   });
 
   router.post('/api/v1/usuarios/preferencias', (Request request) async {
+    if (!_isAuthorized(request, effectiveApiToken)) return _unauthorized();
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -120,8 +194,11 @@ Router createSduiRouter({AcessiliaStore? store}) {
   });
 
   router.get('/api/v1/notifications/stream', (Request request) {
+    if (!_isAuthorized(request, effectiveApiToken)) return _unauthorized();
+
     final controller = StreamController<List<int>>();
     late final StreamSubscription<Map<String, dynamic>> sub;
+    late final Timer heartbeat;
 
     controller.add(
       utf8.encode(
@@ -136,11 +213,21 @@ Router createSduiRouter({AcessiliaStore? store}) {
         }
       },
       onDone: () {
+        heartbeat.cancel();
         if (!controller.isClosed) controller.close();
       },
     );
 
+    heartbeat = Timer.periodic(const Duration(seconds: 30), (timer) {
+      if (controller.isClosed) {
+        timer.cancel();
+        return;
+      }
+      controller.add(utf8.encode(': keep-alive\n\n'));
+    });
+
     controller.onCancel = () {
+      heartbeat.cancel();
       sub.cancel();
     };
 
@@ -155,6 +242,7 @@ Router createSduiRouter({AcessiliaStore? store}) {
   });
 
   router.post('/api/v1/webhooks/bot-acess', (Request request) async {
+    if (!_isAuthorized(request, effectiveWebhookToken)) return _unauthorized();
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -162,8 +250,8 @@ Router createSduiRouter({AcessiliaStore? store}) {
       });
     }
 
-    final externalJobId = data['externalJobId'] as String?;
-    final status = data['status'] as String?;
+    final externalJobId = _stringValue(data, 'externalJobId');
+    final status = _stringValue(data, 'status');
 
     if (externalJobId == null ||
         externalJobId.isEmpty ||

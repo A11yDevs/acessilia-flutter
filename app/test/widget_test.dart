@@ -116,4 +116,69 @@ widget root = Column(
     expect(find.text('Modo Offline'), findsOneWidget);
     expect(find.text('Tentar Novamente'), findsOneWidget);
   });
+
+  testWidgets('AcessiliaApp applies high contrast theme on fieldChanged',
+      (WidgetTester tester) async {
+    final mockClient = MockClient((http.Request request) async {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'screenId': 'home',
+          'title': 'Contraste',
+          'initialData': <String, dynamic>{
+            'form': <String, dynamic>{'highContrast': false},
+          },
+          'rfwtxt': r'''
+import core.widgets;
+import core.material;
+import acessilia.forms;
+
+widget root = AccessibleSwitchTile(
+  title: "Alto contraste",
+  value: data.form.highContrast,
+  onChanged: event "fieldChanged" { key: "highContrast" },
+);
+''',
+        }),
+        200,
+      );
+    });
+
+    final repository = RfwRepository(
+      baseUrl: 'http://localhost:8080',
+      httpClient: mockClient,
+    );
+
+    await tester.pumpWidget(AcessiliaApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    final surfaceBefore =
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!.colorScheme.surface;
+
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+
+    final surfaceAfter =
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!.colorScheme.surface;
+    expect(surfaceAfter, isNot(surfaceBefore));
+  });
+
+  testWidgets('AcessiliaApp ignores corrupted cache and shows offline home',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'rfw_cache_home': '{json inválido',
+    });
+    final failingClient = MockClient((http.Request request) async {
+      throw const SocketException('Connection refused');
+    });
+
+    final repository = RfwRepository(
+      baseUrl: 'http://localhost:8080',
+      httpClient: failingClient,
+    );
+
+    await tester.pumpWidget(AcessiliaApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Modo Offline'), findsOneWidget);
+  });
 }

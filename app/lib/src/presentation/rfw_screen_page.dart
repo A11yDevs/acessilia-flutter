@@ -12,11 +12,13 @@ class RfwScreenPage extends StatefulWidget {
     required this.screenId,
     required this.repository,
     this.queryParams = const <String, String>{},
+    this.onHighContrastChanged,
   });
 
   final String screenId;
   final RfwRepository repository;
   final Map<String, String> queryParams;
+  final ValueChanged<bool>? onHighContrastChanged;
 
   @override
   State<RfwScreenPage> createState() => _RfwScreenPageState();
@@ -34,7 +36,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   static const LibraryName _mainName = LibraryName(<String>['main']);
 
   late final Runtime _runtime;
-  final DynamicContent _data = DynamicContent();
+  DynamicContent _data = DynamicContent();
   final Map<String, Object> _formValues = <String, Object>{};
 
   RfwFetchResult? _result;
@@ -85,8 +87,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             }
           }
         }
-        _data.update(entry.key, entry.value);
       }
+      _data = DynamicContent(result.screen.initialData);
 
       setState(() {
         _result = result;
@@ -109,7 +111,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
         final query = <String, String>{};
         for (final entry in arguments.entries) {
-          if (entry.key != 'screenId' && entry.value != null) {
+          if (entry.key != 'screenId' &&
+              entry.key != 'endpoint' &&
+              entry.value != null) {
             query[entry.key] = entry.value.toString();
           }
         }
@@ -135,6 +139,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         if (key != null && value != null) {
           _formValues[key] = value;
           _data.update('form', Map<String, Object>.from(_formValues));
+          if (key == 'highContrast' && value is bool) {
+            widget.onHighContrastChanged?.call(value);
+          }
         }
       case 'submit':
         final endpoint =
@@ -154,12 +161,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           SnackBar(content: Text(message)),
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        final message = error is RfwSubmitException
+            ? error.message
+            : error is ArgumentError
+                ? 'Endpoint de envio não permitido.'
+                : 'Erro de conexão ao enviar dados ao servidor.';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Erro de conexão ao enviar dados ao servidor.'),
-          ),
+          SnackBar(content: Text(message)),
         );
       }
     } finally {
@@ -196,7 +206,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               const Icon(Icons.cloud_off, size: 48),
               const SizedBox(height: 12),
               Text(
-                _error?.toString() ?? 'Erro ao carregar tela.',
+                _error == null
+                    ? 'Erro ao carregar tela.'
+                    : 'Não foi possível carregar a tela. Verifique a conexão e tente novamente.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),

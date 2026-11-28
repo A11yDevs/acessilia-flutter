@@ -4,6 +4,23 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+Object? _sanitizeValue(Object? value) {
+  if (value is Map) {
+    final result = <String, Object>{};
+    for (final entry in value.entries) {
+      final sanitized = _sanitizeValue(entry.value);
+      if (sanitized != null) {
+        result[entry.key.toString()] = sanitized;
+      }
+    }
+    return result;
+  }
+  if (value is List) {
+    return value.map(_sanitizeValue).whereType<Object>().toList();
+  }
+  return value;
+}
+
 /// Parsed RFW screen payload returned by the Dart Shelf server.
 class RfwScreenData {
   const RfwScreenData({
@@ -15,15 +32,20 @@ class RfwScreenData {
 
   factory RfwScreenData.fromJson(Map<String, dynamic> json) {
     final rawInitialData = json['initialData'];
+    final initialData = <String, Object>{};
+    if (rawInitialData is Map) {
+      for (final entry in rawInitialData.entries) {
+        final sanitized = _sanitizeValue(entry.value);
+        if (sanitized != null) {
+          initialData[entry.key.toString()] = sanitized;
+        }
+      }
+    }
     return RfwScreenData(
       screenId: json['screenId'] as String? ?? 'unknown',
       title: json['title'] as String? ?? '',
       rfwtxt: json['rfwtxt'] as String? ?? '',
-      initialData: rawInitialData is Map
-          ? rawInitialData.map(
-              (key, value) => MapEntry(key.toString(), value as Object),
-            )
-          : const <String, Object>{},
+      initialData: initialData,
     );
   }
 
@@ -46,6 +68,16 @@ class RfwFetchResult {
   final bool isOfflineFallback;
 }
 
+/// Error returned by the backend when a form submission is rejected.
+class RfwSubmitException implements Exception {
+  const RfwSubmitException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Fetches RFW templates from the backend with [SharedPreferences] cache
 /// and offline fallback.
 class RfwRepository {
@@ -57,9 +89,18 @@ class RfwRepository {
         _httpClient = httpClient ?? http.Client(),
         _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
+  static const allowedSubmitEndpoints = <String>{
+    '/api/v1/actions/submit',
+    '/api/v1/actions/login',
+  };
+
   final String baseUrl;
   final http.Client _httpClient;
   final Future<SharedPreferences> Function() _prefsProvider;
+
+  void dispose() {
+    _httpClient.close();
+  }
 
   static String _defaultBaseUrl() {
     const defined = String.fromEnvironment('SDUI_BASE_URL');
@@ -87,24 +128,23 @@ class RfwRepository {
           .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
-        final jsonMap = jsonDecode(response.body) as Map<String, dynamic>;
-        final screen = RfwScreenData.fromJson(jsonMap);
-        final prefs = await _prefsProvider();
-        await prefs.setString(cacheKey, response.body);
-        return RfwFetchResult(screen: screen);
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final screen = RfwScreenData.fromJson(decoded);
+          if (screen.screenId == screenId && screen.rfwtxt.isNotEmpty) {
+            final prefs = await _prefsProvider();
+            await prefs.setString(cacheKey, response.body);
+            return RfwFetchResult(screen: screen);
+          }
+        }
       }
     } catch (_) {
       // Fallback to cache or bundled offline RFW template below.
     }
 
-    final prefs = await _prefsProvider();
-    final cachedRaw = prefs.getString(cacheKey);
-    if (cachedRaw != null) {
-      final jsonMap = jsonDecode(cachedRaw) as Map<String, dynamic>;
-      return RfwFetchResult(
-        screen: RfwScreenData.fromJson(jsonMap),
-        isFromCache: true,
-      );
+    final cached = await _readCachedScreen(cacheKey);
+    if (cached != null) {
+      return cached;
     }
 
     if (screenId == 'home') {
@@ -121,6 +161,10 @@ class RfwRepository {
     String endpoint,
     Map<String, Object> payload,
   ) async {
+    if (!allowedSubmitEndpoints.contains(endpoint)) {
+      throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
+    }
+
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _httpClient
         .post(
@@ -132,13 +176,44 @@ class RfwRepository {
         )
         .timeout(const Duration(seconds: 5));
 
-    final decoded = jsonDecode(response.body);
-    if (decoded is Map<String, dynamic>) {
-      return decoded['message'] as String? ??
-          decoded['error'] as String? ??
-          'Resposta recebida do servidor.';
+    final message = _serverMessage(response.body);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return message ?? 'Resposta recebida do servidor.';
     }
-    return 'Resposta recebida do servidor.';
+    throw RfwSubmitException(
+      message ?? 'Não foi possível enviar os dados (${response.statusCode}).',
+    );
+  }
+
+  Future<RfwFetchResult?> _readCachedScreen(String cacheKey) async {
+    try {
+      final prefs = await _prefsProvider();
+      final cachedRaw = prefs.getString(cacheKey);
+      if (cachedRaw == null) return null;
+      final decoded = jsonDecode(cachedRaw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return RfwFetchResult(
+        screen: RfwScreenData.fromJson(decoded),
+        isFromCache: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _serverMessage(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final value = decoded['message'] ?? decoded['error'];
+        if (value is String && value.isNotEmpty) {
+          return value;
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
   }
 
   String _cacheKey(String screenId, Map<String, String> queryParams) {

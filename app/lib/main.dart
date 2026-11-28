@@ -8,11 +8,24 @@ void main() {
 }
 
 /// Root Flutter application powered by Remote Flutter Widgets (RFW).
-class AcessiliaApp extends StatelessWidget {
+class AcessiliaApp extends StatefulWidget {
   AcessiliaApp({super.key, RfwRepository? repository})
-      : _repository = repository ?? RfwRepository();
+      : repository = repository ?? RfwRepository();
 
-  final RfwRepository _repository;
+  final RfwRepository repository;
+
+  @override
+  State<AcessiliaApp> createState() => _AcessiliaAppState();
+}
+
+class _AcessiliaAppState extends State<AcessiliaApp> {
+  bool _highContrast = false;
+
+  @override
+  void dispose() {
+    widget.repository.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,15 +33,22 @@ class AcessiliaApp extends StatelessWidget {
       title: 'Acessilia RFW',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0B57D0),
-          brightness: Brightness.light,
-        ),
+        colorScheme: _highContrast
+            ? ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0))
+            : ColorScheme.fromSeed(
+                seedColor: const Color(0xFF0B57D0),
+                brightness: Brightness.light,
+              ),
         useMaterial3: true,
       ),
       home: RfwScreenPage(
         screenId: 'home',
-        repository: _repository,
+        repository: widget.repository,
+        onHighContrastChanged: (enabled) {
+          if (_highContrast != enabled) {
+            setState(() => _highContrast = enabled);
+          }
+        },
       ),
     );
   }

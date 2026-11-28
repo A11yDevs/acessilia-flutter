@@ -117,12 +117,13 @@ widget root = ListView(
     AccessibleTextField(
       label: "Senha",
       hint: "Digite sua senha",
+      obscureText: true,
       initialValue: data.form.password,
       onChanged: event "fieldChanged" { key: "password" },
     ),
     SizedBox(height: 24.0),
     ElevatedButton(
-      onPressed: event "submit" { endpoint: "/api/v1/actions/submit" },
+      onPressed: event "submit" { endpoint: "/api/v1/actions/login" },
       child: Text(text: "Entrar"),
     ),
     SizedBox(height: 12.0),

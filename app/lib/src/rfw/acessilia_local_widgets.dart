@@ -62,6 +62,7 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       final hint = source.v<String>(<Object>['hint']);
       final maxLines = source.v<int>(<Object>['maxLines']) ?? 1;
       final initialValue = source.v<String>(<Object>['initialValue']) ?? '';
+      final obscureText = source.v<bool>(<Object>['obscureText']) ?? false;
       final onChanged = source.handler(
         <Object>['onChanged'],
         (HandlerTrigger trigger) =>
@@ -70,6 +71,7 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
 
       return TextFormField(
         initialValue: initialValue,
+        obscureText: obscureText,
         maxLines: maxLines,
         decoration: InputDecoration(
           labelText: label,

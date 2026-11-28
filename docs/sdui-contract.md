@@ -28,7 +28,7 @@ No `RfwScreenPage`, o `Runtime` registra quatro bibliotecas locais:
    - `SemanticHeader(text)` — título `headlineSmall` em negrito com `Semantics(header: true)`.
    - `AccessibleCard(label, hint, elevation, onTap, child)` — `Card` + `InkWell` com `Semantics(button: true, container: true)`.
 4. **`acessilia.forms`** (`createAcessiliaFormWidgets()`):
-   - `AccessibleTextField(label, hint, maxLines, initialValue, onChanged)` — dispara `{'value': text}`.
+   - `AccessibleTextField(label, hint, maxLines, initialValue, obscureText, onChanged)` — dispara `{'value': text}`; `obscureText` oculta senhas.
    - `AccessibleSwitchTile(title, subtitle, value, onChanged)` — dispara `{'value': bool}`.
 
 ## Eventos Suportados pelo Cliente (`onEvent`)
@@ -39,4 +39,6 @@ No `RfwScreenPage`, o `Runtime` registra quatro bibliotecas locais:
 | `back` | `{}` | `Navigator.pop()` se possível |
 | `refresh` | `{}` | Recarrega o template atual do servidor |
 | `fieldChanged` | `key`, `value` | Atualiza `_formValues[key]` e `_data.update('form', ...)` |
-| `submit` | `endpoint` (padrão `/api/v1/actions/submit`) | Envia `_formValues` via `POST` e exibe `SnackBar` com a resposta |
+| `submit` | `endpoint` (padrão `/api/v1/actions/submit`) | Envia `_formValues` via `POST` e exibe `SnackBar` com a resposta. Endpoints permitidos: `/api/v1/actions/submit` e `/api/v1/actions/login`; respostas não-2xx viram `SnackBar` de erro. |
+
+`fieldChanged` com `key: "highContrast"` também alterna o tema de alto contraste do aplicativo.
