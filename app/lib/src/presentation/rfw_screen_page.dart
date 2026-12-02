@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
 
+import '../data/api_service.dart';
 import '../data/rfw_repository.dart';
 import '../rfw/acessilia_local_widgets.dart';
 
@@ -13,12 +14,14 @@ class RfwScreenPage extends StatefulWidget {
     required this.repository,
     this.queryParams = const <String, String>{},
     this.onHighContrastChanged,
+    this.apiService,
   });
 
   final String screenId;
   final RfwRepository repository;
   final Map<String, String> queryParams;
   final ValueChanged<bool>? onHighContrastChanged;
+  final ApiService? apiService;
 
   @override
   State<RfwScreenPage> createState() => _RfwScreenPageState();
@@ -38,7 +41,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   late final Runtime _runtime;
   DynamicContent _data = DynamicContent();
   final Map<String, Object> _formValues = <String, Object>{};
-
+  ApiService? apiService;
   RfwFetchResult? _result;
   Object? _error;
   bool _isLoading = true;

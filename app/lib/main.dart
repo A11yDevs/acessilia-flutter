@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'src/data/api_service.dart';
 import 'src/data/rfw_repository.dart';
 import 'src/presentation/rfw_screen_page.dart';
 
@@ -7,12 +8,13 @@ void main() {
   runApp(AcessiliaApp());
 }
 
-/// Root Flutter application powered by Remote Flutter Widgets (RFW).
 class AcessiliaApp extends StatefulWidget {
   AcessiliaApp({super.key, RfwRepository? repository})
-      : repository = repository ?? RfwRepository();
+      : repository = repository ?? RfwRepository(),
+        apiService = ApiService();
 
   final RfwRepository repository;
+  final ApiService apiService;
 
   @override
   State<AcessiliaApp> createState() => _AcessiliaAppState();
@@ -24,6 +26,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
   @override
   void dispose() {
     widget.repository.dispose();
+    widget.apiService.dispose();
     super.dispose();
   }
 
@@ -44,6 +47,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
       home: RfwScreenPage(
         screenId: 'home',
         repository: widget.repository,
+        apiService: widget.apiService,
         onHighContrastChanged: (enabled) {
           if (_highContrast != enabled) {
             setState(() => _highContrast = enabled);
