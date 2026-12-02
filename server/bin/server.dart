@@ -88,8 +88,10 @@ Future<void> main(List<String> args) async {
     'Acessilia SDUI Server rodando em http://${server.address.address}:${server.port}',
   );
 
-  ProcessSignal.sigterm.watch().listen((_) async {
-    await server.close(force: true);
-    exit(0);
-  });
+  if (!Platform.isWindows) {
+    ProcessSignal.sigterm.watch().listen((_) async {
+      await server.close(force: true);
+      exit(0);
+    });
+  }
 }

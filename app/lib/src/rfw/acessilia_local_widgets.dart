@@ -19,7 +19,6 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       final text = source.v<String>(<Object>['text']) ?? '';
       return Semantics(
         header: true,
-        label: text,
         child: Text(
           text,
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -69,16 +68,20 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
             (String value) => trigger(<String, Object>{'value': value}),
       );
 
-      return TextFormField(
-        initialValue: initialValue,
-        obscureText: obscureText,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          border: const OutlineInputBorder(),
+      return Semantics(
+        label: label,
+        textField: true,
+        child: TextFormField(
+          initialValue: initialValue,
+          obscureText: obscureText,
+          maxLines: maxLines,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: onChanged,
         ),
-        onChanged: onChanged,
       );
     },
     'AccessibleSwitchTile': (BuildContext context, DataSource source) {
