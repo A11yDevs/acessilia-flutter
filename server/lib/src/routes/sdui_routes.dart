@@ -187,9 +187,8 @@ Router createSduiRouter({
       });
     }
 
-    // Busca usuário
-    final userId = request.url.queryParameters['userId'] ?? 'default';
-    final user = dataStore.getUser(userId);
+    // Busca usuário pelo email
+    final user = dataStore.getUserByEmail(email);
 
     // Verifica se a senha corresponde (autenticação simplificada)
     final correctPassword = user['passwordHash'] == password ||
@@ -198,7 +197,7 @@ Router createSduiRouter({
     if (correctPassword) {
       return _jsonResponse(200, <String, dynamic>{
         'ok': true,
-        'userId': userId,
+        'userId': user['id'],  // Should be user['id'], not userId query param
         'email': email,
         'role': user['roleCode'],
         'message': 'Autenticação bem-sucedida.',
