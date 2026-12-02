@@ -157,6 +157,39 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
 
+    if (endpoint == '/api/v1/actions/login') {
+      // Fluxo SDUI: submissão do formulário de login via ApiService.
+      final email = (_formValues['email'] as String?) ?? '';
+      final password = (_formValues['password'] as String?) ?? '';
+      try {
+        final result = await widget.apiService!.login(email, password);
+        if (mounted) {
+          if (result.ok) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Autenticação bem-sucedida.')),
+            );
+            // Navega para a tela inicial autenticada.
+            _formValues.clear();
+            await _loadScreen();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(result.message ?? 'Credenciais inválidas.')),
+            );
+          }
+        }
+        setState(() => _isSubmitting = false);
+        return;
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Falha no login: $error')),
+          );
+        }
+        setState(() => _isSubmitting = false);
+        return;
+      }
+    }
+
     try {
       final message = await widget.repository.submitForm(endpoint, _formValues);
       if (mounted) {
