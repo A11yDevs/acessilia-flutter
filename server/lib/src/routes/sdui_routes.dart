@@ -88,9 +88,13 @@ Router createSduiRouter({
   // --- RFW SDUI Endpoints ---
 
   router.get('/health', (Request request) {
+    const String commitHash = String.fromEnvironment('GIT_COMMIT_HASH', defaultValue: 'unknown');
+    const String buildTime = String.fromEnvironment('BUILD_TIME', defaultValue: 'unknown');
     return _jsonResponse(200, <String, dynamic>{
       'status': 'ok',
       'service': 'acessilia-rfw-server',
+      'commit': commitHash,
+      'buildTime': buildTime,
     });
   });
 

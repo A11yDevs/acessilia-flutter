@@ -3,6 +3,9 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
+      args:
+        GIT_COMMIT_HASH: ${GIT_COMMIT_HASH:-unknown}
+        BUILD_TIME: ${BUILD_TIME:-unknown}
     container_name: acessilia-rfw-server
     # Publicado apenas em localhost: o Apache do host faz o reverse proxy
     # (https://www.acessilia3.inf.ufg.br/app/ -> http://127.0.0.1:8080/).
