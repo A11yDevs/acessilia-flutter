@@ -15,4 +15,5 @@ COPY . .
 ENV PORT=8080
 EXPOSE 8080
 
-ENTRYPOINT ["dart", "run", "--define=GIT_COMMIT_HASH=${GIT_COMMIT_HASH}", "--define=BUILD_TIME=${BUILD_TIME}", "bin/server.dart"]
+# Shell form para expandir variáveis de ambiente no --define
+ENTRYPOINT dart run --define=GIT_COMMIT_HASH=${GIT_COMMIT_HASH} --define=BUILD_TIME=${BUILD_TIME} bin/server.dart
