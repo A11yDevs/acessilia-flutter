@@ -10,3 +10,6 @@ build/
 .idea/
 .vscode/
 *.iml
+
+# Local database (modified at runtime)
+server/data/acessilia_db.json
