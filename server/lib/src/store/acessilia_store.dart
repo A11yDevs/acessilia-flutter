@@ -38,6 +38,35 @@ class AcessiliaStore {
   final List<Map<String, dynamic>> _certificates = [];
   final List<Map<String, dynamic>> _accessibilityRequests = [];
 
+  // Admin: Instituições, Campi, Departamentos
+  final List<Map<String, dynamic>> _institutions = [];
+  final List<Map<String, dynamic>> _campuses = [];
+  final List<Map<String, dynamic>> _departments = [];
+
+  // Admin: Períodos acadêmicos
+  final List<Map<String, dynamic>> _academicPeriods = [];
+
+  // Admin: Roles e Permissões (granulares)
+  final Map<String, Map<String, dynamic>> _roles = {};
+  final Map<String, Map<String, dynamic>> _permissions = {};
+  final Map<String, List<String>> _rolePermissions = {};
+
+  // Admin: Usuários e Roles (sistema granular)
+  final Map<String, Map<String, dynamic>> _users = {};
+  final Map<String, List<String>> _userRoles = {};
+
+  // Admin: Audit logs (lista para paginação)
+  final List<Map<String, dynamic>> _auditLogsList = [];
+
+  // Admin: Processing jobs (bot-acess webhook)
+  final Map<String, Map<String, dynamic>> _processingJobs = {};
+
+  // Admin: Backups
+  final List<Map<String, dynamic>> _backups = [];
+
+  // Admin: Configurações do sistema
+  final Map<String, dynamic> _systemConfig = {};
+
   final StreamController<Map<String, dynamic>> _notificationController =
       StreamController.broadcast();
 
@@ -91,6 +120,129 @@ class AcessiliaStore {
                 _rolesByCode[key.toString()] = Map<String, dynamic>.from(value);
               }
             });
+          }
+
+          // Load admin data
+          final adminAuditLogs = raw['auditLogs'];
+          if (adminAuditLogs is List) {
+            for (final item in adminAuditLogs) {
+              if (item is Map) {
+                _auditLogsList.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final institutions = raw['institutions'];
+          if (institutions is List) {
+            for (final item in institutions) {
+              if (item is Map) {
+                _institutions.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final campuses = raw['campuses'];
+          if (campuses is List) {
+            for (final item in campuses) {
+              if (item is Map) {
+                _campuses.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final departments = raw['departments'];
+          if (departments is List) {
+            for (final item in departments) {
+              if (item is Map) {
+                _departments.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final academicPeriods = raw['academicPeriods'];
+          if (academicPeriods is List) {
+            for (final item in academicPeriods) {
+              if (item is Map) {
+                _academicPeriods.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final rolesAdmin = raw['adminRoles'];
+          if (rolesAdmin is Map) {
+            rolesAdmin.forEach((key, value) {
+              if (value is Map) {
+                _roles[key.toString()] = Map<String, dynamic>.from(value);
+              }
+            });
+          }
+
+          final usersAdmin = raw['adminUsers'];
+          if (usersAdmin is Map) {
+            usersAdmin.forEach((key, value) {
+              if (value is Map) {
+                _users[key.toString()] = Map<String, dynamic>.from(value);
+              }
+            });
+          }
+
+          final userRoles = raw['userRoles'];
+          if (userRoles is Map) {
+            userRoles.forEach((key, value) {
+              if (value is List) {
+                _userRoles[key.toString()] = List<String>.from(value);
+              }
+            });
+          }
+
+          final adminAuditLogsList = raw['adminAuditLogs'];
+          if (adminAuditLogsList is List) {
+            for (final item in adminAuditLogsList) {
+              if (item is Map) {
+                _auditLogsList.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final permissions = raw['permissions'];
+          if (permissions is Map) {
+            permissions.forEach((key, value) {
+              if (value is Map) {
+                _permissions[key.toString()] = Map<String, dynamic>.from(value);
+              }
+            });
+          }
+
+          final rolePermissions = raw['rolePermissions'];
+          if (rolePermissions is Map) {
+            rolePermissions.forEach((key, value) {
+              if (value is List) {
+                _rolePermissions[key.toString()] = List<String>.from(value);
+              }
+            });
+          }
+
+          final processingJobs = raw['processingJobs'];
+          if (processingJobs is Map) {
+            processingJobs.forEach((key, value) {
+              if (value is Map) {
+                _processingJobs[key.toString()] = Map<String, dynamic>.from(value);
+              }
+            });
+          }
+
+          final backups = raw['backups'];
+          if (backups is List) {
+            for (final item in backups) {
+              if (item is Map) {
+                _backups.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final systemConfig = raw['systemConfig'];
+          if (systemConfig is Map) {
+            _systemConfig.addAll(Map<String, dynamic>.from(systemConfig));
           }
         }
       } catch (_) {
@@ -156,6 +308,20 @@ class AcessiliaStore {
       'reviews': _reviews,
       'certificates': _certificates,
       'accessibilityRequests': _accessibilityRequests,
+      // Admin data
+      'institutions': _institutions,
+      'campuses': _campuses,
+      'departments': _departments,
+      'academicPeriods': _academicPeriods,
+      'adminRoles': _roles,
+      'permissions': _permissions,
+      'rolePermissions': _rolePermissions,
+      'adminUsers': _users,
+      'userRoles': _userRoles,
+      'adminAuditLogs': _auditLogsList,
+      'processingJobs': _processingJobs,
+      'backups': _backups,
+      'systemConfig': _systemConfig,
     };
     file.writeAsStringSync(jsonEncode(payload));
   }
@@ -173,6 +339,7 @@ class AcessiliaStore {
     _seedJobs();
     _seedUsers();
     _seedRoles();
+    _seedAdminData();
   }
 
   void _seedPreferences() {
@@ -296,6 +463,264 @@ class AcessiliaStore {
         'audit_logs',
       ],
     };
+  }
+
+  void _seedAdminData() {
+    _seedInstitutions();
+    _seedCampuses();
+    _seedDepartments();
+    _seedAcademicPeriods();
+    _seedRolesAndPermissions();
+    _seedUsersWithRoles();
+  }
+
+  void _seedInstitutions() {
+    _institutions.add(<String, dynamic>{
+      'id': 1,
+      'code': 'UFG',
+      'name': 'Universidade Federal de Goiás',
+      'tradeName': 'UFG',
+      'cnpj': '01.567.601/0001-43',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  void _seedCampuses() {
+    _campuses.add(<String, dynamic>{
+      'id': 1,
+      'institutionId': 1,
+      'code': 'SAMAMBAIA',
+      'name': 'Campus Samambaia',
+      'city': 'Goiânia',
+      'state': 'GO',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  void _seedDepartments() {
+    _departments.add(<String, dynamic>{
+      'id': 1,
+      'campusId': 1,
+      'code': 'INF',
+      'name': 'Instituto de Informática',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  void _seedAcademicPeriods() {
+    _academicPeriods.add(<String, dynamic>{
+      'id': 1,
+      'institutionId': 1,
+      'code': '2026.1',
+      'startDate': '2026-02-01',
+      'endDate': '2026-06-30',
+      'isActive': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  void _seedRolesAndPermissions() {
+    // Permissions
+    final permissions = [
+      // Institucional
+      {'code': 'instituicoes.gerenciar', 'name': 'Gerenciar Instituições', 'module': 'institucional'},
+      {'code': 'campuses.gerenciar', 'name': 'Gerenciar Campi', 'module': 'institucional'},
+      {'code': 'departamentos.gerenciar', 'name': 'Gerenciar Departamentos', 'module': 'institucional'},
+      // Acadêmico
+      {'code': 'cursos.visualizar', 'name': 'Visualizar Cursos', 'module': 'academico'},
+      {'code': 'cursos.gerenciar', 'name': 'Gerenciar Cursos', 'module': 'academico'},
+      {'code': 'disciplinas.visualizar', 'name': 'Visualizar Disciplinas', 'module': 'academico'},
+      {'code': 'disciplinas.gerenciar', 'name': 'Gerenciar Disciplinas', 'module': 'academico'},
+      {'code': 'turmas.visualizar', 'name': 'Visualizar Turmas', 'module': 'academico'},
+      {'code': 'turmas.gerenciar', 'name': 'Gerenciar Turmas', 'module': 'academico'},
+      // Usuários & RBAC
+      {'code': 'usuarios.visualizar', 'name': 'Visualizar Usuários', 'module': 'usuarios'},
+      {'code': 'usuarios.criar', 'name': 'Criar Usuários', 'module': 'usuarios'},
+      {'code': 'usuarios.editar', 'name': 'Editar Usuários', 'module': 'usuarios'},
+      {'code': 'usuarios.desativar', 'name': 'Desativar Usuários', 'module': 'usuarios'},
+      {'code': 'preferencias_acessibilidade.visualizar', 'name': 'Visualizar Preferências de Acessibilidade', 'module': 'acessibilidade'},
+      {'code': 'preferencias_acessibilidade.editar', 'name': 'Editar Preferências de Acessibilidade', 'module': 'acessibilidade'},
+      // Materiais
+      {'code': 'materiais.visualizar', 'name': 'Visualizar Materiais', 'module': 'materiais'},
+      {'code': 'materiais.baixar', 'name': 'Baixar Materiais', 'module': 'materiais'},
+      {'code': 'materiais.enviar', 'name': 'Enviar Novos Materiais', 'module': 'materiais'},
+      {'code': 'materiais.editar', 'name': 'Editar Materiais', 'module': 'materiais'},
+      {'code': 'materiais.excluir', 'name': 'Excluir Materiais', 'module': 'materiais'},
+      // Jobs & Integração bot-acess
+      {'code': 'processing_jobs.gerenciar', 'name': 'Gerenciar Jobs de Processamento', 'module': 'jobs'},
+      // Revisões
+      {'code': 'revisoes.visualizar', 'name': 'Visualizar Revisões', 'module': 'revisoes'},
+      {'code': 'revisoes.avaliar', 'name': 'Avaliar e Revisar Materiais', 'module': 'revisoes'},
+      {'code': 'revisoes.aprovar', 'name': 'Aprovar ou Reprovar Materiais', 'module': 'revisoes'},
+      // Solicitações
+      {'code': 'solicitacoes.criar', 'name': 'Criar Solicitação de Acessibilidade', 'module': 'solicitacoes'},
+      {'code': 'solicitacoes.gerenciar', 'name': 'Gerenciar Solicitações de Acessibilidade', 'module': 'solicitacoes'},
+      // Auditoria & Configurações
+      {'code': 'auditoria.visualizar', 'name': 'Visualizar Logs de Auditoria', 'module': 'auditoria'},
+      {'code': 'configuracoes.gerenciar', 'name': 'Gerenciar Configurações do Sistema', 'module': 'configuracoes'},
+    ];
+
+    for (final p in permissions) {
+      _permissions[p['code'] as String] = {
+        'code': p['code'],
+        'name': p['name'],
+        'description': p['description'] ?? '',
+        'module': p['module'],
+        'createdAt': DateTime.now().toIso8601String(),
+      };
+    }
+
+    // Roles
+    _roles['ADMINISTRADOR'] = {
+      'code': 'ADMINISTRADOR',
+      'name': 'Administrador do Sistema',
+      'description': 'Gestão total do painel e parâmetros globais',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['GESTOR_ACESSIBILIDADE'] = {
+      'code': 'GESTOR_ACESSIBILIDADE',
+      'name': 'Gestor de Acessibilidade',
+      'description': 'Supervisão de materiais, fluxos de revisão e estatísticas',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['COORDENADOR'] = {
+      'code': 'COORDENADOR',
+      'name': 'Coordenador de Curso',
+      'description': 'Gestão de matrizes curriculares, turmas e professores',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['PROFESSOR'] = {
+      'code': 'PROFESSOR',
+      'name': 'Professor',
+      'description': 'Envio de materiais e gestão das suas turmas e disciplinas',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['REVISOR'] = {
+      'code': 'REVISOR',
+      'name': 'Revisor de Acessibilidade',
+      'description': 'Revisão humana, correções técnicas e aprovação de materiais',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['MONITOR'] = {
+      'code': 'MONITOR',
+      'name': 'Monitor Acadêmico',
+      'description': 'Apoio a turmas e envio assistido de materiais',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _roles['ALUNO'] = {
+      'code': 'ALUNO',
+      'name': 'Estudante',
+      'description': 'Acesso a materiais acessíveis da sua turma e solicitações de acessibilidade',
+      'isSystem': 1,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    // Role permissions
+    final allPermCodes = _permissions.keys.toList();
+
+    _rolePermissions['ADMINISTRADOR'] = allPermCodes;
+    _rolePermissions['GESTOR_ACESSIBILIDADE'] = [
+      'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
+      'usuarios.visualizar', 'preferencias_acessibilidade.visualizar',
+      'materiais.visualizar', 'materiais.baixar', 'materiais.enviar', 'materiais.editar',
+      'processing_jobs.gerenciar', 'revisoes.visualizar', 'revisoes.avaliar', 'revisoes.aprovar',
+      'solicitacoes.criar', 'solicitacoes.gerenciar', 'auditoria.visualizar',
+    ];
+    _rolePermissions['COORDENADOR'] = [
+      'cursos.visualizar', 'cursos.gerenciar', 'disciplinas.visualizar', 'disciplinas.gerenciar',
+      'turmas.visualizar', 'turmas.gerenciar',
+      'usuarios.visualizar', 'materiais.visualizar', 'materiais.baixar', 'materiais.enviar', 'materiais.editar',
+      'revisoes.visualizar', 'solicitacoes.gerenciar',
+    ];
+    _rolePermissions['PROFESSOR'] = [
+      'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
+      'materiais.visualizar', 'materiais.baixar', 'materiais.enviar', 'materiais.editar',
+      'revisoes.visualizar', 'solicitacoes.criar',
+    ];
+    _rolePermissions['REVISOR'] = [
+      'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
+      'preferencias_acessibilidade.visualizar',
+      'materiais.visualizar', 'materiais.baixar',
+      'processing_jobs.gerenciar', 'revisoes.visualizar', 'revisoes.avaliar', 'revisoes.aprovar',
+      'solicitacoes.gerenciar',
+    ];
+    _rolePermissions['MONITOR'] = [
+      'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
+      'materiais.visualizar', 'materiais.baixar', 'materiais.enviar',
+      'solicitacoes.criar',
+    ];
+    _rolePermissions['ALUNO'] = [
+      'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
+      'preferencias_acessibilidade.visualizar', 'preferencias_acessibilidade.editar',
+      'materiais.visualizar', 'materiais.baixar',
+      'solicitacoes.criar',
+    ];
+  }
+
+  void _seedUsersWithRoles() {
+    // Admin user
+    _users['admin'] = {
+      'id': 'admin',
+      'name': 'Administrador Central',
+      'email': 'admin@acessilia.ufg.br',
+      'passwordHash': 'hashed_admin',
+      'registrationNumber': 'ADM-001',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    _userRoles['admin'] = ['ADMINISTRADOR'];
+
+    // Professor
+    _users['professor'] = {
+      'id': 'professor',
+      'name': 'Prof. Carlos Eduardo Mendonça',
+      'email': 'carlos.professor@acessilia.ufg.br',
+      'passwordHash': 'hashed_professor',
+      'registrationNumber': 'DOC-1020',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    _userRoles['professor'] = ['PROFESSOR'];
+
+    // Revisor
+    _users['revisora'] = {
+      'id': 'revisora',
+      'name': 'Ana Beatriz Souza (Revisora)',
+      'email': 'ana.revisora@acessilia.ufg.br',
+      'passwordHash': 'hashed_revisora',
+      'registrationNumber': 'REV-3040',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    _userRoles['revisora'] = ['REVISOR'];
+
+    // Aluno
+    _users['aluno'] = {
+      'id': 'aluno',
+      'name': 'Lucas Gabriel Silveira (Estudante)',
+      'email': 'lucas.aluno@acessilia.ufg.br',
+      'passwordHash': 'hashed_aluno',
+      'registrationNumber': 'ALU-202601',
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    _userRoles['aluno'] = ['ALUNO'];
   }
 
   Map<String, dynamic> getPreferences([String userId = 'default']) {
@@ -699,6 +1124,236 @@ class AcessiliaStore {
       'timestamp': DateTime.now().toIso8601String(),
       'details': details,
     };
+    _persist();
+  }
+
+  // ==================== ADMIN CRUD METHODS ====================
+
+  // Institutions
+  List<Map<String, dynamic>> listInstitutions() =>
+      _institutions.map((i) => Map<String, dynamic>.from(i)).toList();
+
+  Map<String, dynamic>? getInstitution(int id) {
+    for (final i in _institutions) {
+      if (i['id'] == id) return Map<String, dynamic>.from(i);
+    }
+    return null;
+  }
+
+  void createInstitution(Map<String, dynamic> data) {
+    data['id'] = _institutions.isEmpty ? 1 : _institutions.map((i) => i['id'] as int).reduce((a, b) => a > b ? a : b) + 1;
+    data['createdAt'] = DateTime.now().toIso8601String();
+    data['updatedAt'] = DateTime.now().toIso8601String();
+    _institutions.add(Map<String, dynamic>.from(data));
+    _persist();
+  }
+
+  void updateInstitution(int id, Map<String, dynamic> data) {
+    final idx = _institutions.indexWhere((i) => i['id'] == id);
+    if (idx >= 0) {
+      data['id'] = id;
+      data['updatedAt'] = DateTime.now().toIso8601String();
+      _institutions[idx] = Map<String, dynamic>.from(data);
+      _persist();
+    }
+  }
+
+  void deleteInstitution(int id) {
+    _institutions.removeWhere((i) => i['id'] == id);
+    _persist();
+  }
+
+  // Campuses
+  List<Map<String, dynamic>> listCampuses({int? institutionId}) {
+    var result = _campuses.map((c) => Map<String, dynamic>.from(c)).toList();
+    if (institutionId != null) {
+      result = result.where((c) => c['institutionId'] == institutionId).toList();
+    }
+    return result;
+  }
+
+  void createCampus(Map<String, dynamic> data) {
+    data['id'] = _campuses.isEmpty ? 1 : _campuses.map((c) => c['id'] as int).reduce((a, b) => a > b ? a : b) + 1;
+    data['createdAt'] = DateTime.now().toIso8601String();
+    data['updatedAt'] = DateTime.now().toIso8601String();
+    _campuses.add(Map<String, dynamic>.from(data));
+    _persist();
+  }
+
+  // Departments
+  List<Map<String, dynamic>> listDepartments({int? campusId}) {
+    var result = _departments.map((d) => Map<String, dynamic>.from(d)).toList();
+    if (campusId != null) {
+      result = result.where((d) => d['campusId'] == campusId).toList();
+    }
+    return result;
+  }
+
+  void createDepartment(Map<String, dynamic> data) {
+    data['id'] = _departments.isEmpty ? 1 : _departments.map((d) => d['id'] as int).reduce((a, b) => a > b ? a : b) + 1;
+    data['createdAt'] = DateTime.now().toIso8601String();
+    data['updatedAt'] = DateTime.now().toIso8601String();
+    _departments.add(Map<String, dynamic>.from(data));
+    _persist();
+  }
+
+  // Academic Periods
+  List<Map<String, dynamic>> listAcademicPeriods({int? institutionId}) {
+    var result = _academicPeriods.map((p) => Map<String, dynamic>.from(p)).toList();
+    if (institutionId != null) {
+      result = result.where((p) => p['institutionId'] == institutionId).toList();
+    }
+    return result;
+  }
+
+  void createAcademicPeriod(Map<String, dynamic> data) {
+    data['id'] = _academicPeriods.isEmpty ? 1 : _academicPeriods.map((p) => p['id'] as int).reduce((a, b) => a > b ? a : b) + 1;
+    data['createdAt'] = DateTime.now().toIso8601String();
+    data['updatedAt'] = DateTime.now().toIso8601String();
+    _academicPeriods.add(Map<String, dynamic>.from(data));
+    _persist();
+  }
+
+  // Roles
+  List<Map<String, dynamic>> listRoles() =>
+      _roles.values.map((r) => Map<String, dynamic>.from(r)).toList();
+
+  Map<String, dynamic>? getRole(String code) => _roles[code] != null ? Map<String, dynamic>.from(_roles[code]!) : null;
+
+  // Permissions
+  List<Map<String, dynamic>> listPermissions({String? module}) {
+    var result = _permissions.values.map((p) => Map<String, dynamic>.from(p)).toList();
+    if (module != null) {
+      result = result.where((p) => p['module'] == module).toList();
+    }
+    return result;
+  }
+
+  // Role Permissions
+  List<String> getRolePermissions(String roleCode) =>
+      _rolePermissions[roleCode] ?? [];
+
+  void assignPermissionToRole(String roleCode, String permissionCode) {
+    final perms = _rolePermissions[roleCode] ?? [];
+    if (!perms.contains(permissionCode)) {
+      perms.add(permissionCode);
+      _rolePermissions[roleCode] = perms;
+      _persist();
+    }
+  }
+
+  void revokePermissionFromRole(String roleCode, String permissionCode) {
+    final perms = _rolePermissions[roleCode] ?? [];
+    perms.remove(permissionCode);
+    _rolePermissions[roleCode] = perms;
+    _persist();
+  }
+
+  // Users & User Roles
+  List<Map<String, dynamic>> listUsers() =>
+      _users.values.map((u) => Map<String, dynamic>.from(u)).toList();
+
+  Map<String, dynamic>? getAdminUser(String userId) => _users[userId] != null ? Map<String, dynamic>.from(_users[userId]!) : null;
+
+  void createUserWithRoles({
+    required String userId,
+    required String name,
+    required String email,
+    required String passwordHash,
+    required String registrationNumber,
+    required List<String> roleCodes,
+  }) {
+    _users[userId] = {
+      'id': userId,
+      'name': name,
+      'email': email,
+      'passwordHash': passwordHash,
+      'registrationNumber': registrationNumber,
+      'status': 'ACTIVE',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    _userRoles[userId] = roleCodes;
+    _persist();
+  }
+
+  void updateUser(String userId, Map<String, dynamic> data) {
+    if (_users.containsKey(userId)) {
+      data['id'] = userId;
+      data['updatedAt'] = DateTime.now().toIso8601String();
+      _users[userId] = Map<String, dynamic>.from(data);
+      _persist();
+    }
+  }
+
+  List<String> getAdminUserRoles(String userId) => _userRoles[userId] ?? [];
+
+  void assignRoleToUser(String userId, String roleCode) {
+    final roles = _userRoles[userId] ?? [];
+    if (!roles.contains(roleCode)) {
+      roles.add(roleCode);
+      _userRoles[userId] = roles;
+      _persist();
+    }
+  }
+
+  void revokeRoleFromUser(String userId, String roleCode) {
+    final roles = _userRoles[userId] ?? [];
+    roles.remove(roleCode);
+    _userRoles[userId] = roles;
+    _persist();
+  }
+
+  // Audit Logs
+  List<Map<String, dynamic>> listAuditLogs({int limit = 100, int offset = 0}) {
+    final all = _auditLogsList.reversed.toList();
+    final start = offset.clamp(0, all.length);
+    final end = (start + limit).clamp(0, all.length);
+    return all.sublist(start, end);
+  }
+
+  // Processing Jobs
+  List<Map<String, dynamic>> listProcessingJobs() =>
+      _processingJobs.values.map((j) => Map<String, dynamic>.from(j)).toList();
+
+  void addProcessingJob(String externalJobId, Map<String, dynamic> data) {
+    _processingJobs[externalJobId] = Map<String, dynamic>.from(data);
+    _persist();
+  }
+
+  void updateProcessingJob(String externalJobId, Map<String, dynamic> data) {
+    if (_processingJobs.containsKey(externalJobId)) {
+      _processingJobs[externalJobId] = Map<String, dynamic>.from(data);
+      _persist();
+    }
+  }
+
+  // Backups
+  List<Map<String, dynamic>> listBackups() =>
+      _backups.map((b) => Map<String, dynamic>.from(b)).toList();
+
+  void addBackup(String fileName, int sizeBytes) {
+    _backups.add({
+      'name': fileName,
+      'size': '${(sizeBytes / (1024 * 1024)).toStringAsFixed(2)} MB',
+      'sizeBytes': sizeBytes,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    _persist();
+  }
+
+  Map<String, dynamic>? getBackup(String fileName) {
+    for (final b in _backups) {
+      if (b['name'] == fileName) return Map<String, dynamic>.from(b);
+    }
+    return null;
+  }
+
+  // System Config
+  Map<String, dynamic> getSystemConfig() => Map<String, dynamic>.from(_systemConfig);
+
+  void updateSystemConfig(Map<String, dynamic> config) {
+    _systemConfig.addAll(config);
     _persist();
   }
 }

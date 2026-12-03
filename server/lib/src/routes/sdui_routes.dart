@@ -941,15 +941,454 @@ Router createSduiRouter({
 
     dataStore.completeJob(externalJobId, status);
     return _jsonResponse(200, <String, dynamic>{
-      'success': true,
-      'externalJobId': externalJobId,
-      'status': status,
+        'success': true,
+        'externalJobId': externalJobId,
+        'status': status,
+      });
     });
-  });
 
-  // Notifications stream
+    // ==================== ADMIN ROUTES ====================
 
-  router.get('/api/v1/notifications/stream', (Request request) {
+    // Institutions
+    router.get('/api/v1/admin/institutions', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'institutions': dataStore.listInstitutions()});
+    });
+
+    router.post('/api/v1/admin/institutions', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      dataStore.createInstitution(data);
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+    });
+
+    // Campuses
+    router.get('/api/v1/admin/campuses', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
+      }
+      final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+      return _jsonResponse(200, <String, dynamic>{'campuses': dataStore.listCampuses(institutionId: institutionId)});
+    });
+
+    router.post('/api/v1/admin/campuses', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      dataStore.createCampus(data);
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+    });
+
+    // Departments
+    router.get('/api/v1/admin/departments', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
+      }
+      final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
+      return _jsonResponse(200, <String, dynamic>{'departments': dataStore.listDepartments(campusId: campusId)});
+    });
+
+    router.post('/api/v1/admin/departments', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      dataStore.createDepartment(data);
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+    });
+
+    // Academic Periods
+    router.get('/api/v1/admin/academic-periods', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
+      }
+      final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+      return _jsonResponse(200, <String, dynamic>{'academicPeriods': dataStore.listAcademicPeriods(institutionId: institutionId)});
+    });
+
+    router.post('/api/v1/admin/academic-periods', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      dataStore.createAcademicPeriod(data);
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+    });
+
+    // Roles & Permissions
+    router.get('/api/v1/admin/roles', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'roles': dataStore.listRoles()});
+    });
+
+    router.get('/api/v1/admin/permissions', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
+      }
+      final module = request.url.queryParameters['module'];
+      return _jsonResponse(200, <String, dynamic>{'permissions': dataStore.listPermissions(module: module)});
+    });
+
+    router.get('/api/v1/admin/role-permissions', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
+      }
+      final roleCode = request.url.queryParameters['roleCode'] ?? '';
+      if (roleCode.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode é obrigatório'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'permissions': dataStore.getRolePermissions(roleCode)});
+    });
+
+    router.post('/api/v1/admin/role-permissions', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      final roleCode = _stringValue(data, 'roleCode') ?? '';
+      final permissionCode = _stringValue(data, 'permissionCode') ?? '';
+      if (roleCode.isEmpty || permissionCode.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode e permissionCode são obrigatórios'});
+      }
+      dataStore.assignPermissionToRole(roleCode, permissionCode);
+      return _jsonResponse(200, <String, dynamic>{'success': true});
+    });
+
+    router.delete('/api/v1/admin/role-permissions', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
+      }
+      final roleCode = request.url.queryParameters['roleCode'] ?? '';
+      final permissionCode = request.url.queryParameters['permissionCode'] ?? '';
+      if (roleCode.isEmpty || permissionCode.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode e permissionCode são obrigatórios'});
+      }
+      dataStore.revokePermissionFromRole(roleCode, permissionCode);
+      return _jsonResponse(200, <String, dynamic>{'success': true});
+    });
+
+    // Users & User Roles
+    router.get('/api/v1/admin/users', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'users': dataStore.listUsers()});
+    });
+
+    router.post('/api/v1/admin/users', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.criar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.criar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      try {
+        dataStore.createUserWithRoles(
+          userId: _stringValue(data, 'userId') ?? 'default',
+          name: _stringValue(data, 'name') ?? '',
+          email: _stringValue(data, 'email') ?? '',
+          passwordHash: _stringValue(data, 'passwordHash') ?? 'hashed_password',
+          registrationNumber: _stringValue(data, 'registrationNumber') ?? '',
+          roleCodes: (data['roleCodes'] as List?)?.cast<String>() ?? ['ALUNO'],
+        );
+        return _jsonResponse(201, <String, dynamic>{'success': true, 'userId': data['userId']});
+      } catch (e) {
+        return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
+      }
+    });
+
+    router.get('/api/v1/admin/user-roles', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
+      }
+      final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
+      if (targetUserId.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId é obrigatório'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'roles': dataStore.getAdminUserRoles(targetUserId)});
+    });
+
+    router.post('/api/v1/admin/user-roles', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      final targetUserId = _stringValue(data, 'targetUserId') ?? '';
+      final roleCode = _stringValue(data, 'roleCode') ?? '';
+      if (targetUserId.isEmpty || roleCode.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleCode são obrigatórios'});
+      }
+      dataStore.assignRoleToUser(targetUserId, roleCode);
+      return _jsonResponse(200, <String, dynamic>{'success': true});
+    });
+
+    router.delete('/api/v1/admin/user-roles', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
+      }
+      final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
+      final roleCode = request.url.queryParameters['roleCode'] ?? '';
+      if (targetUserId.isEmpty || roleCode.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleCode são obrigatórios'});
+      }
+      dataStore.revokeRoleFromUser(targetUserId, roleCode);
+      return _jsonResponse(200, <String, dynamic>{'success': true});
+    });
+
+    // Audit Logs
+    router.get('/api/v1/admin/audit-logs', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
+      final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+      return _jsonResponse(200, <String, dynamic>{'logs': dataStore.listAuditLogs(limit: limit, offset: offset)});
+    });
+
+    // Processing Jobs (bot-acess monitoring)
+    router.get('/api/v1/admin/processing-jobs', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'processing_jobs.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: processing_jobs.gerenciar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'jobs': dataStore.listProcessingJobs()});
+    });
+
+    // Backups
+    router.get('/api/v1/admin/backups', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{'backups': dataStore.listBackups()});
+    });
+
+    router.post('/api/v1/admin/backups', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      // Trigger backup via backup service
+      dataStore.addBackup('manual_backup_${DateTime.now().millisecondsSinceEpoch}.sqlite', 1024 * 1024 * 50);
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'message': 'Backup iniciado'});
+    });
+
+    // System Config
+    router.get('/api/v1/admin/system-config', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
+      }
+      return _jsonResponse(200, dataStore.getSystemConfig());
+    });
+
+    router.post('/api/v1/admin/system-config', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
+      }
+      final data = await _readJsonObject(request);
+      if (data == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
+      }
+      dataStore.updateSystemConfig(data);
+      return _jsonResponse(200, <String, dynamic>{'success': true, 'config': dataStore.getSystemConfig()});
+    });
+
+    // ==================== ADMIN ROUTES END ====================
+
+    // Notifications stream
+
+    router.get('/api/v1/notifications/stream', (Request request) {
     if (effectiveApiToken != null) {
       final authToken = request.headers['authorization'];
       if (authToken != 'Bearer $effectiveApiToken') {

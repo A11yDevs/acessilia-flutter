@@ -63,6 +63,30 @@ class ScreenBuilders {
         return _buildAccessibilityRequestsScreen(queryParams);
       case 'notifications':
         return _buildNotificationsScreen(queryParams);
+      case 'admin_institutions':
+        return _buildAdminInstitutionsScreen(queryParams);
+      case 'admin_campuses':
+        return _buildAdminCampusesScreen(queryParams);
+      case 'admin_departments':
+        return _buildAdminDepartmentsScreen(queryParams);
+      case 'admin_academic_periods':
+        return _buildAdminAcademicPeriodsScreen(queryParams);
+      case 'admin_roles':
+        return _buildAdminRolesScreen(queryParams);
+      case 'admin_permissions':
+        return _buildAdminPermissionsScreen(queryParams);
+      case 'admin_users':
+        return _buildAdminUsersScreen(queryParams);
+      case 'admin_user_roles':
+        return _buildAdminUserRolesScreen(queryParams);
+      case 'admin_audit_logs':
+        return _buildAdminAuditLogsScreen(queryParams);
+      case 'admin_processing_jobs':
+        return _buildAdminProcessingJobsScreen(queryParams);
+      case 'admin_backups':
+        return _buildAdminBackupsScreen(queryParams);
+      case 'admin_system_config':
+        return _buildAdminSystemConfigScreen(queryParams);
       default:
         return null;
     }
@@ -1466,6 +1490,873 @@ widget root = FutureBuilder(
         OutlinedButton(
           onPressed: event "back" {},
           child: Text(text: "Voltar"),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  // ==================== ADMIN SCREEN BUILDERS ====================
+
+  static RfwScreenPayload _buildAdminInstitutionsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_institutions',
+      title: 'Gerenciar Instituições',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/institutions'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar instituições"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final institutions = (snapshot.data as Map<String, dynamic>)['institutions'] as List<dynamic>? ?? [];
+    if (institutions.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhuma instituição cadastrada"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhuma instituição encontrada."),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "navigate" { screenId: "admin_institutions_form" },
+              child: Text(text: "Criar Instituição"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: institutions.length,
+      itemBuilder: (context, index) {
+        final inst = institutions[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: inst['name'] as String? ?? ''),
+            subtitle: Text(text: "Código: ${inst['code'] ?? ''} - ${inst['status'] ?? ''}"),
+            trailing: IconButton(
+              icon: Icon(Icons.edit),
+              onPressed: () => print('Edit institution: ${inst['id']}'),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminCampusesScreen(Map<String, String> queryParams) {
+    final institutionId = queryParams['institutionId'] ?? '';
+    return RfwScreenPayload(
+      screenId: 'admin_campuses',
+      title: 'Gerenciar Campi',
+      initialData: <String, Object>{'institutionId': institutionId},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/campuses?institutionId=[data.institutionId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar campi"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final campuses = (snapshot.data as Map<String, dynamic>)['campuses'] as List<dynamic>? ?? [];
+    if (campuses.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum campus cadastrado"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum campus encontrado para esta instituição."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: campuses.length,
+      itemBuilder: (context, index) {
+        final campus = campuses[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: campus['name'] as String? ?? ''),
+            subtitle: Text(text: "Código: ${campus['code'] ?? ''} - ${campus['city'] ?? ''}/${campus['state'] ?? ''}"),
+            trailing: IconButton(
+              icon: Icon(Icons.edit),
+              onPressed: () => print('Edit campus: ${campus['id']}'),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminDepartmentsScreen(Map<String, String> queryParams) {
+    final campusId = queryParams['campusId'] ?? '';
+    return RfwScreenPayload(
+      screenId: 'admin_departments',
+      title: 'Gerenciar Departamentos',
+      initialData: <String, Object>{'campusId': campusId},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/departments?campusId=[data.campusId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar departamentos"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final departments = (snapshot.data as Map<String, dynamic>)['departments'] as List<dynamic>? ?? [];
+    if (departments.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum departamento cadastrado"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum departamento encontrado para este campus."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: departments.length,
+      itemBuilder: (context, index) {
+        final dept = departments[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: dept['name'] as String? ?? ''),
+            subtitle: Text(text: "Código: ${dept['code'] ?? ''}"),
+            trailing: IconButton(
+              icon: Icon(Icons.edit),
+              onPressed: () => print('Edit department: ${dept['id']}'),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminAcademicPeriodsScreen(Map<String, String> queryParams) {
+    final institutionId = queryParams['institutionId'] ?? '';
+    return RfwScreenPayload(
+      screenId: 'admin_academic_periods',
+      title: 'Períodos Acadêmicos',
+      initialData: <String, Object>{'institutionId': institutionId},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/academic-periods?institutionId=[data.institutionId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar períodos acadêmicos"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final periods = (snapshot.data as Map<String, dynamic>)['academicPeriods'] as List<dynamic>? ?? [];
+    if (periods.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum período acadêmico cadastrado"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum período acadêmico encontrado."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: periods.length,
+      itemBuilder: (context, index) {
+        final period = periods[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: period['code'] as String? ?? ''),
+            subtitle: Text(text: "Início: ${period['startDate'] ?? ''} - Fim: ${period['endDate'] ?? ''}"),
+            trailing: Chip(label: Text(text: period['isActive'] == 1 ? 'Ativo' : 'Inativo')),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminRolesScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_roles',
+      title: 'Roles do Sistema',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/roles'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar roles"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>? ?? [];
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: roles.length,
+      itemBuilder: (context, index) {
+        final role = roles[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: role['name'] as String? ?? ''),
+            subtitle: Text(text: "Código: ${role['code'] ?? ''} - ${role['description'] ?? ''}"),
+            trailing: Chip(label: Text(text: role['isSystem'] == 1 ? 'Sistema' : 'Custom')),
+            onTap: () => print('Role selected: ${role['code']}'),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminPermissionsScreen(Map<String, String> queryParams) {
+    final module = queryParams['module'] ?? '';
+    return RfwScreenPayload(
+      screenId: 'admin_permissions',
+      title: 'Permissões',
+      initialData: <String, Object>{'module': module},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/permissions?module=[data.module]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar permissões"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final permissions = (snapshot.data as Map<String, dynamic>)['permissions'] as List<dynamic>? ?? [];
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: permissions.length,
+      itemBuilder: (context, index) {
+        final perm = permissions[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: perm['name'] as String? ?? ''),
+            subtitle: Text(text: "Código: ${perm['code'] ?? ''} - Módulo: ${perm['module'] ?? ''}"),
+            trailing: IconButton(
+              icon: Icon(Icons.info_outline),
+              onPressed: () => print('Permission: ${perm['code']}'),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminUsersScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_users',
+      title: 'Gerenciar Usuários',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/users'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar usuários"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final users = (snapshot.data as Map<String, dynamic>)['users'] as List<dynamic>? ?? [];
+    if (users.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum usuário cadastrado"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum usuário encontrado."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: users.length,
+      itemBuilder: (context, index) {
+        final user = users[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: user['name'] as String? ?? ''),
+            subtitle: Text(text: "${user['email'] ?? ''} - ${user['status'] ?? ''}"),
+            trailing: IconButton(
+              icon: Icon(Icons.edit),
+              onPressed: () => print('Edit user: ${user['id']}'),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminUserRolesScreen(Map<String, String> queryParams) {
+    final targetUserId = queryParams['targetUserId'] ?? '';
+    return RfwScreenPayload(
+      screenId: 'admin_user_roles',
+      title: 'Roles do Usuário',
+      initialData: <String, Object>{'targetUserId': targetUserId},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/user-roles?targetUserId=[data.targetUserId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar roles do usuário"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>? ?? [];
+    return ListView(
+      padding: [16.0],
+      children: [
+        SemanticHeader(text: "Roles atuais"),
+        SizedBox(height: 16.0),
+        if (roles.isEmpty)
+          Text(text: "Este usuário não possui roles atribuídas.")
+        else
+          ...roles.map((role) => AccessibleCard(
+            margin: [0.0, 0.0, 0.0, 12.0],
+            child: ListTile(
+              title: Text(text: role['name'] as String? ?? ''),
+              subtitle: Text(text: "Código: ${role['code'] ?? ''}"),
+              trailing: IconButton(
+                icon: Icon(Icons.delete_outline, color: Colors.red),
+                onPressed: () => print('Remove role: ${role['code']} from user: [data.targetUserId]'),
+              ),
+            ),
+          )).toList(),
+        SizedBox(height: 24.0),
+        SemanticHeader(text: "Adicionar Role"),
+        SizedBox(height: 16.0),
+        Text(text: "Funcionalidade de adicionar role em desenvolvimento."),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminAuditLogsScreen(Map<String, String> queryParams) {
+    final limit = queryParams['limit'] ?? '100';
+    final offset = queryParams['offset'] ?? '0';
+    return RfwScreenPayload(
+      screenId: 'admin_audit_logs',
+      title: 'Logs de Auditoria',
+      initialData: <String, Object>{'limit': limit, 'offset': offset},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/audit-logs?limit=[data.limit]&offset=[data.offset]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar logs de auditoria"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final logs = (snapshot.data as Map<String, dynamic>)['logs'] as List<dynamic>? ?? [];
+    if (logs.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum log de auditoria"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum log encontrado para os filtros atuais."),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: logs.length,
+      itemBuilder: (context, index) {
+        final log = logs[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 12.0],
+          child: ListTile(
+            title: Text(text: "${log['userId'] ?? ''} - ${log['action'] ?? ''}"),
+            subtitle: Text(text: "Timestamp: ${log['timestamp'] ?? ''} - Details: ${log['details'] ?? ''}"),
+            trailing: Text(text: "${index + 1}"),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminProcessingJobsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_processing_jobs',
+      title: 'Jobs de Processamento (bot-acess)',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/processing-jobs'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar jobs de processamento"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final jobs = (snapshot.data as Map<String, dynamic>)['jobs'] as List<dynamic>? ?? [];
+    if (jobs.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum job de processamento"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum job do bot-acess encontrado."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: jobs.length,
+      itemBuilder: (context, index) {
+        final job = jobs[index] as Map<String, dynamic>;
+        final status = job['status'] as String? ?? 'UNKNOWN';
+        Color statusColor = status == 'COMPLETED' ? Colors.green : 
+                            status == 'FAILED' ? Colors.red : Colors.orange;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 12.0],
+          child: ListTile(
+            title: Text(text: "Job: ${job['externalJobId'] ?? ''}"),
+            subtitle: Text(text: "Material ID: ${job['materialId'] ?? ''}"),
+            trailing: Chip(
+              label: Text(text: status),
+              backgroundColor: statusColor.withOpacity(0.2),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminBackupsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_backups',
+      title: 'Backups do Sistema',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/backups'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar backups"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final backups = (snapshot.data as Map<String, dynamic>)['backups'] as List<dynamic>? ?? [];
+    return Column(
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: [16.0],
+            itemCount: backups.length,
+            itemBuilder: (context, index) {
+              final backup = backups[index] as Map<String, dynamic>;
+              return AccessibleCard(
+                margin: [0.0, 0.0, 0.0, 12.0],
+                child: ListTile(
+                  title: Text(text: backup['name'] as String? ?? ''),
+                  subtitle: Text(text: "Tamanho: ${backup['size'] ?? ''} - ${backup['createdAt'] ?? ''}"),
+                  trailing: IconButton(
+                    icon: Icon(Icons.download),
+                    onPressed: () => print('Download backup: ${backup['name']}'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: [16.0],
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: "/api/v1/admin/backups" },
+            child: Text(text: "Criar Backup Manual"),
+          ),
+        ),
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminSystemConfigScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_system_config',
+      title: 'Configurações do Sistema',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/system-config'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar configurações"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final config = snapshot.data as Map<String, dynamic>;
+    return ListView(
+      padding: [16.0],
+      children: [
+        SemanticHeader(text: "Configurações Globais"),
+        SizedBox(height: 16.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              Text(text: "Versão do Sistema: ${config['version'] ?? '1.0.0'}"),
+              SizedBox(height: 8.0),
+              Text(text: "Ambiente: ${config['environment'] ?? 'production'}"),
+              SizedBox(height: 8.0),
+              Text(text: "Debug Mode: ${config['debug'] == true ? 'Sim' : 'Não'}"),
+              SizedBox(height: 16.0),
+              SemanticHeader(text: "Parâmetros de Integração"),
+              SizedBox(height: 8.0),
+              AccessibleTextField(
+                label: "Bot-acess Webhook URL",
+                hint: "URL do webhook do bot-acess",
+                initialValue: config['botAcessWebhookUrl'] ?? '',
+                onChanged: event "fieldChanged" { key: "botAcessWebhookUrl" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "URL Base SDUI",
+                hint: "URL base do servidor SDUI",
+                initialValue: config['sduiBaseUrl'] ?? '',
+                onChanged: event "fieldChanged" { key: "sduiBaseUrl" },
+              ),
+              SizedBox(height: 24.0),
+              ElevatedButton(
+                onPressed: event "submit" { endpoint: "/api/v1/admin/system-config" },
+                child: Text(text: "Salvar Configurações"),
+              ),
+              SizedBox(height: 12.0),
+              OutlinedButton(
+                onPressed: event "back" {},
+                child: Text(text: "Voltar"),
+              ),
+            ],
+          ),
         ),
       ],
     );
