@@ -13,3 +13,6 @@ build/
 
 # Local database (modified at runtime)
 server/data/acessilia_db.json
+
+# Deploy scripts (managed locally, not in repo)
+deploy/auto-deploy.sh

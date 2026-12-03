@@ -48,6 +48,9 @@ fi
 echo "$LOG_PREFIX Novo commit detectado (${LAST_DEPLOYED:-<nenhum>} -> $REMOTE_HASH). Atualizando..."
 
 # Garante fast-forward limpo sem merge acidental
+# Remove mudanças locais não trackeadas que possam impedir o pull
+git clean -fd deploy/auto-deploy.sh 2>/dev/null || true
+git checkout -- deploy/auto-deploy.sh 2>/dev/null || true
 git pull --ff-only origin "$BRANCH"
 
 # Captura commit hash e build time para injetar no build (health endpoint)
