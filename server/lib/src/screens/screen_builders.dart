@@ -33,6 +33,8 @@ class ScreenBuilders {
         return _buildDashboardScreen(queryParams);
       case 'preferences':
         return _buildPreferencesScreen(queryParams);
+      case 'materials':
+        return _buildMaterialsScreen(queryParams);
       case 'login':
         return _buildLoginScreen();
       case 'details':
@@ -435,6 +437,119 @@ widget root = ListView(
       child: Text(text: "Cancelar"),
     ),
   ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildMaterialsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'materials',
+      title: 'Materiais Acadêmicos',
+      initialData: <String, Object>{
+        'materials': <List<Map<String, Object>>>[],
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar materiais"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final materials = snapshot.data as List<dynamic>;
+    if (materials.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum material disponível"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhum material acadêmico cadastrado no momento."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: materials.length,
+      itemBuilder: (context, index) {
+        final material = materials[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(
+                text: material['title'] as String? ?? 'Sem título',
+              ),
+              SizedBox(height: 8.0),
+              Text(
+                text: material['description'] as String? ?? '',
+                maxLines: 2,
+                overflow: "ellipsis",
+              ),
+              SizedBox(height: 12.0),
+              Row(
+                children: [
+                  if (material['subject'] != null)
+                    Chip(
+                      label: Text(text: material['subject'] as String),
+                    ),
+                  SizedBox(width: 8.0),
+                  if (material['difficulty'] != null)
+                    Chip(
+                      label: Text(text: "Nível: ${material['difficulty']}"),
+                    ),
+                  Expanded(child: SizedBox()),
+                  ElevatedButton(
+                    onPressed: event "navigate" { 
+                      screenId: "material_detail" 
+                      id: material['id'].toString()
+                    },
+                    child: Text(text: "Abrir"),
+                  ),
+                  SizedBox(width: 8.0),
+                  ElevatedButton(
+                    onPressed: event "navigate" { 
+                      screenId: "tts_player" 
+                      id: material['id'].toString()
+                    },
+                    child: Text(text: "Ouvir"),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  },
 );
 ''',
     );
