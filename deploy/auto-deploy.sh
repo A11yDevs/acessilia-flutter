@@ -50,8 +50,13 @@ echo "$LOG_PREFIX Novo commit detectado (${LAST_DEPLOYED:-<nenhum>} -> $REMOTE_H
 # Garante fast-forward limpo sem merge acidental
 git pull --ff-only origin "$BRANCH"
 
-# Constrói a nova imagem antes de reiniciar o container atual
-echo "$LOG_PREFIX Construindo nova imagem Docker..."
+# Captura commit hash e build time para injetar no build (health endpoint)
+export GIT_COMMIT_HASH="$(git rev-parse --short HEAD)"
+export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# Constrói a nova imagem ANTES de reiniciar o container atual
+# Passa GIT_COMMIT_HASH e BUILD_TIME como build args para o health endpoint
+echo "$LOG_PREFIX Construindo nova imagem Docker (commit: $GIT_COMMIT_HASH, build: $BUILD_TIME)..."
 docker compose build sdui-server
 
 # Sobe/reconcilia os serviços e remove containers órfãos (ex.: Caddy antigo).
