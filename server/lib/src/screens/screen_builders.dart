@@ -45,6 +45,22 @@ class ScreenBuilders {
         return _buildDetailsScreen(queryParams);
       case 'form':
         return _buildFormScreen();
+      case 'courses':
+        return _buildCoursesScreen(queryParams);
+      case 'course_detail':
+        return _buildCourseDetailScreen(queryParams);
+      case 'classes':
+        return _buildClassesScreen(queryParams);
+      case 'enrollments':
+        return _buildEnrollmentsScreen(queryParams);
+      case 'reviews':
+        return _buildReviewsScreen(queryParams);
+      case 'certificates':
+        return _buildCertificatesScreen(queryParams);
+      case 'accessibility_requests':
+        return _buildAccessibilityRequestsScreen(queryParams);
+      case 'notifications':
+        return _buildNotificationsScreen(queryParams);
       default:
         return null;
     }
@@ -705,6 +721,685 @@ widget root = FutureBuilder(
           child: Text(text: "Voltar"),
         ),
       ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildCoursesScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'courses',
+      title: 'Meus Cursos',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar cursos"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final courses = snapshot.data as List<dynamic>;
+    if (courses.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum curso disponível"),
+            SizedBox(height: 16.0),
+            Text(text: "Você não está matriculado em nenhum curso no momento."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: courses.length,
+      itemBuilder: (context, index) {
+        final course = courses[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(
+                text: course['name'] as String? ?? 'Sem nome',
+              ),
+              SizedBox(height: 8.0),
+              Text(
+                text: course['description'] as String? ?? '',
+                maxLines: 2,
+                overflow: "ellipsis",
+              ),
+              SizedBox(height: 12.0),
+              Row(
+                children: [
+                  if (course['code'] != null)
+                    Chip(label: Text(text: course['code'] as String)),
+                  SizedBox(width: 8.0),
+                  if (course['semester'] != null)
+                    Chip(label: Text(text: course['semester'] as String)),
+                  Expanded(child: SizedBox()),
+                  ElevatedButton(
+                    onPressed: event "navigate" { 
+                      screenId: "course_detail" 
+                      id: course['id'].toString()
+                    },
+                    child: Text(text: "Abrir"),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildCourseDetailScreen(Map<String, String> queryParams) {
+    final courseId = queryParams['id'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'course_detail',
+      title: 'Detalhes do Curso',
+      initialData: <String, Object>{
+        'courseId': courseId,
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/[data.courseId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar curso"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final course = snapshot.data as Map<String, dynamic>;
+    return ListView(
+      padding: [16.0],
+      children: [
+        SemanticHeader(
+          text: course['name'] as String? ?? 'Sem nome',
+        ),
+        SizedBox(height: 8.0),
+        if (course['code'] != null)
+          Chip(label: Text(text: course['code'] as String)),
+        SizedBox(height: 16.0),
+        Text(text: course['description'] as String? ?? ''),
+        SizedBox(height: 24.0),
+        SemanticHeader(text: "Turmas"),
+        SizedBox(height: 12.0),
+        ...((course['classes'] as List<dynamic>? ?? [])).map((cls) => AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 12.0],
+          child: ListTile(
+            title: Text(text: cls['name'] as String? ?? ''),
+            subtitle: Text(text: "Professor: ${cls['teacher'] ?? ''}"),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "classes" id: cls['id'].toString() },
+              child: Text(text: "Ver Turma"),
+            ),
+          ),
+        )).toList(),
+        SizedBox(height: 24.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildClassesScreen(Map<String, String> queryParams) {
+    final courseId = queryParams['courseId'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'classes',
+      title: 'Turmas',
+      initialData: <String, Object>{
+        'courseId': courseId,
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/[data.courseId]/classes'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar turmas"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final classes = snapshot.data as List<dynamic>;
+    if (classes.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhuma turma disponível"),
+            SizedBox(height: 16.0),
+            Text(text: "Este curso não possui turmas cadastradas."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: classes.length,
+      itemBuilder: (context, index) {
+        final cls = classes[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: cls['name'] as String? ?? ''),
+            subtitle: Text(text: "Professor: ${cls['teacher'] ?? ''} - ${cls['schedule'] ?? ''}"),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "enrollments" id: cls['id'].toString() },
+              child: Text(text: "Matrículas"),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildEnrollmentsScreen(Map<String, String> queryParams) {
+    final classId = queryParams['id'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'enrollments',
+      title: 'Matrículas',
+      initialData: <String, Object>{
+        'classId': classId,
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/classes/[data.classId]/enrollments'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar matrículas"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final enrollments = snapshot.data as List<dynamic>;
+    if (enrollments.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhuma matrícula"),
+            SizedBox(height: 16.0),
+            Text(text: "Esta turma não possui alunos matriculados."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "back" {},
+              child: Text(text: "Voltar"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: enrollments.length,
+      itemBuilder: (context, index) {
+        final enrollment = enrollments[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: enrollment['student_name'] as String? ?? ''),
+            subtitle: Text(text: "Status: ${enrollment['status'] ?? ''} - ${enrollment['enrolled_at'] ?? ''}"),
+            trailing: Chip(label: Text(text: enrollment['status'] as String? ?? '')),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildReviewsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'reviews',
+      title: 'Avaliações',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/reviews'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar avaliações"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final reviews = snapshot.data as List<dynamic>;
+    if (reviews.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhuma avaliação"),
+            SizedBox(height: 16.0),
+            Text(text: "Nenhuma avaliação disponível no momento."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: reviews.length,
+      itemBuilder: (context, index) {
+        final review = reviews[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(text: review['user_name'] as String? ?? '', style: { fontWeight: "w600" })),
+                  Row(
+                    children: List.generate(5, (i) => Icon(
+                      Icons.star,
+                      color: i < (review['rating'] as int? ?? 0) ? Colors.amber : Colors.grey,
+                      size: 16,
+                    )),
+                  ),
+                ],
+              ),
+              SizedBox(height: 8.0),
+              Text(text: review['comment'] as String? ?? ''),
+              SizedBox(height: 8.0),
+              Text(text: review['created_at'] as String? ?? '', style: { fontSize: 12.0, color: "gray" }),
+            ],
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildCertificatesScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'certificates',
+      title: 'Certificados',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar certificados"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final certificates = snapshot.data as List<dynamic>;
+    if (certificates.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhum certificado"),
+            SizedBox(height: 16.0),
+            Text(text: "Você não possui certificados emitidos."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: certificates.length,
+      itemBuilder: (context, index) {
+        final cert = certificates[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            title: Text(text: cert['course_name'] as String? ?? ''),
+            subtitle: Text(text: "Emitido em: ${cert['issued_at'] ?? ''}"),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "certificate_detail" id: cert['id'].toString() },
+              child: Text(text: "Ver"),
+            ),
+          ),
+        );
+      },
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAccessibilityRequestsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'accessibility_requests',
+      title: 'Solicitações de Acessibilidade',
+      initialData: <String, Object>{
+        'form': <String, Object>{
+          'type': '',
+          'description': '',
+        },
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/accessibility_requests'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar solicitações"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final requests = snapshot.data as List<dynamic>;
+    return Column(
+      children: [
+        if (requests.isEmpty)
+          Expanded(
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SemanticHeader(text: "Nenhuma solicitação"),
+                  SizedBox(height: 16.0),
+                  Text(text: "Você não possui solicitações de acessibilidade."),
+                ],
+              ),
+            )
+        else
+          Expanded(
+            child: ListView.builder(
+              padding: [16.0],
+              itemCount: requests.length,
+              itemBuilder: (context, index) {
+                final req = requests[index] as Map<String, dynamic>;
+                return AccessibleCard(
+                  margin: [0.0, 0.0, 0.0, 16.0],
+                  child: ListTile(
+                    title: Text(text: req['type'] as String? ?? ''),
+                    subtitle: Text(text: "Status: ${req['status'] ?? ''} - ${req['created_at'] ?? ''}"),
+                    trailing: Chip(label: Text(text: req['status'] as String? ?? '')),
+                  ),
+                );
+              },
+            ),
+          ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Nova Solicitação"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Tipo de Acessibilidade",
+                hint: "Ex.: Leitor de tela, Alto contraste, Legendas",
+                initialValue: data.form.type,
+                onChanged: event "fieldChanged" { key: "type" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Descrição",
+                hint: "Descreva sua necessidade",
+                maxLines: 3,
+                initialValue: data.form.description,
+                onChanged: event "fieldChanged" { key: "description" },
+              ),
+              SizedBox(height: 16.0),
+              ElevatedButton(
+                onPressed: event "submit" { endpoint: "/api/v1/accessibility_requests" },
+                child: Text(text: "Enviar Solicitação"),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildNotificationsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'notifications',
+      title: 'Notificações',
+      initialData: <String, Object>{},
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/notifications'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar notificações"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final notifications = snapshot.data as List<dynamic>;
+    if (notifications.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Nenhuma notificação"),
+            SizedBox(height: 16.0),
+            Text(text: "Você não possui notificações no momento."),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: [16.0],
+      itemCount: notifications.length,
+      itemBuilder: (context, index) {
+        final notif = notifications[index] as Map<String, dynamic>;
+        return AccessibleCard(
+          margin: [0.0, 0.0, 0.0, 16.0],
+          child: ListTile(
+            leading: Icon(
+              notif['read'] == true ? Icons.mark_email_read : Icons.mark_email_unread,
+              color: notif['read'] == true ? Colors.grey : Colors.blue,
+            ),
+            title: Text(text: notif['title'] as String? ?? ''),
+            subtitle: Text(text: notif['message'] as String? ?? ''),
+            trailing: Text(text: notif['created_at'] as String? ?? '', style: { fontSize: 12.0 }),
+            onTap: () => print('Notification tapped: ${notif['id']}'),
+          ),
+        );
+      },
     );
   },
 );
