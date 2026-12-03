@@ -127,6 +127,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               screenId: targetScreenId,
               queryParams: query,
               repository: widget.repository,
+              apiService: widget.apiService,
             ),
           ),
         );
@@ -168,9 +169,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text('Autenticação bem-sucedida.')),
             );
-            // Navega para a tela inicial autenticada.
+            // Navega para o dashboard autenticado com dados do usuário.
             _formValues.clear();
-            await _loadScreen();
+            await _navigateToDashboard(
+              userName: result.userName ?? email.split('@').first,
+              role: result.role,
+            );
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(result.message ?? 'Credenciais inválidas.')),
@@ -213,6 +217,22 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  Future<void> _navigateToDashboard({required String userName, required String role}) async {
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => RfwScreenPage(
+          screenId: 'dashboard',
+          queryParams: <String, String>{
+            'userName': userName,
+            'role': role,
+          },
+          repository: widget.repository,
+          apiService: widget.apiService,
+        ),
+      ),
+    );
   }
 
   @override

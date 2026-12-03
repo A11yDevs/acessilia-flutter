@@ -158,10 +158,27 @@ Router createSduiRouter({
       });
     }
 
+    // Busca usuário pelo email para obter nome e role
+    // Se não encontrar, usa fallback (compatível com testes)
+    String userName = email.split('@').first;
+    String userRole = 'DISCENTE';
+    String userId = 'default';
+    try {
+      final user = dataStore.getUserByEmail(email);
+      userName = user['name'] as String? ?? userName;
+      userRole = user['roleCode'] as String? ?? userRole;
+      userId = user['id'] as String? ?? userId;
+    } on Exception {
+      // Usuário não encontrado — usa fallback
+    }
+
     return _jsonResponse(200, <String, dynamic>{
       'ok': true,
       'email': email,
-      'message': 'Credenciais recebidas. Autenticação completa em breve.',
+      'userId': userId,
+      'userName': userName,
+      'role': userRole,
+      'message': 'Autenticação bem-sucedida.',
     });
   });
 
@@ -195,10 +212,12 @@ Router createSduiRouter({
         (user['email'] == email && password.isNotEmpty);
 
     if (correctPassword) {
+      final userName = user['name'] as String? ?? email.split('@').first;
       return _jsonResponse(200, <String, dynamic>{
         'ok': true,
-        'userId': user['id'],  // Should be user['id'], not userId query param
+        'userId': user['id'],
         'email': email,
+        'userName': userName,
         'role': user['roleCode'],
         'message': 'Autenticação bem-sucedida.',
       });

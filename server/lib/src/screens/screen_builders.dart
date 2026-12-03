@@ -28,7 +28,9 @@ class ScreenBuilders {
   }) {
     switch (screenId) {
       case 'home':
-        return _buildHomeScreen();
+        return _buildHomeScreen(queryParams);
+      case 'dashboard':
+        return _buildDashboardScreen(queryParams);
       case 'login':
         return _buildLoginScreen();
       case 'details':
@@ -40,7 +42,7 @@ class ScreenBuilders {
     }
   }
 
-  static RfwScreenPayload _buildHomeScreen() {
+  static RfwScreenPayload _buildHomeScreen(Map<String, String> queryParams) {
     return const RfwScreenPayload(
       screenId: 'home',
       title: 'Acessilia',
@@ -248,6 +250,78 @@ widget root = ListView(
     ElevatedButton(
       onPressed: event "submit" { endpoint: "/api/v1/actions/submit" },
       child: Text(text: "Enviar para o Servidor"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildDashboardScreen(Map<String, String> queryParams) {
+    final userName = queryParams['userName'] ?? 'Usuário';
+    final userRole = queryParams['role'] ?? 'DISCENTE';
+
+    return RfwScreenPayload(
+      screenId: 'dashboard',
+      title: 'Painel do Usuário',
+      initialData: <String, Object>{
+        'userName': userName,
+        'userRole': userRole,
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(
+      text: "Bem-vindo, [data.userName]",
+    ),
+    SizedBox(height: 8.0),
+    Text(
+      text: "Perfil: [data.userRole]",
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(
+            text: "Ações Rápidas",
+          ),
+          SizedBox(height: 12.0),
+          ElevatedButton(
+            onPressed: event "navigate" { screenId: "materials" },
+            child: Padding(
+              padding: [16.0, 12.0],
+              child: Text(text: "Materiais Acadêmicos"),
+            ),
+          ),
+          SizedBox(height: 12.0),
+          ElevatedButton(
+            onPressed: event "navigate" { screenId: "courses" },
+            child: Padding(
+              padding: [16.0, 12.0],
+              child: Text(text: "Meus Cursos"),
+            ),
+          ),
+          SizedBox(height: 12.0),
+          ElevatedButton(
+            onPressed: event "navigate" { screenId: "preferences" },
+            child: Padding(
+              padding: [16.0, 12.0],
+              child: Text(text: "Preferências de Acessibilidade"),
+            ),
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    OutlinedButton(
+      onPressed: event "navigate" { screenId: "home" },
+      child: Text(text: "Sair"),
     ),
   ],
 );

@@ -22,6 +22,7 @@ class AuthResult {
     required this.userId,
     required this.email,
     required this.role,
+    this.userName,
     this.message,
   });
 
@@ -29,6 +30,7 @@ class AuthResult {
   final String userId;
   final String email;
   final String role;
+  final String? userName;
   final String? message;
 
   factory AuthResult.fromJson(Map<String, dynamic> json) => AuthResult(
@@ -36,6 +38,7 @@ class AuthResult {
         userId: json['userId'] as String? ?? '',
         email: json['email'] as String? ?? '',
         role: json['role'] as String? ?? '',
+        userName: json['userName'] as String?,
         message: json['message'] as String?,
       );
 }
