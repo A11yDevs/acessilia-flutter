@@ -1406,4 +1406,70 @@ widget root = FutureBuilder(
 ''',
     );
   }
+
+  static RfwScreenPayload _buildCertificateDetailScreen(Map<String, String> queryParams) {
+    final certificateId = queryParams['id'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'certificate_detail',
+      title: 'Detalhes do Certificado',
+      initialData: <String, Object>{
+        'certificateId': certificateId,
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates/[data.certificateId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar certificado"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final cert = snapshot.data as Map<String, dynamic>;
+    return ListView(
+      padding: [16.0],
+      children: [
+        SemanticHeader(
+          text: cert['course_name'] as String? ?? 'Sem nome',
+        ),
+        SizedBox(height: 8.0),
+        Text(text: "Emitido em: ${cert['issued_at'] ?? ''}"),
+        SizedBox(height: 16.0),
+        Text(text: cert['description'] as String? ?? ''),
+        SizedBox(height: 24.0),
+        ElevatedButton(
+          onPressed: event "navigate" { screenId: "certificates" },
+          child: Text(text: "Ver PDF do Certificado"),
+        ),
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
 }
