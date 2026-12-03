@@ -57,6 +57,8 @@ class ScreenBuilders {
         return _buildReviewsScreen(queryParams);
       case 'certificates':
         return _buildCertificatesScreen(queryParams);
+      case 'certificate_detail':
+        return _buildCertificateDetailScreen(queryParams);
       case 'accessibility_requests':
         return _buildAccessibilityRequestsScreen(queryParams);
       case 'notifications':
