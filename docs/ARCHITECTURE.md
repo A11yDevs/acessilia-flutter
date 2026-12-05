@@ -64,7 +64,7 @@ sequenceDiagram
   S-->>F: .rfwtxt payload (JSON)
   F->>F: Renderiza UI via RFW
 
-  F->>S: POST /api/v1/materiais (upload)
+  F->>S: POST /api/v1/materials (upload)
   S->>DB: Cria material v1 (ORIGINAL)
   S->>C: POST /materiais (dispara processamento)
   C-->>B: Job assíncrono (ext_acessilia_*)
@@ -93,7 +93,7 @@ sequenceDiagram
 │                          API GATEWAY / ROUTING                         │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │  createSduiRouter() — Shelf Router                             │   │
-│  │  • Middleware: CORS, Error Handler                             │   │
+│  │  • Middleware: CORS, Error Handler, Auth (Bearer/cookie)      │   │
 │  │  • RFW: /api/v1/screens/<id>                                   │   │
 │  │  • REST: /api/v1/* (auth, materials, academic, admin, etc.)    │   │
 │  │  • SSE: /api/v1/notifications/stream                           │   │
@@ -228,7 +228,7 @@ server/
 ├── lib/
 │   └── src/
 │       ├── routes/
-│       │   └── sdui_routes.dart    # createSduiRouter() — todas rotas
+│       │   └── sdui_routes.dart    # createSduiRouter() — 58 rotas
 │       ├── screens/
 │       │   └── screen_builders.dart# ScreenBuilders — 30+ screens RFW
 │       └── store/
@@ -263,7 +263,7 @@ server/
 | Tipo | Comando | Cobertura |
 |------|---------|-----------|
 | **Análise estática** | `dart analyze` | 0 issues |
-| **Unit tests** | `dart test` | Store, utils, parsers |
+| **Unit tests** | `dart test` | Store, utils, parsers (16 testes) |
 | **Integration** | `flutter test` | RFW screens, API client |
 | **WCAG** | `npm test` (web) | 3.3.1, 3.3.3 passing |
 
