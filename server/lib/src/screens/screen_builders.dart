@@ -381,20 +381,12 @@ widget root = ListView(
 
   static RfwScreenPayload _buildPreferencesScreen(Map<String, String> queryParams) {
     final userId = queryParams['userId'] ?? 'default';
-    final highContrast = queryParams['highContrast'] == 'true';
-    final fontSize = int.tryParse(queryParams['fontSize'] ?? '16') ?? 16;
-    final dyslexiaFont = queryParams['dyslexiaFont'] == 'true';
 
     return RfwScreenPayload(
       screenId: 'preferences',
       title: 'Preferências de Acessibilidade',
       initialData: <String, Object>{
         'userId': userId,
-        'form': <String, Object>{
-          'highContrast': highContrast,
-          'fontSize': fontSize,
-          'dyslexiaFont': dyslexiaFont,
-        },
       },
       rfwtxt: r'''
 import core.widgets;
@@ -402,87 +394,136 @@ import core.material;
 import acessilia.accessibility;
 import acessilia.forms;
 
-widget root = ListView(
-  padding: [24.0],
-  children: [
-    SemanticHeader(
-      text: "Preferências de Acessibilidade",
-    ),
-    SizedBox(height: 8.0),
-    Text(
-      text: "Ajuste a aparência e leitura conforme sua necessidade.",
-    ),
-    SizedBox(height: 24.0),
-    AccessibleCard(
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
-          SemanticHeader(
-            text: "Visual",
+widget root = FutureBuilder(
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/usuarios/preferencias?userId=[data.userId]'),
+  builder: (context, snapshot) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar preferências"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    final data = snapshot.data as Map<String, dynamic>;
+    if (data.containsKey('error')) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Permissão negada"),
+            SizedBox(height: 16.0),
+            Text(text: data['error'] as String),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    final contrastMode = data['contrastMode'] as String? ?? 'normal';
+    final fontSize = data['fontSize'] as int? ?? 16;
+    final dyslexiaFont = data['dyslexiaFont'] as bool? ?? false;
+    final preferredDownloadFormat = data['preferredDownloadFormat'] as String? ?? 'HTML';
+    final highContrast = contrastMode == 'high';
+
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: "Preferências de Acessibilidade",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: "Ajuste a aparência e leitura conforme sua necessidade.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(
+                text: "Visual",
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Alto Contraste",
+                subtitle: "Aumenta o contraste das cores para melhor legibilidade",
+                value: highContrast,
+                onChanged: event "fieldChanged" { key: "contrastMode" value: (highContrast ? "normal" : "high") },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleSwitchTile(
+                title: "Fonte para Dislexia",
+                subtitle: "Usa fonte OpenDyslexic para facilitar leitura",
+                value: dyslexiaFont,
+                onChanged: event "fieldChanged" { key: "dyslexiaFont" },
+              ),
+              SizedBox(height: 16.0),
+              Text(
+                text: "Tamanho da Fonte: [fontSize]px",
+                style: { fontWeight: "w500" },
+              ),
+              SizedBox(height: 8.0),
+              Slider(
+                value: fontSize.toDouble(),
+                min: 12.0,
+                max: 28.0,
+                divisions: 16,
+                label: "[fontSize]px",
+                onChanged: event "fieldChanged" { key: "fontSize" },
+              ),
+            ],
           ),
-          SizedBox(height: 16.0),
-          AccessibleSwitchTile(
-            title: "Alto Contraste",
-            subtitle: "Aumenta o contraste das cores para melhor legibilidade",
-            value: data.form.highContrast,
-            onChanged: event "fieldChanged" { key: "highContrast" },
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(
+                text: "Leitura",
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Régua de Leitura",
+                subtitle: "Linha guia para focar na linha atual (Alt+R)",
+                value: false,
+                onChanged: event "fieldChanged" { key: "readingRuler" },
+              ),
+            ],
           ),
-          SizedBox(height: 12.0),
-          AccessibleSwitchTile(
-            title: "Fonte para Dislexia",
-            subtitle: "Usa fonte OpenDyslexic para facilitar leitura",
-            value: data.form.dyslexiaFont,
-            onChanged: event "fieldChanged" { key: "dyslexiaFont" },
+        ),
+        SizedBox(height: 24.0),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: "/api/v1/usuarios/preferencias" },
+          child: Padding(
+            padding: [16.0, 12.0],
+            child: Text(text: "Salvar Preferências"),
           ),
-          SizedBox(height: 16.0),
-          Text(
-            text: "Tamanho da Fonte: [data.form.fontSize]px",
-            style: { fontWeight: "w500" },
-          ),
-          SizedBox(height: 8.0),
-          Slider(
-            value: data.form.fontSize.toDouble(),
-            min: 12.0,
-            max: 28.0,
-            divisions: 16,
-            label: "[data.form.fontSize]px",
-            onChanged: event "fieldChanged" { key: "fontSize" },
-          ),
-        ],
-      ),
-    ),
-    SizedBox(height: 24.0),
-    AccessibleCard(
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
-          SemanticHeader(
-            text: "Leitura",
-          ),
-          SizedBox(height: 16.0),
-          AccessibleSwitchTile(
-            title: "Régua de Leitura",
-            subtitle: "Linha guia para focar na linha atual (Alt+R)",
-            value: false,
-            onChanged: event "fieldChanged" { key: "readingRuler" },
-          ),
-        ],
-      ),
-    ),
-    SizedBox(height: 24.0),
-    ElevatedButton(
-      onPressed: event "submit" { endpoint: "/api/v1/usuarios/preferencias" },
-      child: Padding(
-        padding: [16.0, 12.0],
-        child: Text(text: "Salvar Preferências"),
-      ),
-    ),
-    SizedBox(height: 12.0),
-    OutlinedButton(
-      onPressed: event "navigate" { screenId: "dashboard" },
-      child: Text(text: "Cancelar"),
-    ),
-  ],
+        ),
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "dashboard" },
+          child: Text(text: "Voltar ao Painel"),
+        ),
+      ],
+    );
+  },
 );
 ''',
     );
