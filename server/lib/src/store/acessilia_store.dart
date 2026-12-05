@@ -32,8 +32,11 @@ class AcessiliaStore {
   final List<Map<String, dynamic>> _subjects = [];
   final List<Map<String, dynamic>> _classes = [];
   final List<Map<String, dynamic>> _enrollments = [];
+  final List<Map<String, dynamic>> _courseSubjects = [];
 
   final List<Map<String, dynamic>> _materialVersions = [];
+  final List<Map<String, dynamic>> _materialAltTexts = [];
+  final List<Map<String, dynamic>> _materialFeedbacks = [];
   final List<Map<String, dynamic>> _reviews = [];
   final List<Map<String, dynamic>> _certificates = [];
   final List<Map<String, dynamic>> _accessibilityRequests = [];
@@ -94,6 +97,34 @@ class AcessiliaStore {
             for (final item in mats) {
               if (item is Map) {
                 _materials.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          // Load new entities from old schema
+          final courseSubjectsRaw = raw['course_subjects'];
+          if (courseSubjectsRaw is List) {
+            for (final item in courseSubjectsRaw) {
+              if (item is Map) {
+                _courseSubjects.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final altTextsRaw = raw['material_alt_texts'];
+          if (altTextsRaw is List) {
+            for (final item in altTextsRaw) {
+              if (item is Map) {
+                _materialAltTexts.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+
+          final feedbacksRaw = raw['material_feedbacks'];
+          if (feedbacksRaw is List) {
+            for (final item in feedbacksRaw) {
+              if (item is Map) {
+                _materialFeedbacks.add(Map<String, dynamic>.from(item));
               }
             }
           }
@@ -304,7 +335,10 @@ class AcessiliaStore {
       'subjects': _subjects,
       'classes': _classes,
       'enrollments': _enrollments,
+      'course_subjects': _courseSubjects,
       'materialVersions': _materialVersions,
+      'materialAltTexts': _materialAltTexts,
+      'materialFeedbacks': _materialFeedbacks,
       'reviews': _reviews,
       'certificates': _certificates,
       'accessibilityRequests': _accessibilityRequests,
@@ -758,8 +792,22 @@ class AcessiliaStore {
     _persist();
   }
 
-  List<Map<String, dynamic>> listMaterials() =>
-      List<Map<String, dynamic>>.unmodifiable(_materials);
+  List<Map<String, dynamic>> listMaterials() => _materials;
+
+  /// Returns all course subject mappings (course_id -> subject_id)
+  List<Map<String, dynamic>> listCourseSubjects() {
+    return _courseSubjects.map((c) => Map<String, dynamic>.from(c)).toList();
+  }
+
+  /// Returns alt text entries grouped by material version id
+  List<Map<String, dynamic>> listMaterialAltTextsByVersionId(int versionId) {
+    final result = _materialAltTexts.where((a) => a['material_version_id'] == versionId);
+    if (result.isEmpty) return [];
+    return result.map((a) => Map<String, dynamic>.from(a)).toList();
+  }
+
+  /// Returns feedback entries grouped by material id
+  List<Map<String, dynamic>> listMaterialFeedbacks() => _materialFeedbacks.map((f) => Map<String, dynamic>.from(f)).toList();
 
   Map<String, dynamic>? findMaterialById(int id) {
     for (final material in _materials) {
@@ -996,11 +1044,21 @@ class AcessiliaStore {
     return Map<String, dynamic>.from(subject);
   }
 
-  List<Map<String, dynamic>> listSubjects(String courseId) {
+  List<Map<String, dynamic>> listSubjects({String? courseId}) {
     return _subjects
         .where((s) => s['courseId'] == courseId)
         .map((s) => Map<String, dynamic>.from(s))
         .toList();
+  }
+
+  /// Returns all subjects (all courses)
+  List<Map<String, dynamic>> listAllSubjects() => _subjects;
+
+  /// Returns subject records filtered by courseId
+  List<Map<String, dynamic>> listSubjectsByCourse(int courseId) {
+    final result = _subjects.where((s) => s['courseId'] == courseId).toList();
+    if (result.isEmpty) return [];
+    return result.map((s) => Map<String, dynamic>.from(s)).toList();
   }
 
   void createClass(
@@ -1358,9 +1416,27 @@ class AcessiliaStore {
 
   // System Config
   Map<String, dynamic> getSystemConfig() => Map<String, dynamic>.from(_systemConfig);
-
   void updateSystemConfig(Map<String, dynamic> config) {
     _systemConfig.addAll(config);
     _persist();
   }
+
+  // Public getters for easier access
+  List<Map<String, dynamic>> get classes => _classes;
+  List<Map<String, dynamic>> get enrollments => _enrollments;
+  List<Map<String, dynamic>> get courseSubjects => _courseSubjects;
+  List<Map<String, dynamic>> get materialsList => _materials;
+  List<Map<String, dynamic>> get materialVersionsList => _materialVersions;
+  List<Map<String, dynamic>> get altTextsList => _materialAltTexts;
+  List<Map<String, dynamic>> get materialFeedbacksList => _materialFeedbacks;
+  List<Map<String, dynamic>> get reviewsList => _reviews;
+  List<Map<String, dynamic>> get certificatesList => _certificates;
+  List<Map<String, dynamic>> get accessibilityRequestsList => _accessibilityRequests;
+  List<Map<String, dynamic>> get processingJobsList => _processingJobs.values.map((j) => j).toList();
+  List<Map<String, dynamic>> get auditLogsList => _auditLogsList;
+  List<Map<String, dynamic>> get backupsList => _backups;
+  Map<String, dynamic> get systemConfig => _systemConfig;
+
+  // Public persist method
+  void persist() => _persist();
 }

@@ -452,7 +452,7 @@ Router createSduiRouter({
       });
     }
     final courseId = request.url.queryParameters['courseId'] ?? '';
-    final subjects = dataStore.listSubjects(courseId);
+    final subjects = dataStore.listSubjects(courseId: courseId);
     return _jsonResponse(200, <String, dynamic>{
       'subjects': subjects,
     });
