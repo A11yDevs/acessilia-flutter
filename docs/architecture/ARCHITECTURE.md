@@ -293,11 +293,11 @@ gitGraph
 
 ## 13. Referências
 
-- `docs/API_DART.md` — Documentação completa endpoint por endpoint
-- `docs/DEPLOYMENT.md` — Guia Docker/Nginx produção
-- `docs/ACCESSIBILITY.md` — WCAG 2.2 AAA / LBI conformidade
-- `docs/CORE_INTEGRATION.md` — Integração técnica Core/Toolbox
-- `server/docs/sdui-contract.md` — Contrato SDUI (payloads RFW)
+- `docs/api/API_DART.md` — Documentação completa endpoint por endpoint
+- `docs/architecture/ARCHITECTURE.md` — Este documento (arquitetura DDR)
+- `docs/api/sdui-contract.md` — Contrato SDUI (payloads RFW)
+- `docs/guides/flutter-engine.md` — Cliente Flutter com RFW
+- `docs/README.md` — Índice geral da documentação
 
 ---
 

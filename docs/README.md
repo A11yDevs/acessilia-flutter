@@ -4,9 +4,9 @@ O projeto **Acessilia** utiliza o pacote oficial **[Remote Flutter Widgets (`rfw
 
 ## Índice
 
-- [Contrato RFW e Bibliotecas Locais](./sdui-contract.md)
-- [Servidor RFW (Dart Shelf API)](./server-api.md)
-- [Cliente Flutter com RFW (`app/`)](./flutter-engine.md)
+- [Contrato RFW e Bibliotecas Locais](./api/sdui-contract.md)
+- [Servidor RFW (Dart Shelf API)](./api/server-api.md)
+- [Cliente Flutter com RFW (`app/`)](./guides/flutter-engine.md)
 
 ## Estrutura do Repositório
 
@@ -53,7 +53,7 @@ cd server
 dart pub get
 dart run bin/server.dart
 ```
-O servidor sobe por padrão em `http://0.0.0.0:8080`.
+O servidor sobe por padrão em `http://0.0.0.0:8081`.
 
 ### 2. Executar o aplicativo Flutter
 ```powershell
@@ -64,16 +64,16 @@ flutter run
 
 Para apontar para outro endereço do servidor:
 ```powershell
-flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8080
+flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8081
 ```
 
 ### 3. Produção (acesso externo via Apache)
 
-O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor RFW roda em `127.0.0.1:8080` e o Apache já existente publica o subcaminho `/app/`:
+O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor RFW roda em `127.0.0.1:8081` e o Apache já existente publica o subcaminho `/app/`:
 
 ```bash
 cp .env.example .env
-# Ajuste PORT se 8080 estiver em uso; SDUI_ALLOWED_ORIGINS,
+# Ajuste PORT se 8081 estiver em uso; SDUI_ALLOWED_ORIGINS,
 # SDUI_API_TOKEN e SDUI_WEBHOOK_TOKEN reforçam a segurança em produção
 docker compose up -d --build
 ```

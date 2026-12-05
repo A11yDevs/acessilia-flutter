@@ -86,9 +86,9 @@ Resposta 200:
 | GET | `/api/v1/academic/classes` | Classes → `{"classes":[...]}` |
 | POST | `/api/v1/academic/classes` | Criar classe |
 | POST | `/api/v1/academic/enroll` | Registrar matrícula |
-| GET | `/api/v1/academic/enrollments` | Matrins → `{"enrollments":[...]}` |
+| GET | `/api/v1/academic/enrollments` | Matrículas → `{"enrollments":[...]}` |
 
-### Permemissões para endpoints acadêmicos
+### Permissões para endpoints acadêmicos
 
 - `course_manage` — cursos e classes (gerenciar)
 - `user_access` — leitura de matrículas do usuário
@@ -188,7 +188,7 @@ Resposta 200:
 
 ---
 
-## 14. Administracão Institucional
+## 14. Administração Institucional
 
 | Método | Path | Descrição |
 |--------|------|-----------|

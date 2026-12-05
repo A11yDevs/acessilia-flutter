@@ -6,7 +6,7 @@ O servidor (`acessilia_sdui_server`) é implementado em **Dart** puro utilizando
 
 O servidor escuta em `0.0.0.0:${PORT}` **dentro do container** (necessário para o mapeamento do Docker) e o `docker-compose.yml` publica a porta apenas em `127.0.0.1` do host. O Apache do host faz o reverse proxy do subcaminho `/app/`, removendo o prefixo:
 
-`https://www.acessilia3.inf.ufg.br/app/api/v1/screens/home` → `http://127.0.0.1:8080/api/v1/screens/home`
+`https://www.acessilia3.inf.ufg.br/app/api/v1/screens/home` → `http://127.0.0.1:8081/api/v1/screens/home`
 
 Nenhuma porta nova é liberada no firewall. Para executar fora do Docker, use `SDUI_BIND_ADDRESS=127.0.0.1`.
 
@@ -14,7 +14,7 @@ Nenhuma porta nova é liberada no firewall. Para executar fora do Docker, use `S
 
 | Variável | Efeito |
 | :--- | :--- |
-| `PORT` | Porta HTTP (padrão `8080`); também aceito `-p`, `-port` ou `--port` na linha de comando. |
+| `PORT` | Porta HTTP (padrão `8081`); também aceito `-p`, `-port` ou `--port` na linha de comando. |
 | `DATA_FILE` | Caminho do JSON persistente (padrão `data/acessilia_db.json`). |
 | `SDUI_BIND_ADDRESS` | Endereço de escuta (padrão `0.0.0.0`). |
 | `SDUI_ALLOWED_ORIGINS` | Origens CORS permitidas, separadas por vírgula. Vazio = `*` (desenvolvimento). |
@@ -34,31 +34,20 @@ Respostas de erro são sempre JSON (`{"error": "..."}`), inclusive para exceçõ
 
 ## Endpoints
 
-### `GET /health`
-`200 {"status": "ok", "service": "acessilia-rfw-server"}`
+A lista completa e autoritativa de todos os **58 endpoints** (método, path, carga, parâmetros e respostas) está documentada em **[`API_DART.md`](./API_DART.md)**.
 
-### `GET /api/v1/screens/<screenId>`
-`200` com `{screenId, title, rfwtxt, initialData}` para `home`, `login`, `details` (`?id=accessibility|forms`) e `form`. Tela desconhecida → `404`.
+Endpoints principais:
 
-### `POST /api/v1/actions/submit`
-Corpo `{name, message, highContrast?}`.
-- `200` com `{ok: true, received: {name, message, highContrast?}, message: "Obrigado, <name>!..."}` — apenas campos conhecidos são devolvidos; senhas nunca são ecoadas.
-- `422` se `name` ou `message` vazios/não-string; `400` se o corpo for inválido.
+| Método | Path | Descrição |
+|--------|------|-----------|
+| GET | `/health` | Status, commit hash, build time |
+| GET | `/api/v1/screens/<screenId>` | Payload `.rfwtxt` da tela SDUI |
+| POST | `/api/v1/actions/submit` | Feedback do usuário |
+| POST | `/api/v1/actions/login` | Login (JSON) — retorna 401 para credenciais inválidas |
+| GET/POST | `/api/v1/usuarios/preferencias` | Preferências de acessibilidade |
+| GET | `/api/v1/materials` | Lista materiais |
+| GET | `/api/v1/materials/<id>/tts/chunks` | Chunks de áudio TTS |
+| GET | `/api/v1/notifications/stream` | Stream SSE |
+| POST | `/api/v1/webhooks/bot-acess` | Webhook do bot-acess (processamento) |
 
-### `POST /api/v1/actions/login`
-Corpo `{email, password}`. `200` com `{ok: true, email, message}` sem devolver a senha; `422` para campos inválidos; `400` para corpo inválido. É um stub de autenticação — não substitui um provedor de identidade.
-
-### `GET/POST /api/v1/usuarios/preferencias?userId=`
-Leitura e escrita de `contrastMode`, `fontSize`, `dyslexiaFont`, `preferredDownloadFormat`. Exige o token de API quando configurado.
-
-### `GET /api/v1/materials`
-Lista os materiais de demonstração.
-
-### `GET /api/v1/materials/<id>/tts/chunks`
-Divide o HTML em `{index, text}` e devolve também as vozes disponíveis. `400` para ID inválido, `404` para material inexistente.
-
-### `GET /api/v1/notifications/stream`
-SSE (`text/event-stream`) com evento inicial `CONNECTED`, notificações de jobs e keep-alive a cada 30 s. Exige o token de API quando configurado.
-
-### `POST /api/v1/webhooks/bot-acess`
-Corpo `{externalJobId, status}` com `status` em `COMPLETED`/`FAILED`. Idempotente para jobs já concluídos. Exige o token de webhook quando configurado.
+> Detalhes de carga útil, códigos de erro e formatos de resposta: consulte `API_DART.md`.
