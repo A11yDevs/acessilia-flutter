@@ -501,7 +501,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/materials'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -616,7 +616,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/materials/[data.materialId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials/[data.materialId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -683,7 +683,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/materials/[data.materialId]/tts/chunks'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials/[data.materialId]/tts/chunks'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -765,7 +765,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/academic/courses'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -868,7 +868,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/academic/courses/[data.courseId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/[data.courseId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -944,7 +944,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/academic/courses/[data.courseId]/classes'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/[data.courseId]/classes'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1023,7 +1023,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/academic/classes/[data.classId]/enrollments'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/classes/[data.classId]/enrollments'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1095,7 +1095,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/reviews'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/reviews'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1183,7 +1183,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/certificates'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1264,7 +1264,7 @@ import acessilia.accessibility;
 import acessilia.forms;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/accessibility_requests'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/accessibility_requests'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1367,7 +1367,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/notifications'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/notifications'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1448,7 +1448,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/certificates/[data.certificateId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates/[data.certificateId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1512,7 +1512,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/institutions'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/institutions'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1588,7 +1588,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/campuses?institutionId=[data.institutionId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/campuses?institutionId=[data.institutionId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1664,7 +1664,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/departments?campusId=[data.campusId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/departments?campusId=[data.campusId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1740,7 +1740,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/academic-periods?institutionId=[data.institutionId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/academic-periods?institutionId=[data.institutionId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1812,7 +1812,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/roles'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/roles'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1869,7 +1869,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/permissions?module=[data.module]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/permissions?module=[data.module]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -1927,7 +1927,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/users'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/users'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -2003,7 +2003,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/user-roles?targetUserId=[data.targetUserId]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/user-roles?targetUserId=[data.targetUserId]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -2070,7 +2070,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/audit-logs?limit=[data.limit]&offset=[data.offset]'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/audit-logs?limit=[data.limit]&offset=[data.offset]'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -2137,7 +2137,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/processing-jobs'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/processing-jobs'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -2215,7 +2215,7 @@ import core.material;
 import acessilia.accessibility;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/backups'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/backups'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());
@@ -2292,7 +2292,7 @@ import acessilia.accessibility;
 import acessilia.forms;
 
 widget root = FutureBuilder(
-  future: httpGet('$_baseUrl/api/v1/admin/system-config'),
+  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/system-config'),
   builder: (context, snapshot) {
     if (snapshot.connectionState == ConnectionState.waiting) {
       return Center(child: CircularProgressIndicator());

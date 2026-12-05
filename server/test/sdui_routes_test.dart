@@ -137,34 +137,57 @@ void main() {
     expect(body['message'], contains('já concluído anteriormente'));
   });
 
-  test('POST /api/v1/actions/login validates credentials without echoing password',
-      () async {
+  test('POST /api/v1/actions/login returns 401 for invalid email', () async {
     final invalid = await handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/actions/login'),
-        body: jsonEncode(<String, dynamic>{'email': '', 'password': ''}),
+        body: jsonEncode(<String, dynamic>{
+          'email': 'nonexistent@acessilia.ufg.br',
+          'password': 'any',
+        }),
       ),
     );
-    expect(invalid.statusCode, 422);
+    expect(invalid.statusCode, 401);
+    final body = jsonDecode(await invalid.readAsString());
+    expect(body['ok'], isFalse);
+    expect(body['message'], contains('E-mail ou senha inválidos.'));
+  });
 
+  test('POST /api/v1/actions/login returns 401 for wrong password', () async {
+    final invalid = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/actions/login'),
+        body: jsonEncode(<String, dynamic>{
+          'email': 'admin@acessilia.ufg.br',
+          'password': 'wrong-password',
+        }),
+      ),
+    );
+    expect(invalid.statusCode, 401);
+    final body = jsonDecode(await invalid.readAsString());
+    expect(body['ok'], isFalse);
+    expect(body['message'], contains('E-mail ou senha inválidos.'));
+  });
+
+  test('POST /api/v1/actions/login validates credentials without echoing password', () async {
     final valid = await handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/actions/login'),
         body: jsonEncode(<String, dynamic>{
-          'email': 'aluno@ufg.br',
-          'password': 'segredo123',
+          'email': 'admin@acessilia.ufg.br',
+          'password': 'hashed_admin',
         }),
       ),
     );
     expect(valid.statusCode, 200);
-    final body =
-        jsonDecode(await valid.readAsString()) as Map<String, dynamic>;
+    final body = jsonDecode(await valid.readAsString()) as Map<String, dynamic>;
     expect(body['ok'], isTrue);
-    expect(body['email'], 'aluno@ufg.br');
+    expect(body['email'], 'admin@acessilia.ufg.br');
     expect(body.containsKey('password'), isFalse);
-    expect(jsonEncode(body), isNot(contains('segredo123')));
+    expect(jsonEncode(body), isNot(contains('hashed_admin')));
   });
 
   test('POST /api/v1/actions/submit does not echo sensitive fields', () async {

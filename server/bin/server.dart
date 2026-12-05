@@ -65,7 +65,7 @@ int _resolvePort(List<String> args) {
       if (parsed != null) return parsed;
     }
   }
-  return _parsePort(Platform.environment['PORT']) ?? 8080;
+  return _parsePort(Platform.environment["PORT"]) ?? 8081;
 }
 
 Future<void> main(List<String> args) async {

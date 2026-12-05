@@ -172,18 +172,32 @@ Router createSduiRouter({
       userName = user['name'] as String? ?? userName;
       userRole = user['roleCode'] as String? ?? userRole;
       userId = user['id'] as String? ?? userId;
-    } on Exception {
-      // Usuário não encontrado — usa fallback
-    }
 
-    return _jsonResponse(200, <String, dynamic>{
-      'ok': true,
-      'email': email,
-      'userId': userId,
-      'userName': userName,
-      'role': userRole,
-      'message': 'Autenticação bem-sucedida.',
-    });
+      // Verifica senha
+      final correctPassword = user['passwordHash'] == password;
+
+      if (correctPassword) {
+        return _jsonResponse(200, <String, dynamic>{
+          'ok': true,
+          'email': email,
+          'userId': userId,
+          'userName': userName,
+          'role': userRole,
+          'message': 'Autenticação bem-sucedida.',
+        });
+      } else {
+        return _jsonResponse(401, <String, dynamic>{
+          'ok': false,
+          'message': 'E-mail ou senha inválidos.',
+        });
+      }
+    } on Exception {
+      // Usuário não encontrado — retorna 401 (nunca 500)
+      return _jsonResponse(401, <String, dynamic>{
+        'ok': false,
+        'message': 'E-mail ou senha inválidos.',
+      });
+    }
   });
 
   // --- Acessilia Backend Endpoints (espelhando acessilia-ufg) ---
@@ -209,23 +223,29 @@ Router createSduiRouter({
     }
 
     // Busca usuário pelo email
-    final user = dataStore.getUserByEmail(email);
+    try {
+      final user = dataStore.getUserByEmail(email);
+      // Verifica se a senha corresponde
+      final correctPassword = user['passwordHash'] == password;
 
-    // Verifica se a senha corresponde (autenticação simplificada)
-    final correctPassword = user['passwordHash'] == password ||
-        (user['email'] == email && password.isNotEmpty);
-
-    if (correctPassword) {
-      final userName = user['name'] as String? ?? email.split('@').first;
-      return _jsonResponse(200, <String, dynamic>{
-        'ok': true,
-        'userId': user['id'],
-        'email': email,
-        'userName': userName,
-        'role': user['roleCode'],
-        'message': 'Autenticação bem-sucedida.',
-      });
-    } else {
+      if (correctPassword) {
+        final userName = user['name'] as String? ?? email.split('@').first;
+        return _jsonResponse(200, <String, dynamic>{
+          'ok': true,
+          'userId': user['id'],
+          'email': email,
+          'userName': userName,
+          'role': user['roleCode'],
+          'message': 'Autenticação bem-sucedida.',
+        });
+      } else {
+        return _jsonResponse(401, <String, dynamic>{
+          'ok': false,
+          'message': 'E-mail ou senha inválidos.',
+        });
+      }
+    } on Exception {
+      // Usuário não encontrado ou senha incorreta — retorna 401 (nunca 500)
       return _jsonResponse(401, <String, dynamic>{
         'ok': false,
         'message': 'E-mail ou senha inválidos.',
@@ -630,6 +650,30 @@ Router createSduiRouter({
       'totalChunks': chunks.length,
       'chunks': chunks,
       'voices': dataStore.getAvailableVoices(),
+    });
+  });
+
+  router.get('/api/v1/materials/<id>', (Request request, String id) {
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'ID de material inválido.',
+      });
+    }
+
+    final material = dataStore.findMaterialById(materialId);
+    if (material == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+
+    return _jsonResponse(200, <String, dynamic>{
+      'materialId': materialId,
+      'title': material['title'],
+      'description': material['description'],
+      'status': material['status'],
+      'htmlContent': material['htmlContent'] ?? '',
     });
   });
 
