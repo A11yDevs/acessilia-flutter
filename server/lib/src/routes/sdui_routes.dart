@@ -633,6 +633,34 @@ Router createSduiRouter({
     });
   });
 
+  // Download do material acessível
+  router.get('/api/v1/materials/<id>/download', (Request request, String id) async {
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'ID de material inválido.',
+      });
+    }
+
+    final material = dataStore.findMaterialById(materialId);
+    if (material == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+
+    final format = request.url.queryParameters['format'] ?? 'html';
+
+    return _jsonResponse(200, <String, dynamic>{
+      'materialId': materialId,
+      'format': format,
+      'contentType': format == 'html'
+          ? 'text/html'
+          : 'application/octet-stream',
+      'body': material['htmlContent'] as String? ?? '',
+    });
+  });
+
   router.post('/api/v1/materials', (Request request) async {
     if (effectiveApiToken != null) {
       final authToken = request.headers['authorization'];
@@ -1302,6 +1330,57 @@ Router createSduiRouter({
       final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
       final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
       return _jsonResponse(200, <String, dynamic>{'logs': dataStore.listAuditLogs(limit: limit, offset: offset)});
+    });
+
+    // Logs gerais (todos os logs de auditoria)
+    router.get('/api/v1/logs', (Request request) async {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      return _jsonResponse(200, <String, dynamic>{
+        'logs': dataStore.listAuditLogs(),
+      });
+    });
+
+    // Export CSV de auditoria (LBI)
+    router.get('/api/v1/admin/auditoria.csv', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      final limit = int.tryParse(request.url.queryParameters['limit'] ?? '1000') ?? 1000;
+      final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+      final logs = dataStore.listAuditLogs(limit: limit, offset: offset);
+      final buffer = StringBuffer('userId;action;timestamp;details\n');
+      for (final log in logs) {
+        final details = (log['details'] as Map?)?.entries
+                .map((e) => '${e.key}=${e.value}')
+                .join(', ') ??
+            '';
+        buffer.writeln(
+            '${log['userId'] ?? ''};${log['action'] ?? ''};${log['timestamp'] ?? ''};$details');
+      }
+      final filename = 'relatorio_auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+      return Response.ok(
+        buffer.toString(),
+        headers: <String, String>{
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="$filename"',
+        },
+      );
     });
 
     // Processing Jobs (bot-acess monitoring)
