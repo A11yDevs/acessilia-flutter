@@ -44,7 +44,7 @@ Documento de arquitetura do **Acessilia Gestor** — Painel institucional de ace
 | **Flutter Client (APK)** | Dart, RFW (`remote_flutter_widgets`), `shelf` client | App mobile 100% SDUI — zero telas nativas; carrega payloads `.rfwtxt` via `/api/v1/screens/<id>` |
 | **SDUI Server (Dart Shelf)** | Dart, `package:shelf`, `shelf_router` | Servidor RFW + REST — endpoints `/api/v1/*`, SSE, webhooks, admin panel |
 | **Painel Web (Acessilia UFG)** | Node.js v22, Fastify, EJS, SQLite, Piper TTS | Painel institucional completo (WCAG 2.2 AAA) — autenticação, upload, leitor, admin |
-| **Acessilia Core API** | Fastify (Node.js), base `https://www.acessilia3.inf.ufg.br/app/api/v1` | Motor de acessibilidade (Docling, PDDL Planner, Síntese MP3) — processa docs assíncrono |
+| **Acessilia Core API** | Fastify (Node.js), base `https://www.acessilia3.inf.ufg.br/app/api/v1` | Motor de acessibilidade (Docling, PDDL Planner, Síntese MP3) — processa docs assíncrono. GitHub: `https://github.com/a11yDevs/acessilia-core` |
 | **Bot-Access (IA)** | Python/Node.js, desacoplado | Processamento de documentos → envia webhook `POST /api/v1/webhooks/bot-acess` |
 | **Banco de Dados** | SQLite WAL mode (`database.sqlite`), Argon2id | Persistência local do SDUI server; WAL para concorrência; prepared statements |
 

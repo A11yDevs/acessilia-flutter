@@ -1,6 +1,6 @@
 # Servidor RFW (`server/`)
 
-O servidor (`acessilia_sdui_server`) é implementado em **Dart** puro utilizando `shelf` e `shelf_router`, servindo templates `.rfwtxt`, processando formulários e espelhando os endpoints principais do backend `acessilia-ufg`.
+O servidor (`acessilia_sdui_server`) é implementado em **Dart** puro utilizando `shelf` e `shelf_router`, servindo templates `.rfwtxt`, processando formulários e espelhando os endpoints principais do backend `acessilia-flutter`.
 
 ## Rede em produção
 
