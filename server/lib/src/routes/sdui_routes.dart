@@ -383,9 +383,11 @@ Router createSduiRouter({
       }
     }
     final userId = request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (!dataStore.hasPermission(userId, 'course_manage') &&
+        !dataStore.hasPermission(userId, 'material_access') &&
+        !dataStore.hasPermission(userId, 'user_access')) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: course_manage ou material_access ou user_access',
       });
     }
     final courses = dataStore.listCourses();

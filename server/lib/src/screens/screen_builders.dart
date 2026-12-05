@@ -523,7 +523,7 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final materials = snapshot.data as List<dynamic>;
+    final materials = snapshot.data['materials'] as List<dynamic>;
     if (materials.isEmpty) {
       return Center(
         child: Column(
@@ -787,7 +787,25 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final courses = snapshot.data as List<dynamic>;
+    final data = snapshot.data as Map<String, dynamic>;
+    if (data.containsKey('error')) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Permissão negada"),
+            SizedBox(height: 16.0),
+            Text(text: data['error'] as String),
+            SizedBox(height: 24.0),
+            OutlinedButton(
+              onPressed: event "navigate" { screenId: "dashboard" },
+              child: Text(text: "Voltar ao Painel"),
+            ),
+          ],
+        ),
+      );
+    }
+    final courses = data['courses'] as List<dynamic>;
     if (courses.isEmpty) {
       return Center(
         child: Column(
@@ -966,7 +984,7 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final classes = snapshot.data as List<dynamic>;
+    final classes = snapshot.data['classes'] as List<dynamic>;
     if (classes.isEmpty) {
       return Center(
         child: Column(
@@ -1045,7 +1063,7 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final enrollments = snapshot.data as List<dynamic>;
+    final enrollments = snapshot.data['enrollments'] as List<dynamic>;
     if (enrollments.isEmpty) {
       return Center(
         child: Column(
@@ -1117,7 +1135,7 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final reviews = snapshot.data as List<dynamic>;
+    final reviews = snapshot.data['reviews'] as List<dynamic>;
     if (reviews.isEmpty) {
       return Center(
         child: Column(
@@ -1205,7 +1223,7 @@ widget root = FutureBuilder(
         ),
       );
     }
-    final certificates = snapshot.data as List<dynamic>;
+    final certificates = snapshot.data['certificates'] as List<dynamic>;
     if (certificates.isEmpty) {
       return Center(
         child: Column(

@@ -413,6 +413,10 @@ class AcessiliaStore {
         'certificate_manage',
         'audit_logs',
         'admin_access',
+        'user_access',
+        'material_access',
+        'review_access',
+        'certificate_access',
       ],
     };
     _rolesByCode['GESTOR'] = <String, dynamic>{
@@ -427,6 +431,9 @@ class AcessiliaStore {
         'audit_logs',
         'user_access',
         'admin_access',
+        'material_access',
+        'review_access',
+        'certificate_access',
       ],
     };
     _rolesByCode['DOCENTE'] = <String, dynamic>{
