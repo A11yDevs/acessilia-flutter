@@ -885,7 +885,7 @@ Router createSduiRouter({
   });
 
   // Concluir Revisão (Aprovar / Reprovar / Solicitar Correção)
-  router.post('/api/v1/reviews/:reviewId/concluir', (Request request) async {
+  router.post('/api/v1/reviews/<reviewId>/concluir', (Request request, String reviewId) async {
     if (effectiveApiToken != null) {
       final authToken = request.headers['authorization'];
       if (authToken != 'Bearer $effectiveApiToken') {
@@ -900,7 +900,6 @@ Router createSduiRouter({
         'error': 'Permissão negada: review_access',
       });
     }
-    final reviewId = request.pathParameters['reviewId'] as String?;
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -910,7 +909,7 @@ Router createSduiRouter({
     try {
       final status = data['status'] as String? ?? 'APROVADO';
       dataStore.createReview(
-        reviewId ?? '',
+        reviewId,
         userId,
         data['notes'] as String? ?? '',
         status,
