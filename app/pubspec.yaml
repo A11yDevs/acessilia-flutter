@@ -30,7 +30,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
   rfw: ^2.0.0
   http: ^1.2.2
   shared_preferences: ^2.3.3

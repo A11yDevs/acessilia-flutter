@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import 'src/data/api_service.dart';
 import 'src/data/rfw_repository.dart';

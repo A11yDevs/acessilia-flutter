@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:rfw/rfw.dart';
 
 /// Custom local widgets providing first-class [Semantics] and accessibility

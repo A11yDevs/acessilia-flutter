@@ -73,7 +73,7 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
       - name: Build APK
-        run: flutter build apk --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+        run: flutter build apk --release --no-tree-shake-icons --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
