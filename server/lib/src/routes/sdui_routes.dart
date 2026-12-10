@@ -837,6 +837,96 @@ Router createSduiRouter({
     });
   });
 
+  // Iniciar Revisão de uma Versão
+  router.post('/api/v1/reviews/iniciar', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final userId = request.url.queryParameters['userId'] ?? 'default';
+    if (!dataStore.hasPermission(userId, 'review_access')) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: review_access',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    try {
+      final materialVersionId = data['materialVersionId'] as String?;
+      if (materialVersionId == null || materialVersionId.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{
+          'error': 'materialVersionId é obrigatório',
+        });
+      }
+      dataStore.createReview(
+        materialVersionId,
+        userId,
+        'Revisão iniciada',
+        'EM_ANDAMENTO',
+      );
+      return _jsonResponse(201, <String, dynamic>{
+        'success': true,
+        'message': 'Revisão iniciada com sucesso.',
+        'status': 'EM_ANDAMENTO',
+      });
+    } catch (e) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': e.toString(),
+      });
+    }
+  });
+
+  // Concluir Revisão (Aprovar / Reprovar / Solicitar Correção)
+  router.post('/api/v1/reviews/:reviewId/concluir', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final userId = request.url.queryParameters['userId'] ?? 'default';
+    if (!dataStore.hasPermission(userId, 'review_access')) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: review_access',
+      });
+    }
+    final reviewId = request.pathParameters['reviewId'] as String?;
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    try {
+      final status = data['status'] as String? ?? 'APROVADO';
+      dataStore.createReview(
+        reviewId ?? '',
+        userId,
+        data['notes'] as String? ?? '',
+        status,
+      );
+      return _jsonResponse(200, <String, dynamic>{
+        'success': true,
+        'message': 'Revisão concluída com status: $status.',
+        'status': status,
+      });
+    } catch (e) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': e.toString(),
+      });
+    }
+  });
+
   // Certificates
 
   router.post('/api/v1/certificates', (Request request) async {
@@ -1427,6 +1517,102 @@ Router createSduiRouter({
           'content-disposition': 'attachment; filename="$filename"',
         },
       );
+    });
+
+    // Export CSV de materiais (reporte de acessibilidade/materiais)
+    router.get('/api/v1/admin/materiais.csv', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'materiais.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: materiais.visualizar'});
+      }
+      final materials = dataStore.materialsList;
+      final subjects = dataStore.listAllSubjects();
+      final subjectsMap = <String, String>{};
+      for (final s in subjects) {
+        subjectsMap['${s['id']}'] = s['name'] as String;
+      }
+      final usersById = <String, Map<String, dynamic>>{};
+      for (final u in dataStore.listUsers()) {
+        usersById[u['id'].toString()] = u;
+      }
+      final allVersions = dataStore.materialVersionsList;
+      final versionsCount = <String, int>{};
+      for (final v in allVersions) {
+        final matId = v['materialId']?.toString() ?? '';
+        versionsCount[matId] = (versionsCount[matId] ?? 0) + 1;
+      }
+      final buffer = StringBuffer('id;title;subject;category;teacher;status;total_versions;created_at\n');
+      for (final m in materials) {
+        final id = m['id'].toString();
+        final title = (m['title'] as String? ?? '').replaceAll(';', ' ');
+        final subjectId = m['subject_id']?.toString();
+        final subjectName = subjectId == null ? '' : (subjectsMap[subjectId] ?? '');
+        final category = m['category'] as String? ?? 'OUTRO';
+        final teacherId = m['teacher_user_id']?.toString();
+        final teacherName = teacherId == null ? '' : (usersById[teacherId]?['name'] ?? '');
+        final status = m['current_status'] as String? ?? 'AGUARDANDO_PROCESSAMENTO';
+        final totalVersions = versionsCount[id] ?? 0;
+        final createdAt = m['created_at'] as String? ?? '';
+        buffer.writeln('$id;$title;$subjectName;$category;$teacherName;$status;$totalVersions;$createdAt');
+      }
+      final filename = 'relatorio_acessibilidade_materiais.csv';
+      return Response.ok(
+        buffer.toString(),
+        headers: <String, String>{
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="$filename"',
+        },
+      );
+    });
+
+    // Relatório de Conformidade Legal (LBI) - HTML
+    router.get('/api/v1/admin/conformidade-lbi.html', (Request request) {
+      if (effectiveApiToken != null) {
+        final authToken = request.headers['authorization'];
+        if (authToken != 'Bearer $effectiveApiToken') {
+          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+        }
+      }
+      final userId = request.url.queryParameters['userId'] ?? 'default';
+      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
+      }
+      final totalMaterials = dataStore.materialsList.length;
+      final approvedCount = dataStore.materialsList
+          .where((m) => (m['current_status'] as String?) == 'APROVADO' || (m['current_status'] as String?) == 'PUBLICADO')
+          .length;
+      final totalSubjectsCovered = dataStore.listCourseSubjects().length;
+      final totalRequests = dataStore.accessibilityRequestsList.length;
+      final sampleMaterials = dataStore.materialsList
+          .where((m) => (m['current_status'] as String?) == 'APROVADO' || (m['current_status'] as String?) == 'PUBLICADO' || (m['current_status'] as String?) == 'AGUARDANDO_REVISAO')
+          .take(20)
+          .toList();
+      final html = StringBuffer();
+      html.writeln('<html><head><title>Conformidade LBI</title></head><body>');
+      html.writeln('<h1>Relatório de Conformidade com a Lei Brasileira de Inclusão (LBI)</h1>');
+      html.writeln('<p>Data: ${DateTime.now().toIso8601String()}</p>');
+      html.writeln('<ul>');
+      html.writeln('<li>Total de materiais: $totalMaterials</li>');
+      html.writeln('<li>Materiais aprovados/publicados: $approvedCount</li>');
+      html.writeln('<li>Disciplinas cobertas: $totalSubjectsCovered</li>');
+      html.writeln('<li>Total de solicitações de acessibilidade: $totalRequests</li>');
+      html.writeln('</ul>');
+      html.writeln('<h2>Materiais em destaque</h2>');
+      html.writeln('<ul>');
+      for (final m in sampleMaterials) {
+        html.writeln('<li>${m['id']} - ${m['title']} (status: ${m['current_status']})</li>');
+      }
+      html.writeln('</ul>');
+      html.writeln('</body></html>');
+      return _jsonResponse(200, <String, dynamic>{
+        'htmlReport': html.toString(),
+      });
     });
 
     // Processing Jobs (bot-acess monitoring)
