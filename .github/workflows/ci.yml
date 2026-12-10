@@ -16,9 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
-      - run: dart pub get
-      - run: dart analyze
-      - run: dart test
+        with:
+          cache: true
+      - name: Get dependencies
+        run: dart pub get
+      - name: Analyze
+        run: dart analyze --fatal-infos
+      - name: Run tests with coverage
+        run: dart test --coverage=coverage
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-coverage
+          path: server/coverage/
+          retention-days: 7
 
   app-tests:
     name: Flutter Analyze & Test
@@ -31,6 +42,78 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Run tests with coverage
+        run: flutter test --coverage
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-coverage
+          path: app/coverage/
+          retention-days: 7
+
+  build-apk:
+    name: Build Release APK
+    needs: [server-tests, app-tests]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Build APK
+        run: flutter build apk --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: acessilia-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+  coverage-report:
+    name: Coverage Report
+    needs: [server-tests, app-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download server coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: server-coverage
+          path: server/coverage/
+      - name: Download app coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: app-coverage
+          path: app/coverage/
+      - name: Generate combined report
+        run: |
+          echo "## Coverage Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -f server/coverage/lcov.info ]; then
+            echo "### Server (Dart)" >> $GITHUB_STEP_SUMMARY
+            genhtml server/coverage/lcov.info -o server/coverage/html --quiet 2>/dev/null || true
+            if [ -f server/coverage/html/index.html ]; then
+              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' server/coverage/html/index.html | head -1 | grep -oP '\d+\.\d+')
+              echo "- Lines: ${COV}%" >> $GITHUB_STEP_SUMMARY
+            fi
+          fi
+          if [ -f app/coverage/lcov.info ]; then
+            echo "### App (Flutter)" >> $GITHUB_STEP_SUMMARY
+            genhtml app/coverage/lcov.info -o app/coverage/html --quiet 2>/dev/null || true
+            if [ -f app/coverage/html/index.html ]; then
+              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' app/coverage/html/index.html | head -1 | grep -oP '\d+\.\d+')
+              echo "- Lines: ${COV}%" >> $GITHUB_STEP_SUMMARY
+            fi
+          fi
