@@ -198,8 +198,9 @@ class RequestNotificationService {
   }
 
   void _broadcastSse(String event, Map<String, Object?> data) {
-    if (_sse != null && !_sse!.isClosed) {
-      _sse!.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
+    final controller = _sse;
+    if (controller != null && !controller.isClosed) {
+      controller.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
     }
   }
 }

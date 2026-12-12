@@ -127,12 +127,10 @@ Router createSduiRouter({
     materials: materials,
   );
   final materialDownload = MaterialDownloadService(
-    db: db.db,
     users: users,
     materials: materials,
   );
   final reviewService = ReviewService(
-    db: db.db,
     users: users,
     reviews: reviews,
     audit: audit,

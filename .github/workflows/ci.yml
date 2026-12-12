@@ -16,8 +16,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
-        with:
-          cache: true
       - name: Get dependencies
         run: dart pub get
       - name: Analyze

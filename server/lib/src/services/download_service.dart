@@ -1,22 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:sqlite3/sqlite3.dart';
-
 import '../data/repositories/material_repository.dart';
 import '../data/repositories/user_repository.dart';
 
 /// Download service providing multi-format export with scope checks.
 class MaterialDownloadService {
   MaterialDownloadService({
-    required Database db,
     required UserRepository users,
     required MaterialRepository materials,
-  })  : _db = db,
-        _users = users,
+  })  : _users = users,
         _materials = materials;
 
-  final Database _db;
   final UserRepository _users;
   final MaterialRepository _materials;
 

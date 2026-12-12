@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:sqlite3/sqlite3.dart';
-
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../data/repositories/audit_repository.dart';
@@ -10,18 +8,15 @@ import '../data/repositories/audit_repository.dart';
 /// Review service orchestrating the human review flow with SSE and audit.
 class ReviewService {
   ReviewService({
-    required Database db,
     required UserRepository users,
     required ReviewRepository reviews,
     required AuditRepository audit,
     required StreamController<String>? sseController,
-  })  : _db = db,
-        _users = users,
+  })  : _users = users,
         _reviews = reviews,
         _audit = audit,
         _sse = sseController;
 
-  final Database _db;
   final UserRepository _users;
   final ReviewRepository _reviews;
   final AuditRepository _audit;
@@ -166,8 +161,9 @@ class ReviewService {
   }
 
   void _broadcastSse(String event, Map<String, Object?> data) {
-    if (_sse != null && !_sse!.isClosed) {
-      _sse!.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
+    final controller = _sse;
+    if (controller != null && !controller.isClosed) {
+      controller.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
     }
   }
 }
