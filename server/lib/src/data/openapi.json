@@ -796,7 +796,7 @@
     { "name": "Auth", "description": "Autenticação" },
     { "name": "Materials", "description": "Materiais de acessibilidade" },
     { "name": "Reviews", "description": "Revisões humanas" },
-    { "name": "Certificates", "description": "Certificados de conformidade (LBI Art. 67)" },
+    { "name": "Certificates", "description": "Certificados de conformidade de acessibilidade" },
     { "name": "Monitoring", "description": "Monitoramento e backup" },
     { "name": "Admin", "description": "Administração (RBAC)" },
     { "name": "Notifications", "description": "Notificações SSE" },
