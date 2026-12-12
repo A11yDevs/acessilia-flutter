@@ -11,9 +11,9 @@ build/
 .vscode/
 *.iml
 
-# Local database (modified at runtime)
-server/data/acessilia_db.json
-server/data/database.sqlite*
+# Local database & runtime data (modified at runtime - do not track)
+server/data/*
+!server/data/.gitkeep
 
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh
