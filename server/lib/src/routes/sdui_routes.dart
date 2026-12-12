@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
+import 'package:shelf_swagger_ui/shelf_swagger_ui.dart';
 
 import '../auth/auth_service.dart';
 import '../auth/middleware.dart';
@@ -28,6 +29,11 @@ import '../services/report_service.dart';
 import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
 import '../store/acessilia_store.dart';
+
+/// Especificação OpenAPI carregada do arquivo lib/src/data/openapi.json.
+final Map<String, dynamic> openApiSpec = jsonDecode(
+  File('lib/src/data/openapi.json').readAsStringSync(),
+) as Map<String, dynamic>;
 
 String? _configuredToken(String? value) =>
     value != null && value.isNotEmpty ? value : null;
@@ -4158,6 +4164,24 @@ Router createSduiRouter({
       },
     );
   });
+
+  // ==================== SWAGGER UI ====================
+
+  // Especificação OpenAPI (JSON)
+  router.get('/openapi.json', (Request request) {
+    return Response.ok(
+      jsonEncode(openApiSpec),
+      headers: const <String, String>{
+        'content-type': 'application/json; charset=utf-8',
+      },
+    );
+  });
+
+  // Swagger UI em /docs
+  router.get('/docs', SwaggerUI.fromFile(
+    File('lib/src/data/openapi.json'),
+    title: 'Acessília SDUI API',
+  ).call);
 
   return router;
 }

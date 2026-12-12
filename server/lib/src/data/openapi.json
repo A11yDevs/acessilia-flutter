@@ -1,0 +1,806 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Acessília SDUI API",
+    "description": "API Server-Driven UI (SDUI) com Remote Flutter Widgets (RFW) para o sistema Acessília. Conforme LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015) e WCAG 2.2 AAA.",
+    "version": "0.2.0",
+    "contact": {
+      "name": "Acessília - Coordenação de Acessibilidade Digital",
+      "email": "acessilia@ufg.br"
+    },
+    "license": {
+      "name": "LGI - Lei Geral de Inclusão",
+      "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8081",
+      "description": "Servidor de desenvolvimento local"
+    },
+    {
+      "url": "https://www.acessilia3.inf.ufg.br/app",
+      "description": "Produção (via Apache proxy)"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check do servidor",
+        "tags": ["Health"],
+        "responses": {
+          "200": {
+            "description": "Servidor está online",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "uptime": { "type": "string" },
+                    "gitCommit": { "type": "string" },
+                    "buildTime": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "Health check simplificado",
+        "tags": ["Health"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "text/plain": { "schema": { "type": "string", "example": "ok" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/screens/{screenId}": {
+      "get": {
+        "summary": "Busca tela SDUI/RFW por ID",
+        "tags": ["SDUI / RFW"],
+        "parameters": [
+          {
+            "name": "screenId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "home"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payload da tela RFW",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "screenId": { "type": "string" },
+                    "title": { "type": "string" },
+                    "rfwtxt": { "type": "string" },
+                    "initialData": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Tela não encontrada" }
+        }
+      }
+    },
+    "/api/v1/actions/login": {
+      "post": {
+        "summary": "Autenticação de usuário",
+        "tags": ["Auth"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "format": "password" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login realizado com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": { "type": "string" },
+                    "user": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Credenciais inválidas" }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "summary": "Dados do usuário autenticado",
+        "tags": ["Auth"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Dados do usuário",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "roles": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autenticado" }
+        }
+      }
+    },
+    "/api/v1/materials": {
+      "get": {
+        "summary": "Lista materiais (acessibilidade)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "subjectId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de materiais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "materials": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Material" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Cria novo material",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MaterialCreate" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Material criado",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Material" }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "403": { "description": "Sem permissão" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}": {
+      "get": {
+        "summary": "Busca material por ID",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Material encontrado",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Material" }
+              }
+            }
+          },
+          "404": { "description": "Material não encontrado" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/download": {
+      "get": {
+        "summary": "Download do material em formato acessível",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "format", "in": "query", "required": true, "schema": { "type": "string", "enum": ["html", "txt", "pdf", "pdfUa", "mp3"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo do material",
+            "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "Material não encontrado" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/tts/chunks": {
+      "get": {
+        "summary": "Chunk de áudio TTS para leitura acessível",
+        "tags": ["Materials", "Accessibility"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "chunk", "in": "query", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chunk de áudio MP3",
+            "content": { "audio/mpeg": { "schema": { "type": "string", "format": "binary" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews": {
+      "get": {
+        "summary": "Lista revisões de materiais",
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de revisões",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "reviews": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Review" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Inicia uma revisão de material",
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialVersionId", "reviewerUserId"],
+                "properties": {
+                  "materialVersionId": { "type": "integer" },
+                  "reviewerUserId": { "type": "integer" },
+                  "notes": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Revisão iniciada",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Review" }
+              }
+            }
+          },
+          "409": { "description": "Já existe revisão em andamento" }
+        }
+      }
+    },
+    "/api/v1/reviews/{id}/concluir": {
+      "post": {
+        "summary": "Conclui uma revisão",
+        "tags": ["Reviews"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status", "notes"],
+                "properties": {
+                  "status": { "type": "string", "enum": ["APROVADO", "REPROVADO", "CORRECAO_SOLICITADA"] },
+                  "notes": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revisão concluída",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Review" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/generate": {
+      "post": {
+        "summary": "Gera certificado de conformidade (LBI Art. 67)",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialId", "materialVersionId", "reviewId"],
+                "properties": {
+                  "materialId": { "type": "integer" },
+                  "materialVersionId": { "type": "integer" },
+                  "reviewId": { "type": "integer" },
+                  "reviewerUserId": { "type": "integer" },
+                  "validityDays": { "type": "integer", "default": 365 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Certificado gerado",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Certificate" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/validate/{hash}": {
+      "get": {
+        "summary": "Valida certificado por hash (público)",
+        "tags": ["Certificates"],
+        "parameters": [
+          { "name": "hash", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Certificado válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "valid": { "type": "boolean", "example": true },
+                    "hash": { "type": "string" },
+                    "certificate": { "$ref": "#/components/schemas/Certificate" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Certificado inválido ou não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "valid": { "type": "boolean", "example": false },
+                    "error": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/certificados/{hash}": {
+      "get": {
+        "summary": "Página pública de validação de certificado",
+        "tags": ["Certificates"],
+        "parameters": [
+          { "name": "hash", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados do certificado para página pública",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "certificate": { "$ref": "#/components/schemas/Certificate" },
+                    "validation": { "type": "object" },
+                    "qrCodeUrl": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates": {
+      "get": {
+        "summary": "Lista certificados",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "materialId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de certificados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "certificates": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Certificate" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/stats": {
+      "get": {
+        "summary": "Estatísticas de certificados",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Estatísticas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "stats": {
+                      "type": "object",
+                      "properties": {
+                        "total": { "type": "integer" },
+                        "valid": { "type": "integer" },
+                        "expired": { "type": "integer" },
+                        "revoked": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/{id}/revoke": {
+      "post": {
+        "summary": "Revoga um certificado",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Certificado revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/{id}/renew": {
+      "post": {
+        "summary": "Renova um certificado",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "additionalDays": { "type": "integer", "default": 365 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Certificado renovado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "example": true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/monitoring/health": {
+      "get": {
+        "summary": "Status completo de monitoramento",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Sistema saudável",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "healthy": { "type": "boolean" },
+                    "checks": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "503": { "description": "Sistema não saudável" }
+        }
+      }
+    },
+    "/api/v1/monitoring/jobs/stats": {
+      "get": {
+        "summary": "Estatísticas da fila de jobs",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Estatísticas de jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "stats": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/institutions": {
+      "get": {
+        "summary": "Lista instituições",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
+    "/api/v1/admin/roles": {
+      "get": {
+        "summary": "Lista papéis (RBAC)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "summary": "Lista usuários",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }]
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Logs de auditoria",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de logs de auditoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "logs": { "type": "array" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/stream": {
+      "get": {
+        "summary": "Stream de notificações SSE (heartbeat 30s)",
+        "tags": ["Notifications"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Stream SSE",
+            "content": { "text/event-stream": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/bot-acess": {
+      "post": {
+        "summary": "Webhook de conclusão de job (bot-acess)",
+        "tags": ["Webhook"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Job processado com sucesso" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token de autenticação (SDUI_API_TOKEN ou sessão)"
+      }
+    },
+    "schemas": {
+      "Material": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "subjectId": { "type": "integer" },
+          "classId": { "type": "integer" },
+          "teacherUserId": { "type": "integer" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "category": { "type": "string" },
+          "currentStatus": { "type": "string" },
+          "publishAt": { "type": "string", "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MaterialCreate": {
+        "type": "object",
+        "required": ["subjectId", "teacherUserId", "title", "category"],
+        "properties": {
+          "subjectId": { "type": "integer" },
+          "classId": { "type": "integer" },
+          "teacherUserId": { "type": "integer" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "category": { "type": "string" },
+          "publishAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "materialVersionId": { "type": "integer" },
+          "reviewerUserId": { "type": "integer" },
+          "status": { "type": "string", "enum": ["EM_ANDAMENTO", "APROVADO", "REPROVADO", "CORRECAO_SOLICITADA"] },
+          "generalNotes": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "finishedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Certificate": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "materialId": { "type": "integer" },
+          "materialVersionId": { "type": "integer" },
+          "reviewId": { "type": "integer" },
+          "certificateHash": { "type": "string" },
+          "qrCodeUrl": { "type": "string" },
+          "status": { "type": "string" },
+          "issuedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "complianceMetadata": { "type": "object" },
+          "reviewerName": { "type": "string" },
+          "materialTitle": { "type": "string" }
+        }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Health", "description": "Health check" },
+    { "name": "SDUI / RFW", "description": "Templates de tela Server-Driven UI" },
+    { "name": "Auth", "description": "Autenticação" },
+    { "name": "Materials", "description": "Materiais de acessibilidade" },
+    { "name": "Reviews", "description": "Revisões humanas (LBI Art. 63, §3º)" },
+    { "name": "Certificates", "description": "Certificados de conformidade (LBI Art. 67)" },
+    { "name": "Monitoring", "description": "Monitoramento e backup" },
+    { "name": "Admin", "description": "Administração (RBAC)" },
+    { "name": "Notifications", "description": "Notificações SSE" },
+    { "name": "Webhook", "description": "Webhooks" }
+  ]
+}
