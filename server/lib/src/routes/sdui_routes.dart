@@ -10,14 +10,21 @@ import '../auth/middleware.dart';
 import '../auth/password.dart';
 import '../auth/sessions.dart';
 import '../data/database.dart';
+import '../data/repositories/academic_repository.dart';
+import '../data/repositories/admin_repository.dart';
 import '../data/repositories/audit_repository.dart';
+import '../data/repositories/certificate_repository.dart';
 import '../data/repositories/material_repository.dart';
+import '../data/repositories/monitoring_repository.dart';
 import '../data/repositories/request_notification_repository.dart';
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../screens/screen_builders.dart';
+import '../services/backup_service.dart';
+import '../services/certificate_service.dart';
 import '../services/download_service.dart';
 import '../services/material_service.dart';
+import '../services/report_service.dart';
 import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
 import '../store/acessilia_store.dart';
@@ -143,6 +150,15 @@ Router createSduiRouter({
     audit: audit,
     sseController: null, // TODO: wire SSE in Fase 4
   );
+
+  // --- Phase 3: Repositories & Services ---
+  final academic = AcademicRepository(db.db);
+  final admin = AdminRepository(db.db);
+  final certificates = CertificateRepository(db.db);
+  final monitoring = MonitoringRepository(db.db);
+  final reportService = ReportService(db.db);
+  final certificateService = CertificateService(db.db);
+  final backupService = BackupService(db.db);
 
   final effectiveApiToken =
       _configuredToken(apiToken ?? Platform.environment['SDUI_API_TOKEN']);
@@ -2592,6 +2608,1555 @@ Router createSduiRouter({
     }
     reqNotifService.markAllAsRead(identity.user.id);
     return _jsonResponse(200, {'success': true, 'message': 'Todas marcadas como lidas'});
+  });
+
+  // ==================== PHASE 3: ACADEMIC ROUTES ====================
+
+  // Institutions
+  router.get('/api/v1/academic/institutions', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final institutions = academic.listInstitutions();
+    return _jsonResponse(200, {'success': true, 'institutions': institutions});
+  });
+
+  router.post('/api/v1/academic/institutions', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('instituicoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar instituições'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.createCourse(
+      departmentId: data['departmentId'] as int,
+      code: data['code'] as String,
+      name: data['name'] as String,
+      modality: data['modality'] as String? ?? 'PRESENCIAL',
+      durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? '8') ?? 8,
+      status: data['status'] as String? ?? 'ACTIVE',
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  // Departments
+  router.get('/api/v1/academic/departments', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
+    final departments = academic.listDepartments(campusId: campusId);
+    return _jsonResponse(200, {'success': true, 'departments': departments});
+  });
+
+  // Courses
+  router.get('/api/v1/academic/courses', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
+    final status = request.url.queryParameters['status'];
+    final courses = academic.listCourses(
+      departmentId: departmentId,
+      status: status,
+    );
+    return _jsonResponse(200, {'success': true, 'courses': courses.map((c) => c.toJson()).toList()});
+  });
+
+  router.get('/api/v1/academic/courses/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final courseId = int.tryParse(id);
+    if (courseId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final course = academic.findCourseById(courseId);
+    if (course == null) {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Curso não encontrado'});
+    }
+    return _jsonResponse(200, {'success': true, 'course': course.toJson()});
+  });
+
+  router.post('/api/v1/academic/courses', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar cursos'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.createCourse(
+      departmentId: int.tryParse(data['departmentId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      name: data['name'] as String,
+      modality: data['modality'] as String? ?? 'PRESENCIAL',
+      durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? '8') ?? 8,
+      status: data['status'] as String? ?? 'ACTIVE',
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/academic/courses/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar cursos'});
+    }
+    final courseId = int.tryParse(id);
+    if (courseId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.updateCourse(
+      courseId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      modality: data['modality'] as String?,
+      durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? ''),
+      status: data['status'] as String?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/academic/courses/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar cursos'});
+    }
+    final courseId = int.tryParse(id);
+    if (courseId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    academic.deleteCourse(courseId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Subjects
+  router.get('/api/v1/academic/subjects', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
+    final status = request.url.queryParameters['status'];
+    final subjects = academic.listSubjects(
+      departmentId: departmentId,
+      status: status,
+    );
+    return _jsonResponse(200, {'success': true, 'subjects': subjects.map((s) => s.toJson()).toList()});
+  });
+
+  router.post('/api/v1/academic/subjects', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar disciplinas'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.createSubject(
+      departmentId: int.tryParse(data['departmentId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      name: data['name'] as String,
+      description: data['description'] as String?,
+      workloadHours: int.tryParse(data['workloadHours']?.toString() ?? '0') ?? 0,
+      status: data['status'] as String? ?? 'ACTIVE',
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  // Curriculum Matrix
+  router.get('/api/v1/academic/course-subjects', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
+    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final items = academic.listCourseSubjects(
+      courseId: courseId,
+      subjectId: subjectId,
+    );
+    return _jsonResponse(200, {'success': true, 'items': items.map((i) => i.toJson()).toList()});
+  });
+
+  router.post('/api/v1/academic/course-subjects', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar matriz curricular'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.addCourseSubject(
+      courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 0,
+      subjectId: int.tryParse(data['subjectId']?.toString() ?? '') ?? 0,
+      recommendedSemester: int.tryParse(data['recommendedSemester']?.toString() ?? '1') ?? 1,
+      isMandatory: data['isMandatory'] as bool? ?? true,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  // Academic Periods
+  router.get('/api/v1/academic/periods', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final isActiveStr = request.url.queryParameters['isActive'];
+    final isActive = isActiveStr == null ? null : isActiveStr == 'true';
+    final periods = academic.listPeriods(
+      institutionId: institutionId,
+      isActive: isActive,
+    );
+    return _jsonResponse(200, {'success': true, 'periods': periods.map((p) => p.toJson()).toList()});
+  });
+
+  router.post('/api/v1/academic/periods', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar períodos'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.createPeriod(
+      institutionId: int.tryParse(data['institutionId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      startDate: DateTime.tryParse(data['startDate'] as String? ?? '') ?? DateTime.now(),
+      endDate: DateTime.tryParse(data['endDate'] as String? ?? '') ?? DateTime.now().add(const Duration(days: 180)),
+      isActive: data['isActive'] as bool? ?? false,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  // Classes
+  router.get('/api/v1/academic/classes', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
+    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final periodId = int.tryParse(request.url.queryParameters['academicPeriodId'] ?? '');
+    final status = request.url.queryParameters['status'];
+    final classes = academic.listClasses(
+      courseId: courseId,
+      subjectId: subjectId,
+      academicPeriodId: periodId,
+      status: status,
+    );
+    return _jsonResponse(200, {'success': true, 'classes': classes.map((c) => c.toJson()).toList()});
+  });
+
+  router.get('/api/v1/academic/classes/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final classId = int.tryParse(id);
+    if (classId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final detail = academic.getClassDetail(classId);
+    if (detail == null) {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Turma não encontrada'});
+    }
+    return _jsonResponse(200, {'success': true, 'class': detail.toJson()});
+  });
+
+  router.post('/api/v1/academic/classes', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = academic.createClass(
+      courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 0,
+      subjectId: int.tryParse(data['subjectId']?.toString() ?? '') ?? 0,
+      academicPeriodId: int.tryParse(data['academicPeriodId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      location: data['location'] as String?,
+      scheduleDescription: data['scheduleDescription'] as String?,
+      status: data['status'] as String? ?? 'ACTIVE',
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/academic/classes/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+    }
+    final classId = int.tryParse(id);
+    if (classId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.updateClass(
+      classId,
+      code: data['code'] as String?,
+      location: data['location'] as String?,
+      scheduleDescription: data['scheduleDescription'] as String?,
+      status: data['status'] as String?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/academic/classes/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+    }
+    final classId = int.tryParse(id);
+    if (classId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    academic.deleteClass(classId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Class Teachers
+  router.post('/api/v1/academic/classes/<id>/teachers', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+    }
+    final classId = int.tryParse(id);
+    if (classId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.assignTeacherToClass(
+      classId: classId,
+      teacherUserId: int.tryParse(data['teacherUserId']?.toString() ?? '') ?? 0,
+      roleInClass: data['roleInClass'] as String? ?? 'TITULAR',
+    );
+    return _jsonResponse(201, {'success': true});
+  });
+
+  router.delete('/api/v1/academic/classes/<id>/teachers/<teacherId>', (Request request, String id, String teacherId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final classId = int.tryParse(id);
+    final tid = int.tryParse(teacherId);
+    if (classId == null || tid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    academic.removeTeacherFromClass(classId, tid);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Enrollments
+  router.post('/api/v1/academic/enroll', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final classId = int.tryParse(data['classId']?.toString() ?? '');
+    final studentUserId = int.tryParse(data['studentUserId']?.toString() ?? '');
+    if (classId == null || studentUserId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'classId e studentUserId são obrigatórios'});
+    }
+    academic.enrollStudent(classId: classId, studentUserId: studentUserId);
+    return _jsonResponse(201, {'success': true, 'message': 'Matrícula realizada'});
+  });
+
+  router.delete('/api/v1/academic/enroll', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final classId = int.tryParse(data['classId']?.toString() ?? '');
+    final studentUserId = int.tryParse(data['studentUserId']?.toString() ?? '');
+    if (classId == null || studentUserId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params'});
+    }
+    academic.unenrollStudent(classId, studentUserId);
+    return _jsonResponse(200, {'success': true, 'message': 'Matrícula removida'});
+  });
+
+  router.get('/api/v1/academic/enrollments', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final studentUserId = int.tryParse(request.url.queryParameters['studentUserId'] ?? '');
+    final classId = int.tryParse(request.url.queryParameters['classId'] ?? '');
+    final status = request.url.queryParameters['status'];
+    final enrollments = academic.listEnrollments(
+      studentUserId: studentUserId,
+      classId: classId,
+      status: status,
+    );
+    return _jsonResponse(200, {'success': true, 'enrollments': enrollments.map((e) => e.toJson()).toList()});
+  });
+
+  // Monitors
+  router.post('/api/v1/academic/classes/<id>/monitors', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+    }
+    final classId = int.tryParse(id);
+    if (classId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.assignMonitor(
+      classId: classId,
+      monitorUserId: int.tryParse(data['monitorUserId']?.toString() ?? '') ?? 0,
+      assignedByUserId: identity.user.id,
+    );
+    return _jsonResponse(201, {'success': true});
+  });
+
+  // Teacher Profiles
+  router.get('/api/v1/academic/teacher-profiles', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
+    final profiles = academic.listTeacherProfiles(
+      departmentId: departmentId,
+    );
+    return _jsonResponse(200, {'success': true, 'profiles': profiles.map((p) => p.toJson()).toList()});
+  });
+
+  router.get('/api/v1/academic/teacher-profiles/<userId>', (Request request, String userId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final uid = int.tryParse(userId);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final profile = academic.getTeacherProfile(uid);
+    if (profile == null) {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Perfil docente não encontrado'});
+    }
+    return _jsonResponse(200, {'success': true, 'profile': profile.toJson()});
+  });
+
+  router.post('/api/v1/academic/teacher-profiles', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar perfis'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.createOrUpdateTeacherProfile(
+      userId: int.tryParse(data['userId']?.toString() ?? '') ?? 0,
+      departmentId: int.tryParse(data['departmentId']?.toString() ?? '') ?? 0,
+      academicTitle: data['academicTitle'] as String?,
+      officeLocation: data['officeLocation'] as String?,
+    );
+    return _jsonResponse(201, {'success': true});
+  });
+
+  // Student Profiles
+  router.get('/api/v1/academic/student-profiles', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
+    final profiles = academic.listStudentProfiles(
+      courseId: courseId,
+    );
+    return _jsonResponse(200, {'success': true, 'profiles': profiles.map((p) => p.toJson()).toList()});
+  });
+
+  router.post('/api/v1/academic/student-profiles', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar perfis'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.createOrUpdateStudentProfile(
+      userId: int.tryParse(data['userId']?.toString() ?? '') ?? 0,
+      courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 0,
+      entryPeriodId: int.tryParse(data['entryPeriodId']?.toString() ?? '') ?? 0,
+      currentSemester: int.tryParse(data['currentSemester']?.toString() ?? '1') ?? 1,
+    );
+    return _jsonResponse(201, {'success': true});
+  });
+
+  // Accessibility Preferences
+  router.get('/api/v1/academic/accessibility-preferences/<userId>', (Request request, String userId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final uid = int.tryParse(userId);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final prefs = academic.getAccessibilityPreferences(uid);
+    return _jsonResponse(200, {'success': true, 'preferences': prefs});
+  });
+
+  router.post('/api/v1/academic/accessibility-preferences/<userId>', (Request request, String userId) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final uid = int.tryParse(userId);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.saveAccessibilityPreferences(
+      userId: uid,
+      preferredFormat: data['preferredFormat'] as String? ?? 'html',
+      neededAssistiveTech: data['neededAssistiveTech'] as String?,
+      authorizedObservations: data['authorizedObservations'] as String?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // ==================== PHASE 3: ADMIN ROUTES ====================
+
+  // Institutions (Admin)
+  router.get('/api/v1/admin/institutions', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'instituicoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final isActiveStr = request.url.queryParameters['isActive'];
+    final isActive = isActiveStr == null ? null : isActiveStr == 'true';
+    final institutions = admin.listInstitutions(isActive: isActive);
+    return _jsonResponse(200, {'success': true, 'institutions': institutions.map((i) => i.toJson()).toList()});
+  });
+
+  router.post('/api/v1/admin/institutions', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'instituicoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createInstitution(
+      code: data['code'] as String,
+      name: data['name'] as String,
+      isActive: data['isActive'] as bool? ?? true,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/institutions/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'instituicoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final instId = int.tryParse(id);
+    if (instId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updateInstitution(
+      instId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      isActive: data['isActive'] as bool?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/institutions/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'instituicoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final instId = int.tryParse(id);
+    if (instId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.deleteInstitution(instId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Campuses (Admin)
+  router.get('/api/v1/admin/campuses', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'campuses.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final campuses = admin.listCampuses(
+      institutionId: institutionId,
+    );
+    return _jsonResponse(200, {'success': true, 'campuses': campuses.map((c) => c.toJson()).toList()});
+  });
+
+  router.post('/api/v1/admin/campuses', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'campuses.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createCampus(
+      institutionId: int.tryParse(data['institutionId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      name: data['name'] as String,
+      isActive: data['isActive'] as bool? ?? true,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/campuses/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'campuses.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final campusId = int.tryParse(id);
+    if (campusId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updateCampus(
+      campusId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      isActive: data['isActive'] as bool?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/campuses/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final campusId = int.tryParse(id);
+    if (campusId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.deleteCampus(campusId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Departments (Admin)
+  router.get('/api/v1/admin/departments', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'departamentos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
+    final departments = admin.listDepartments(
+      campusId: campusId,
+    );
+    return _jsonResponse(200, {'success': true, 'departments': departments.map((d) => d.toJson()).toList()});
+  });
+
+  router.post('/api/v1/admin/departments', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'departamentos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createDepartment(
+      campusId: int.tryParse(data['campusId']?.toString() ?? '') ?? 0,
+      code: data['code'] as String,
+      name: data['name'] as String,
+      isActive: data['isActive'] as bool? ?? true,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/departments/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'departamentos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final deptId = int.tryParse(id);
+    if (deptId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updateDepartment(
+      deptId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      isActive: data['isActive'] as bool?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/departments/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final deptId = int.tryParse(id);
+    if (deptId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.deleteDepartment(deptId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Roles & Permissions (Admin)
+  router.get('/api/v1/admin/roles', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final roles = admin.listRoles();
+    return _jsonResponse(200, {'success': true, 'roles': roles.map((r) => r.toJson()).toList()});
+  });
+
+  router.post('/api/v1/admin/roles', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createRole(
+      code: data['code'] as String,
+      name: data['name'] as String,
+      description: data['description'] as String? ?? '',
+      isSystem: data['isSystem'] as bool? ?? false,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/roles/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final roleId = int.tryParse(id);
+    if (roleId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updateRole(
+      roleId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      description: data['description'] as String?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/roles/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final roleId = int.tryParse(id);
+    if (roleId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    try {
+      admin.deleteRole(roleId);
+      return _jsonResponse(200, {'success': true});
+    } on StateError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'conflict', 'message': e.message});
+    }
+  });
+
+  router.get('/api/v1/admin/permissions', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final resource = request.url.queryParameters['resource'];
+    final permissions = admin.listPermissions(resource: resource);
+    return _jsonResponse(200, {'success': true, 'permissions': permissions.map((p) => p.toJson()).toList()});
+  });
+
+  router.post('/api/v1/admin/permissions', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createPermission(
+      code: data['code'] as String,
+      name: data['name'] as String,
+      description: data['description'] as String? ?? '',
+      resource: data['resource'] as String,
+      action: data['action'] as String,
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/permissions/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final permId = int.tryParse(id);
+    if (permId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updatePermission(
+      permId,
+      code: data['code'] as String?,
+      name: data['name'] as String?,
+      description: data['description'] as String?,
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/permissions/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final permId = int.tryParse(id);
+    if (permId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.deletePermission(permId);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Role Permissions assignment
+  router.post('/api/v1/admin/roles/<roleId>/permissions/<permId>', (Request request, String roleId, String permId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final rid = int.tryParse(roleId);
+    final pid = int.tryParse(permId);
+    if (rid == null || pid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.assignPermissionToRole(rid, pid);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/roles/<roleId>/permissions/<permId>', (Request request, String roleId, String permId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final rid = int.tryParse(roleId);
+    final pid = int.tryParse(permId);
+    if (rid == null || pid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.removePermissionFromRole(rid, pid);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Users (Admin)
+  router.get('/api/v1/admin/users', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final status = request.url.queryParameters['status'];
+    final query = request.url.queryParameters['q'];
+    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final users = admin.listUsers(
+      status: status,
+      query: query,
+      institutionId: institutionId,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {'success': true, 'users': users.map((u) => u.toJson()).toList()});
+  });
+
+  router.get('/api/v1/admin/users/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(id);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final user = admin.findUserById(uid);
+    if (user == null) {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Usuário não encontrado'});
+    }
+    return _jsonResponse(200, {'success': true, 'user': user.toJson()});
+  });
+
+  router.post('/api/v1/admin/users', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.criar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final id = admin.createUser(
+      name: data['name'] as String,
+      email: data['email'] as String,
+      passwordHash: data['passwordHash'] as String? ?? '',
+      status: data['status'] as String? ?? 'ATIVO',
+      institutionId: int.tryParse(data['institutionId']?.toString() ?? ''),
+      campusId: int.tryParse(data['campusId']?.toString() ?? ''),
+      departmentId: int.tryParse(data['departmentId']?.toString() ?? ''),
+    );
+    return _jsonResponse(201, {'success': true, 'id': id});
+  });
+
+  router.put('/api/v1/admin/users/<id>', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(id);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    admin.updateUser(
+      uid,
+      name: data['name'] as String?,
+      email: data['email'] as String?,
+      status: data['status'] as String?,
+      institutionId: int.tryParse(data['institutionId']?.toString() ?? ''),
+      campusId: int.tryParse(data['campusId']?.toString() ?? ''),
+      departmentId: int.tryParse(data['departmentId']?.toString() ?? ''),
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/users/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(id);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    try {
+      admin.deleteUser(uid);
+      return _jsonResponse(200, {'success': true});
+    } on StateError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'conflict', 'message': e.message});
+    }
+  });
+
+  router.post('/api/v1/admin/users/<id>/reset-password', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(id);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final newHash = data['passwordHash'] as String?;
+    if (newHash == null || newHash.isEmpty) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'passwordHash é obrigatório'});
+    }
+    admin.resetUserPassword(uid, newHash);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // User Roles assignment
+  router.post('/api/v1/admin/users/<userId>/roles/<roleId>', (Request request, String userId, String roleId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(userId);
+    final rid = int.tryParse(roleId);
+    if (uid == null || rid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.assignRoleToUser(uid, rid);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  router.delete('/api/v1/admin/users/<userId>/roles/<roleId>', (Request request, String userId, String roleId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(userId);
+    final rid = int.tryParse(roleId);
+    if (uid == null || rid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    admin.removeRoleFromUser(uid, rid);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // User permissions check
+  router.get('/api/v1/admin/users/<userId>/permissions', (Request request, String userId) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'usuarios.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final uid = int.tryParse(userId);
+    if (uid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final perms = admin.getUserPermissions(uid);
+    return _jsonResponse(200, {'success': true, 'permissions': perms});
+  });
+
+  // Audit logs
+  router.get('/api/v1/admin/audit-logs', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final logs = audit.list(limit: limit, offset: offset);
+    return _jsonResponse(200, {'success': true, 'logs': logs});
+  });
+
+  // ==================== PHASE 3: CERTIFICATE ROUTES ====================
+
+  // Generate certificate for approved material version
+  router.post('/api/v1/certificates/generate', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'certificate_manage')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar certificados'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final materialId = int.tryParse(data['materialId']?.toString() ?? '');
+    final materialVersionId = int.tryParse(data['materialVersionId']?.toString() ?? '');
+    final reviewId = int.tryParse(data['reviewId']?.toString() ?? '');
+    final validityDays = int.tryParse(data['validityDays']?.toString() ?? '365') ?? 365;
+    if (materialId == null || materialVersionId == null || reviewId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialId, materialVersionId e reviewId são obrigatórios'});
+    }
+    try {
+      final cert = await certificateService.generateCertificate(
+        materialId: materialId,
+        materialVersionId: materialVersionId,
+        reviewId: reviewId,
+        reviewerUserId: identity.user.id,
+        validityDays: validityDays,
+      );
+      return _jsonResponse(201, {'success': true, 'certificate': cert.toJson()});
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+    } on StateError catch (e) {
+      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao gerar certificado: $e'});
+    }
+  });
+
+  // Validate certificate by hash (public endpoint)
+  router.get('/api/v1/certificates/validate/<hash>', (Request request, String hash) {
+    final result = certificateService.validateCertificate(hash);
+    final isValid = result['valid'] as bool? ?? false;
+    return _jsonResponse(isValid ? 200 : 404, result);
+  });
+
+  // Public certificate page
+  router.get('/certificados/<hash>', (Request request, String hash) {
+    final data = certificateService.getCertificatePageData(hash);
+    if (data.isEmpty) {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Certificado não encontrado'});
+    }
+    return _jsonResponse(200, {'success': true, ...data});
+  });
+
+  // List certificates
+  router.get('/api/v1/certificates', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'certificate_access')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final materialId = int.tryParse(request.url.queryParameters['materialId'] ?? '');
+    final status = request.url.queryParameters['status'];
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final certs = certificates.listCertificates(
+      materialId: materialId,
+      status: status,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {'success': true, 'certificates': certs.map((c) => c.toJson()).toList()});
+  });
+
+  // Certificate stats
+  router.get('/api/v1/certificates/stats', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final stats = certificates.getCertificateStats();
+    return _jsonResponse(200, {'success': true, 'stats': stats});
+  });
+
+  // Revoke certificate
+  router.post('/api/v1/certificates/<id>/revoke', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'certificate_manage')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final certId = int.tryParse(id);
+    if (certId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    final reason = data?['reason'] as String? ?? 'Revogado por administrador';
+    certificateService.revokeCertificate(certId, reason);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Renew certificate
+  router.post('/api/v1/certificates/<id>/renew', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'certificate_manage')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final certId = int.tryParse(id);
+    if (certId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    final additionalDays = int.tryParse(data?['additionalDays']?.toString() ?? '365') ?? 365;
+    certificateService.renewCertificate(certId, additionalDays);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // ==================== PHASE 3: MONITORING & BACKUP ROUTES ====================
+
+  // Full health status
+  router.get('/api/v1/monitoring/health', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final coreUrl = Platform.environment['BOT_ACESS_API_URL'] ?? '';
+    final coreApiKey = Platform.environment['BOT_ACESS_API_KEY'];
+    final health = await monitoring.getFullHealthStatus(coreUrl: coreUrl, coreApiKey: coreApiKey);
+    final isHealthy = health['healthy'] as bool? ?? false;
+    return _jsonResponse(isHealthy ? 200 : 503, {'success': true, ...health});
+  });
+
+  // Job queue stats
+  router.get('/api/v1/monitoring/jobs/stats', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final stats = monitoring.getJobQueueStats();
+    return _jsonResponse(200, {'success': true, 'stats': stats.toJson()});
+  });
+
+  // Database size
+  router.get('/api/v1/monitoring/database/size', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final size = monitoring.getDatabaseSize();
+    return _jsonResponse(200, {'success': true, 'database': size.toJson()});
+  });
+
+  // List backups
+  router.get('/api/v1/monitoring/backups', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final backups = monitoring.listBackups(limit: limit, offset: offset);
+    return _jsonResponse(200, {'success': true, 'backups': backups.map((b) => b.toJson()).toList()});
+  });
+
+  // Create hot backup
+  router.post('/api/v1/monitoring/backups', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    final type = data?['type'] as String? ?? 'manual';
+    final description = data?['description'] as String?;
+    try {
+      final result = await backupService.createHotBackup(
+        description: description,
+        type: type,
+      );
+      if (result.success) {
+        return _jsonResponse(201, {'success': true, 'backup': result.backup!.toJson()});
+      } else {
+        return _jsonResponse(500, {'success': false, 'error': 'backup_failed', 'message': result.error});
+      }
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao criar backup: $e'});
+    }
+  });
+
+  // Delete backup
+  router.delete('/api/v1/monitoring/backups/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final backupId = int.tryParse(id);
+    if (backupId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final result = backupService.deleteBackup(backupId);
+    if (result.success) {
+      return _jsonResponse(200, {'success': true});
+    } else {
+      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': result.error});
+    }
+  });
+
+  // Backup stats
+  router.get('/api/v1/monitoring/backups/stats', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    final stats = backupService.getBackupStats();
+    return _jsonResponse(200, {'success': true, 'stats': stats});
+  });
+
+  // System config
+  router.get('/api/v1/monitoring/config', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'configuracoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final config = monitoring.listConfig();
+    return _jsonResponse(200, {'success': true, 'config': config.map((c) => c.toJson()).toList()});
+  });
+
+  router.post('/api/v1/monitoring/config', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'configuracoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final key = data['key'] as String?;
+    final value = data['value'] as String?;
+    final description = data['description'] as String?;
+    if (key == null || value == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'key e value são obrigatórios'});
+    }
+    monitoring.setConfig(key, value, description: description);
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // ==================== PHASE 3: REPORTS ROUTES ====================
+
+  // Audit CSV export
+  router.get('/api/v1/reports/auditoria.csv', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final from = DateTime.tryParse(request.url.queryParameters['from'] ?? '');
+    final to = DateTime.tryParse(request.url.queryParameters['to'] ?? '');
+    final csv = reportService.generateAuditCsv(from: from, to: to);
+    final filename = 'auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+    return Response.ok(
+      csv,
+      headers: <String, String>{
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="$filename"',
+      },
+    );
+  });
+
+  // Materials CSV export
+  router.get('/api/v1/reports/materiais.csv', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'materiais.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final csv = reportService.generateMaterialsCsv();
+    final filename = 'materiais_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+    return Response.ok(
+      csv,
+      headers: <String, String>{
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="$filename"',
+      },
+    );
+  });
+
+  // LBI Compliance HTML report
+  router.get('/api/v1/reports/conformidade-lbi.html', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final from = DateTime.tryParse(request.url.queryParameters['from'] ?? '');
+    final to = DateTime.tryParse(request.url.queryParameters['to'] ?? '');
+    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final html = reportService.generateLbiComplianceHtml(
+      periodStart: from,
+      periodEnd: to,
+      institutionId: institutionId,
+    );
+    return Response.ok(
+      html,
+      headers: const <String, String>{
+        'content-type': 'text/html; charset=utf-8',
+      },
+    );
   });
 
   return router;

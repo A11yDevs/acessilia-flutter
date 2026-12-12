@@ -9,6 +9,7 @@ environment:
 dependencies:
   archive: ^4.7.1
   crypto: ^3.0.8
+  qr: ^4.0.1
   hashlib: ^4.1.0
   http: ^1.7.0
   path: ^1.9.1
