@@ -1,0 +1,759 @@
+import 'dart:io';
+import 'package:sqlite3/sqlite3.dart';
+
+import '../repositories/user_repository.dart';
+
+/// Material row with computed fields for API responses.
+class Material {
+  Material({
+    required this.id,
+    required this.subjectId,
+    this.classId,
+    required this.teacherUserId,
+    required this.title,
+    this.description,
+    required this.category,
+    required this.currentStatus,
+    this.publishAt,
+    required this.createdAt,
+    required this.updatedAt,
+    this.subjectName,
+    this.teacherName,
+  });
+
+  final int id;
+  final int subjectId;
+  final int? classId;
+  final int teacherUserId;
+  final String title;
+  final String? description;
+  final String category;
+  final String currentStatus;
+  final DateTime? publishAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final String? subjectName;
+  final String? teacherName;
+
+  Map<String, Object?> toJson({bool includeContent = false}) => {
+        'id': id,
+        'subjectId': subjectId,
+        'classId': classId,
+        'teacherUserId': teacherUserId,
+        'title': title,
+        'description': description,
+        'category': category,
+        'currentStatus': currentStatus,
+        'publishAt': publishAt?.toIso8601String(),
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+        if (subjectName != null) 'subjectName': subjectName,
+        if (teacherName != null) 'teacherName': teacherName,
+      };
+}
+
+/// Material version with file metadata and SHA-256.
+class MaterialVersion {
+  MaterialVersion({
+    required this.id,
+    required this.materialId,
+    required this.versionNumber,
+    required this.storageProvider,
+    required this.storageKey,
+    required this.storagePath,
+    required this.originalFilename,
+    required this.mimeType,
+    required this.fileSizeBytes,
+    required this.sha256Hash,
+    required this.versionType,
+    required this.uploadedByUserId,
+    required this.createdAt,
+    this.materialTitle,
+  });
+
+  final int id;
+  final int materialId;
+  final int versionNumber;
+  final String storageProvider;
+  final String storageKey;
+  final String storagePath;
+  final String originalFilename;
+  final String mimeType;
+  final int fileSizeBytes;
+  final String sha256Hash;
+  final String versionType;
+  final int uploadedByUserId;
+  final DateTime createdAt;
+  final String? materialTitle;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'materialId': materialId,
+        'versionNumber': versionNumber,
+        'storageProvider': storageProvider,
+        'storageKey': storageKey,
+        'storagePath': storagePath,
+        'originalFilename': originalFilename,
+        'mimeType': mimeType,
+        'fileSizeBytes': fileSizeBytes,
+        'sha256Hash': sha256Hash,
+        'versionType': versionType,
+        'uploadedByUserId': uploadedByUserId,
+        'createdAt': createdAt.toIso8601String(),
+        if (materialTitle != null) 'materialTitle': materialTitle,
+      };
+}
+
+/// Uploaded file metadata.
+class UploadedFile {
+  UploadedFile({
+    required this.path,
+    required this.originalFilename,
+    required this.mimeType,
+    required this.size,
+    required this.sha256Hash,
+  });
+
+  final String path;
+  final String originalFilename;
+  final String mimeType;
+  final int size;
+  final String sha256Hash;
+}
+
+/// Upload result with material and version info.
+class UploadResult {
+  UploadResult({
+    required this.material,
+    required this.version,
+    required this.file,
+  });
+
+  final Material material;
+  final MaterialVersion version;
+  final UploadedFile file;
+}
+
+/// Supported download formats.
+enum DownloadFormat { html, txt, docx, pdf, pdfUa, mp3, zip }
+
+/// Parse a string to DownloadFormat.
+DownloadFormat? parseDownloadFormat(String value) {
+  final formats = DownloadFormat.values.where(
+    (f) => f.name == value.toLowerCase().replaceAll('_', ''),
+  );
+  return formats.isEmpty ? null : formats.first;
+}
+
+extension DownloadFormatExt on DownloadFormat {
+  String get contentType {
+    switch (this) {
+      case DownloadFormat.html:
+        return 'text/html; charset=utf-8';
+      case DownloadFormat.txt:
+        return 'text/plain; charset=utf-8';
+      case DownloadFormat.docx:
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case DownloadFormat.pdf:
+        return 'application/pdf';
+      case DownloadFormat.pdfUa:
+        return 'application/pdf';
+      case DownloadFormat.mp3:
+        return 'audio/mpeg';
+      case DownloadFormat.zip:
+        return 'application/zip';
+    }
+  }
+
+  String get extension {
+    switch (this) {
+      case DownloadFormat.html:
+        return '.html';
+      case DownloadFormat.txt:
+        return '.txt';
+      case DownloadFormat.docx:
+        return '.docx';
+      case DownloadFormat.pdf:
+        return '.pdf';
+      case DownloadFormat.pdfUa:
+        return '.pdf';
+      case DownloadFormat.mp3:
+        return '.mp3';
+      case DownloadFormat.zip:
+        return '.zip';
+    }
+  }
+
+  static DownloadFormat? fromString(String value) {
+    final formats = DownloadFormat.values.where(
+      (f) => f.name == value.toLowerCase().replaceAll('_', ''),
+    );
+    return formats.isEmpty ? null : formats.first;
+  }
+}
+
+/// Multipart upload configuration.
+class UploadConfig {
+  const UploadConfig({
+    this.maxBytes = 50 * 1024 * 1024,
+    this.allowedExtensions = const {
+      'pdf',
+      'docx',
+      'doc',
+      'pptx',
+      'ppt',
+      'txt',
+      'png',
+      'jpg',
+      'jpeg',
+    },
+    this.allowedCategories = const {
+      'SLIDE',
+      'LIVRO',
+      'APOSTILA',
+      'EXERCICIO',
+      'AVALIACAO',
+      'ARTIGO',
+      'OUTRO',
+    },
+    this.uploadDir = 'uploads',
+  });
+
+  final int maxBytes;
+  final Set<String> allowedExtensions;
+  final Set<String> allowedCategories;
+  final String uploadDir;
+
+  static const UploadConfig defaultConfig = UploadConfig();
+}
+
+/// Result of a scope check for material access.
+class ScopeCheck {
+  const ScopeCheck({
+    required this.allowed,
+    this.reason,
+    this.material,
+  });
+
+  final bool allowed;
+  final String? reason;
+  final Material? material;
+}
+
+/// Typed access to materials, versions, alt-texts, feedbacks, and processing jobs.
+class MaterialRepository {
+  MaterialRepository(
+    this._db, {
+    this.config = UploadConfig.defaultConfig,
+  });
+
+  final Database _db;
+  final UploadConfig config;
+
+  // ──────────────────────────────────────────────────────────────
+  // Materials
+  // ──────────────────────────────────────────────────────────────
+
+  Material? findById(int id) {
+    final rows = _db.select(
+      'SELECT m.*, s.name AS subject_name, u.name AS teacher_name '
+      'FROM materials m '
+      'JOIN subjects s ON s.id = m.subject_id '
+      'JOIN users u ON u.id = m.teacher_user_id '
+      'WHERE m.id = ?',
+      [id],
+    );
+    return rows.isEmpty ? null : _materialFromRow(rows.first);
+  }
+
+  List<Material> list({
+    String? status,
+    int? subjectId,
+    int? classId,
+    int? teacherUserId,
+    int limit = 200,
+    int offset = 0,
+  }) {
+    final where = <String>[];
+    final params = <Object?>[];
+    if (status != null) {
+      where.add('m.current_status = ?');
+      params.add(status);
+    }
+    if (subjectId != null) {
+      where.add('m.subject_id = ?');
+      params.add(subjectId);
+    }
+    if (classId != null) {
+      where.add('m.class_id = ?');
+      params.add(classId);
+    }
+    if (teacherUserId != null) {
+      where.add('m.teacher_user_id = ?');
+      params.add(teacherUserId);
+    }
+    params.add(limit);
+    params.add(offset);
+
+    final rows = _db.select(
+      'SELECT m.*, s.name AS subject_name, u.name AS teacher_name '
+      'FROM materials m '
+      'JOIN subjects s ON s.id = m.subject_id '
+      'JOIN users u ON u.id = m.teacher_user_id '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
+      'ORDER BY m.created_at DESC LIMIT ? OFFSET ?',
+      params,
+    );
+    return rows.map(_materialFromRow).toList();
+  }
+
+  int count({
+    String? status,
+    int? subjectId,
+    int? classId,
+    int? teacherUserId,
+  }) {
+    final where = <String>[];
+    final params = <Object?>[];
+    if (status != null) {
+      where.add('current_status = ?');
+      params.add(status);
+    }
+    if (subjectId != null) {
+      where.add('subject_id = ?');
+      params.add(subjectId);
+    }
+    if (classId != null) {
+      where.add('class_id = ?');
+      params.add(classId);
+    }
+    if (teacherUserId != null) {
+      where.add('teacher_user_id = ?');
+      params.add(teacherUserId);
+    }
+    return _db.select(
+      'SELECT COUNT(*) AS total FROM materials '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}',
+      params,
+    ).first['total'] as int;
+  }
+
+  Material create({
+    required int subjectId,
+    required int teacherUserId,
+    required String title,
+    String? description,
+    required String category,
+    int? classId,
+    DateTime? publishAt,
+  }) {
+    final now = DateTime.now().toUtc().toIso8601String();
+    _db.execute(
+      'INSERT INTO materials (subject_id, class_id, teacher_user_id, title, '
+      'description, category, current_status, publish_at, created_at, updated_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        subjectId,
+        classId,
+        teacherUserId,
+        title,
+        description,
+        category,
+        'ENVIADO',
+        publishAt?.toIso8601String(),
+        now,
+        now,
+      ],
+    );
+    final id = _db.lastInsertRowId;
+    return findById(id)!;
+  }
+
+  void update(
+    int id, {
+    String? title,
+    String? description,
+    String? category,
+    String? currentStatus,
+    DateTime? publishAt,
+  }) {
+    final sets = <String>[];
+    final params = <Object?>[];
+    void add(String column, Object? value) {
+      if (value == null) return;
+      sets.add('$column = ?');
+      params.add(value);
+    }
+    add('title', title);
+    add('description', description);
+    add('category', category);
+    add('current_status', currentStatus);
+    add('publish_at', publishAt?.toIso8601String());
+    if (sets.isEmpty) return;
+    sets.add('updated_at = CURRENT_TIMESTAMP');
+    params.add(id);
+    _db.execute('UPDATE materials SET ${sets.join(', ')} WHERE id = ?', params);
+  }
+
+  void delete(int id) {
+    _db.execute('DELETE FROM materials WHERE id = ?', [id]);
+  }
+
+  ScopeCheck checkScope({
+    required int materialId,
+    required int userId,
+    required UserRepository users,
+    bool requirePublished = true,
+  }) {
+    final material = findById(materialId);
+    if (material == null) {
+      return const ScopeCheck(allowed: false, reason: 'Material não encontrado');
+    }
+    final user = users.findById(userId);
+    if (user == null) {
+      return const ScopeCheck(allowed: false, reason: 'Usuário não encontrado');
+    }
+    if (user.isAdmin) {
+      return ScopeCheck(allowed: true, material: material);
+    }
+    if (user.roles.contains('PROFESSOR')) {
+      if (material.teacherUserId == userId) {
+        return ScopeCheck(allowed: true, material: material);
+      }
+      // Check if teacher of the class
+      if (material.classId != null) {
+        final rows = _db.select(
+          'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
+          [material.classId!, userId],
+        );
+        if (rows.isNotEmpty) {
+          return ScopeCheck(allowed: true, material: material);
+        }
+      }
+    }
+    if (user.roles.contains('ALUNO')) {
+      if (material.classId == null) {
+        return const ScopeCheck(allowed: false, reason: 'Material não está vinculado a uma turma');
+      }
+      final rows = _db.select(
+        'SELECT 1 FROM class_students WHERE class_id = ? AND student_user_id = ? AND status = \'MATRICULADO\'',
+        [material.classId!, userId],
+      );
+      if (rows.isEmpty) {
+        return const ScopeCheck(allowed: false, reason: 'Não matriculado na turma deste material');
+      }
+      if (requirePublished) {
+        if (material.currentStatus != 'PUBLICADO') {
+          return const ScopeCheck(allowed: false, reason: 'Material ainda não publicado');
+        }
+        if (material.publishAt != null && material.publishAt!.isAfter(DateTime.now().toUtc())) {
+          return const ScopeCheck(allowed: false, reason: 'Material agendado para publicação futura');
+        }
+      }
+      return ScopeCheck(allowed: true, material: material);
+    }
+    if (user.roles.contains('REVISOR') || user.roles.contains('GESTOR_ACESSIBILIDADE')) {
+      return ScopeCheck(allowed: true, material: material);
+    }
+    return const ScopeCheck(allowed: false, reason: 'Sem permissão para acessar este material');
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Versions
+  // ──────────────────────────────────────────────────────────────
+
+  List<MaterialVersion> versions(int materialId) {
+    final rows = _db.select(
+      'SELECT mv.*, m.title AS material_title '
+      'FROM material_versions mv '
+      'JOIN materials m ON m.id = mv.material_id '
+      'WHERE mv.material_id = ? '
+      'ORDER BY mv.version_number DESC',
+      [materialId],
+    );
+    return rows.map(_versionFromRow).toList();
+  }
+
+  MaterialVersion? latestVersion(int materialId) {
+    final rows = _db.select(
+      'SELECT mv.*, m.title AS material_title '
+      'FROM material_versions mv '
+      'JOIN materials m ON m.id = mv.material_id '
+      'WHERE mv.material_id = ? '
+      'ORDER BY mv.version_number DESC LIMIT 1',
+      [materialId],
+    );
+    return rows.isEmpty ? null : _versionFromRow(rows.first);
+  }
+
+  MaterialVersion createVersion({
+    required int materialId,
+    required String storageKey,
+    required String storagePath,
+    required String originalFilename,
+    required String mimeType,
+    required int fileSizeBytes,
+    required String sha256Hash,
+    required String versionType,
+    required int uploadedByUserId,
+    String storageProvider = 'LOCAL_DISK',
+  }) {
+    final nextNumber = (_db
+            .select('SELECT COALESCE(MAX(version_number), 0) + 1 AS next FROM material_versions WHERE material_id = ?', [materialId])
+            .first['next'] as int);
+    _db.execute(
+      'INSERT INTO material_versions (material_id, version_number, storage_provider, '
+      'storage_key, storage_path, original_filename, mime_type, file_size_bytes, '
+      'sha256_hash, version_type, uploaded_by_user_id, created_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
+      [
+        materialId,
+        nextNumber,
+        storageProvider,
+        storageKey,
+        storagePath,
+        originalFilename,
+        mimeType,
+        fileSizeBytes,
+        sha256Hash,
+        versionType,
+        uploadedByUserId,
+      ],
+    );
+    final id = _db.lastInsertRowId;
+    final rows = _db.select('SELECT * FROM material_versions WHERE id = ?', [id]);
+    return _versionFromRow(rows.first);
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Alt texts
+  // ──────────────────────────────────────────────────────────────
+
+  void addAltText({
+    required int materialVersionId,
+    required String imageUrlOrPath,
+    required String aiSuggestedAlt,
+  }) {
+    _db.execute(
+      'INSERT INTO material_alt_texts (material_version_id, image_url_or_path, ai_suggested_alt, status) '
+      'VALUES (?, ?, ?, \'PENDENTE\')',
+      [materialVersionId, imageUrlOrPath, aiSuggestedAlt],
+    );
+  }
+
+  void updateAltText({
+    required int altTextId,
+    String? humanReviewedAlt,
+    String? status,
+    int? reviewedByUserId,
+  }) {
+    final sets = <String>[];
+    final params = <Object?>[];
+    void add(String column, Object? value) {
+      if (value == null) return;
+      sets.add('$column = ?');
+      params.add(value);
+    }
+    add('human_reviewed_alt', humanReviewedAlt);
+    add('status', status);
+    add('reviewed_by_user_id', reviewedByUserId);
+    if (sets.isEmpty) return;
+    sets.add('updated_at = CURRENT_TIMESTAMP');
+    params.add(altTextId);
+    _db.execute('UPDATE material_alt_texts SET ${sets.join(', ')} WHERE id = ?', params);
+  }
+
+  List<Map<String, Object?>> listAltTexts(int materialVersionId) {
+    return _db.select(
+      'SELECT * FROM material_alt_texts WHERE material_version_id = ? ORDER BY id',
+      [materialVersionId],
+    ).map((r) => Map<String, Object?>.from(r)).toList();
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Feedbacks
+  // ──────────────────────────────────────────────────────────────
+
+  int addFeedback({
+    required int materialId,
+    required int studentUserId,
+    required String issueType,
+    required String description,
+  }) {
+    _db.execute(
+      'INSERT INTO material_feedbacks (material_id, student_user_id, issue_type, description, status) '
+      'VALUES (?, ?, ?, ?, \'ABERTO\')',
+      [materialId, studentUserId, issueType, description],
+    );
+    return _db.lastInsertRowId;
+  }
+
+  void updateFeedbackStatus(int feedbackId, String status) {
+    _db.execute(
+      'UPDATE material_feedbacks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [status, feedbackId],
+    );
+  }
+
+  List<Map<String, Object?>> listFeedbacks({int? materialId, int? studentUserId}) {
+    final where = <String>[];
+    final params = <Object?>[];
+    if (materialId != null) {
+      where.add('material_id = ?');
+      params.add(materialId);
+    }
+    if (studentUserId != null) {
+      where.add('student_user_id = ?');
+      params.add(studentUserId);
+    }
+    return _db.select(
+      'SELECT mf.*, u.name AS student_name '
+      'FROM material_feedbacks mf '
+      'JOIN users u ON u.id = mf.student_user_id '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
+      'ORDER BY mf.created_at DESC',
+      params,
+    ).map((r) => Map<String, Object?>.from(r)).toList();
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Processing Jobs
+  // ──────────────────────────────────────────────────────────────
+
+  int createJob({
+    required String idempotencyKey,
+    required int materialVersionId,
+    String provider = 'bot-acess',
+    String? externalJobId,
+  }) {
+    try {
+      _db.execute(
+        'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
+        'VALUES (?, ?, ?, ?, \'PENDING\')',
+        [idempotencyKey, materialVersionId, provider, externalJobId],
+      );
+      return _db.lastInsertRowId;
+    } on Exception {
+      // Idempotency conflict - return existing
+      final rows = _db.select(
+        'SELECT id FROM processing_jobs WHERE idempotency_key = ?',
+        [idempotencyKey],
+      );
+      return rows.first['id'] as int;
+    }
+  }
+
+  void updateJob({
+    required int jobId,
+    String? status,
+    String? externalJobId,
+    String? jobToken,
+    DateTime? startedAt,
+    DateTime? finishedAt,
+    String? errorMessage,
+  }) {
+    final sets = <String>[];
+    final params = <Object?>[];
+    void add(String column, Object? value) {
+      if (value == null) return;
+      sets.add('$column = ?');
+      params.add(value);
+    }
+    add('status', status);
+    add('external_job_id', externalJobId);
+    add('job_token', jobToken);
+    add('started_at', startedAt?.toIso8601String());
+    add('finished_at', finishedAt?.toIso8601String());
+    add('error_message', errorMessage);
+    if (sets.isEmpty) return;
+    sets.add('updated_at = CURRENT_TIMESTAMP');
+    params.add(jobId);
+    _db.execute('UPDATE processing_jobs SET ${sets.join(', ')} WHERE id = ?', params);
+  }
+
+  Map<String, Object?>? findJobByIdempotencyKey(String key) {
+    final rows = _db.select(
+      'SELECT * FROM processing_jobs WHERE idempotency_key = ?',
+      [key],
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Bulk actions
+  // ──────────────────────────────────────────────────────────────
+
+  int bulkAction({
+    required List<int> materialIds,
+    required String action,
+    int? actorId,
+  }) {
+    int affected = 0;
+    for (final id in materialIds) {
+      final mat = findById(id);
+      if (mat == null) continue;
+      String? newStatus;
+      switch (action) {
+        case 'APPROVE':
+          newStatus = 'APROVADO';
+          break;
+        case 'REPROCESS':
+          newStatus = 'AGUARDANDO_PROCESSAMENTO';
+          break;
+        case 'ARCHIVE':
+          newStatus = 'ARQUIVADO';
+          break;
+      }
+      if (newStatus != null) {
+        update(id, currentStatus: newStatus);
+        affected++;
+      }
+    }
+    return affected;
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Helpers
+  // ──────────────────────────────────────────────────────────────
+
+  Material _materialFromRow(Row row) {
+    final createdAtStr = row['created_at'] as String;
+    final updatedAtStr = row['updated_at'] as String;
+    final publishAtStr = row['publish_at'] as String?;
+    return Material(
+      id: row['id'] as int,
+      subjectId: row['subject_id'] as int,
+      classId: row['class_id'] as int?,
+      teacherUserId: row['teacher_user_id'] as int,
+      title: row['title'] as String,
+      description: row['description'] as String?,
+      category: row['category'] as String,
+      currentStatus: row['current_status'] as String,
+      publishAt: publishAtStr != null ? DateTime.parse(publishAtStr) : null,
+      createdAt: DateTime.parse(createdAtStr),
+      updatedAt: DateTime.parse(updatedAtStr),
+      subjectName: row['subject_name'] as String?,
+      teacherName: row['teacher_name'] as String?,
+    );
+  }
+
+  MaterialVersion _versionFromRow(Row row) {
+    final createdAtStr = row['created_at'] as String;
+    return MaterialVersion(
+      id: row['id'] as int,
+      materialId: row['material_id'] as int,
+      versionNumber: row['version_number'] as int,
+      storageProvider: row['storage_provider'] as String,
+      storageKey: row['storage_key'] as String,
+      storagePath: row['storage_path'] as String,
+      originalFilename: row['original_filename'] as String,
+      mimeType: row['mime_type'] as String,
+      fileSizeBytes: row['file_size_bytes'] as int,
+      sha256Hash: row['sha256_hash'] as String,
+      versionType: row['version_type'] as String,
+      uploadedByUserId: row['uploaded_by_user_id'] as int,
+      createdAt: DateTime.parse(createdAtStr),
+      materialTitle: row['material_title'] as String?,
+    );
+  }
+}

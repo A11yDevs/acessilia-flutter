@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
+import 'package:shelf_multipart/shelf_multipart.dart';
 
 import '../auth/auth_service.dart';
 import '../auth/middleware.dart';
@@ -11,8 +12,15 @@ import '../auth/password.dart';
 import '../auth/sessions.dart';
 import '../data/database.dart';
 import '../data/repositories/audit_repository.dart';
+import '../data/repositories/material_repository.dart';
+import '../data/repositories/request_notification_repository.dart';
+import '../data/repositories/review_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../screens/screen_builders.dart';
+import '../services/download_service.dart';
+import '../services/material_service.dart';
+import '../services/request_notification_service.dart';
+import '../services/review_service.dart';
 import '../store/acessilia_store.dart';
 
 String? _configuredToken(String? value) =>
@@ -109,6 +117,36 @@ Router createSduiRouter({
     audit: audit,
     hasher: hasher,
   );
+
+  // --- Phase 2: Services ---
+  final materials = MaterialRepository(db.db);
+  final reviews = ReviewRepository(db.db);
+  final reqNotif = RequestNotificationRepository(db.db);
+  final materialUpload = MaterialUploadService(
+    database: db,
+    users: users,
+    materials: materials,
+  );
+  final materialDownload = MaterialDownloadService(
+    db: db.db,
+    users: users,
+    materials: materials,
+  );
+  final reviewService = ReviewService(
+    db: db.db,
+    users: users,
+    reviews: reviews,
+    audit: audit,
+    sseController: null, // TODO: wire SSE in Fase 4
+  );
+  final reqNotifService = RequestNotificationService(
+    db: db.db,
+    users: users,
+    repo: reqNotif,
+    audit: audit,
+    sseController: null, // TODO: wire SSE in Fase 4
+  );
+
   final effectiveApiToken =
       _configuredToken(apiToken ?? Platform.environment['SDUI_API_TOKEN']);
   final effectiveWebhookToken =
@@ -1916,6 +1954,647 @@ Router createSduiRouter({
         'connection': 'keep-alive',
       },
     );
+  });
+
+  // ==================== PHASE 2: MATERIALS ROUTES ====================
+
+  // Helper for unauthorized response
+  Map<String, dynamic> _unauthorized() => {
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      };
+
+  // POST /api/v1/materials - Upload material (multipart/form-data)
+  router.post('/api/v1/materials', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('materiais.enviar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para enviar materiais'});
+    }
+    try {
+      final result = await materialUpload.handleUpload(request, identity);
+      audit.add(
+        userId: identity.user.id,
+        action: 'MATERIAL_UPLOADED',
+        resource: 'material',
+        resourceId: result.material.id.toString(),
+        details: {
+          'title': result.material.title,
+          'category': result.material.category,
+          'version': result.version.versionNumber,
+          'sha256': result.version.sha256Hash,
+        },
+      );
+      return _jsonResponse(201, {
+        'success': true,
+        'material': result.material.toJson(),
+        'version': result.version.toJson(),
+      });
+    } on UploadError catch (e) {
+      return _jsonResponse(e.statusCode, {'success': false, 'error': 'upload_error', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao processar upload: $e'});
+    }
+  });
+
+  // GET /api/v1/materials - List materials with filters
+  router.get('/api/v1/materials', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('materiais.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar materiais'});
+    }
+    final status = request.url.queryParameters['status'];
+    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final classId = int.tryParse(request.url.queryParameters['classId'] ?? '');
+    final teacherId = int.tryParse(request.url.queryParameters['teacherId'] ?? '');
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final items = materials.list(
+      status: status,
+      subjectId: subjectId,
+      classId: classId,
+      teacherUserId: teacherId,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {
+      'success': true,
+      'materials': items.map((m) => m.toJson()).toList(),
+    });
+  });
+
+  // GET /api/v1/materials/<id> - Get material detail with scope check
+  router.get('/api/v1/materials/<id>', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: identity.user.roles.contains('ALUNO'),
+    );
+    if (!check.allowed) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+    }
+    return _jsonResponse(200, {
+      'success': true,
+      'material': check.material!.toJson(includeContent: true),
+    });
+  });
+
+  // GET /api/v1/materials/<id>/versions - List material versions
+  router.get('/api/v1/materials/<id>/versions', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: false,
+    );
+    if (!check.allowed) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+    }
+    final versions = materials.versions(materialId);
+    return _jsonResponse(200, {
+      'success': true,
+      'versions': versions.map((v) => v.toJson()).toList(),
+    });
+  });
+
+  // GET /api/v1/materials/<id>/diff - Diff between versions (placeholder)
+  router.get('/api/v1/materials/<id>/diff', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final v1 = int.tryParse(request.url.queryParameters['v1'] ?? '');
+    final v2 = int.tryParse(request.url.queryParameters['v2'] ?? '');
+    if (v1 == null || v2 == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'v1 e v2 são obrigatórios'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: false,
+    );
+    if (!check.allowed) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+    }
+    // TODO: Implement actual diff logic
+    return _jsonResponse(200, {
+      'success': true,
+      'materialId': materialId,
+      'v1': v1,
+      'v2': v2,
+      'diff': 'Diff functionality to be implemented',
+    });
+  });
+
+  // POST /api/v1/materials/<id>/alt-texts/<versionId> - Update alt-text
+  router.post('/api/v1/materials/<id>/alt-texts/<versionId>', (Request request, String id, String versionId) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('materiais.alt_texts')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar alt-texts'});
+    }
+    final materialId = int.tryParse(id);
+    final vid = int.tryParse(versionId);
+    if (materialId == null || vid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final altTextId = int.tryParse(data['altTextId']?.toString() ?? '');
+    final humanAlt = data['humanReviewedAlt'] as String?;
+    final status = data['status'] as String?;
+    if (altTextId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'altTextId é obrigatório'});
+    }
+    materials.updateAltText(
+      altTextId: altTextId,
+      humanReviewedAlt: humanAlt,
+      status: status,
+      reviewedByUserId: identity.user.id,
+    );
+    return _jsonResponse(200, {'success': true, 'message': 'Alt-text atualizado'});
+  });
+
+  // POST /api/v1/materials/<id>/feedback - Add feedback
+  router.post('/api/v1/materials/<id>/feedback', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.roles.contains('ALUNO')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Apenas alunos podem enviar feedback'});
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: true,
+    );
+    if (!check.allowed) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final issueType = data['issueType'] as String?;
+    final description = data['description'] as String?;
+    if (issueType == null || description == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'issueType e description são obrigatórios'});
+    }
+    final feedbackId = materials.addFeedback(
+      materialId: materialId,
+      studentUserId: identity.user.id,
+      issueType: issueType,
+      description: description,
+    );
+    audit.add(
+      userId: identity.user.id,
+      action: 'FEEDBACK_CREATED',
+      resource: 'material_feedback',
+      resourceId: feedbackId.toString(),
+      details: {'materialId': materialId, 'issueType': issueType},
+    );
+    return _jsonResponse(201, {'success': true, 'feedbackId': feedbackId});
+  });
+
+  // POST /api/v1/materials/feedbacks/<feedbackId>/status - Update feedback status
+  router.post('/api/v1/materials/feedbacks/<feedbackId>/status', (Request request, String feedbackId) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('materiais.feedbacks')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar feedbacks'});
+    }
+    final fid = int.tryParse(feedbackId);
+    if (fid == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final status = data['status'] as String?;
+    if (status == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status é obrigatório'});
+    }
+    materials.updateFeedbackStatus(fid, status);
+    return _jsonResponse(200, {'success': true, 'message': 'Status do feedback atualizado'});
+  });
+
+  // POST /api/v1/materials/bulk - Bulk actions on materials
+  router.post('/api/v1/materials/bulk', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('materiais.bulk')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para ações em lote'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final materialIds = (data['materialIds'] as List?)?.map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList() ?? [];
+    final action = data['action'] as String?;
+    if (materialIds.isEmpty || action == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialIds e action são obrigatórios'});
+    }
+    final affected = materials.bulkAction(
+      materialIds: materialIds,
+      action: action,
+      actorId: identity.user.id,
+    );
+    audit.add(
+      userId: identity.user.id,
+      action: 'MATERIAL_BULK_${action.toUpperCase()}',
+      resource: 'material',
+      details: {'materialIds': materialIds, 'action': action, 'affected': affected},
+    );
+    return _jsonResponse(200, {'success': true, 'affected': affected});
+  });
+
+  // GET /api/v1/materials/<id>/download - Multi-format download
+  router.get('/api/v1/materials/<id>/download', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final formatStr = request.url.queryParameters['format']?.toLowerCase() ?? 'html';
+    final format = parseDownloadFormat(formatStr);
+    if (format == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_format', 'message': 'Formato inválido. Use: html, txt, docx, pdf, pdf_ua, mp3, zip'});
+    }
+    final check = materialDownload.checkDownloadScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      format: format,
+    );
+    if (!check.allowed) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+    }
+    try {
+      final (bytes, filename) = await materialDownload.generateDownload(materialId, format);
+      return Response.ok(
+        bytes,
+        headers: {
+          'content-type': format.contentType,
+          'content-disposition': 'attachment; filename="$filename"',
+        },
+      );
+    } on UnsupportedError catch (e) {
+      return _jsonResponse(501, {'success': false, 'error': 'not_implemented', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao gerar download: $e'});
+    }
+  });
+
+  // ==================== PHASE 2: REVIEWS ROUTES ====================
+
+  // POST /api/v1/reviews/iniciar - Start a review
+  router.post('/api/v1/reviews/iniciar', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('revisoes.avaliar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para iniciar revisão'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final materialVersionId = int.tryParse(data['materialVersionId']?.toString() ?? '');
+    final notes = data['notes'] as String?;
+    if (materialVersionId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialVersionId é obrigatório'});
+    }
+    try {
+      final review = reviewService.startReview(
+        materialVersionId: materialVersionId,
+        reviewerUserId: identity.user.id,
+        notes: notes,
+      );
+      return _jsonResponse(201, {'success': true, 'review': review.toJson()});
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+    } on StateError catch (e) {
+      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao iniciar revisão: $e'});
+    }
+  });
+
+  // POST /api/v1/reviews/<id>/concluir - Conclude a review
+  router.post('/api/v1/reviews/<id>/concluir', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('revisoes.avaliar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para concluir revisão'});
+    }
+    final reviewId = int.tryParse(id);
+    if (reviewId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final statusStr = data['status'] as String?;
+    final notes = data['notes'] as String?;
+    if (statusStr == null || notes == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status e notes são obrigatórios'});
+    }
+    final status = ReviewStatus.fromString(statusStr);
+    if (status == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_status', 'message': 'Status inválido. Use: EM_ANDAMENTO, APROVADO, REPROVADO, CORRECAO_SOLICITADA'});
+    }
+    try {
+      final review = reviewService.concludeReview(
+        reviewId: reviewId,
+        status: status,
+        notes: notes,
+        actorId: identity.user.id,
+      );
+      return _jsonResponse(200, {'success': true, 'review': review.toJson()});
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+    } on StateError catch (e) {
+      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao concluir revisão: $e'});
+    }
+  });
+
+  // GET /api/v1/reviews - List reviews (queue/history)
+  router.get('/api/v1/reviews', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('revisoes.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar revisões'});
+    }
+    final status = request.url.queryParameters['status'];
+    final reviewerId = int.tryParse(request.url.queryParameters['reviewerId'] ?? '');
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final reviewsList = reviewService.listReviews(
+      status: status,
+      reviewerId: reviewerId,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {
+      'success': true,
+      'reviews': reviewsList.map((r) => r.toJson()).toList(),
+    });
+  });
+
+  // GET /api/v1/reviews/<id>/comentarios - List review comments
+  router.get('/api/v1/reviews/<id>/comentarios', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('revisoes.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar comentários'});
+    }
+    final reviewId = int.tryParse(id);
+    if (reviewId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final comments = reviewService.listComments(reviewId);
+    return _jsonResponse(200, {
+      'success': true,
+      'comments': comments.map((c) => c.toJson()).toList(),
+    });
+  });
+
+  // POST /api/v1/reviews/<id>/comentarios - Add comment to review
+  router.post('/api/v1/reviews/<id>/comentarios', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('revisoes.avaliar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para comentar revisão'});
+    }
+    final reviewId = int.tryParse(id);
+    if (reviewId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final pageOrSection = data['pageOrSection'] as String?;
+    final comment = data['comment'] as String?;
+    final severity = data['severity'] as String? ?? 'OBSERVACAO';
+    if (comment == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'comment é obrigatório'});
+    }
+    reviewService.addComment(
+      reviewId: reviewId,
+      userId: identity.user.id,
+      pageOrSection: pageOrSection,
+      comment: comment,
+      severity: severity,
+    );
+    return _jsonResponse(201, {'success': true, 'message': 'Comentário adicionado'});
+  });
+
+  // ==================== PHASE 2: ACCESSIBILITY REQUESTS ROUTES ====================
+
+  // POST /api/v1/solicitacoes - Create accessibility request
+  router.post('/api/v1/solicitacoes', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('solicitacoes.criar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para criar solicitações'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final materialId = int.tryParse(data['materialId']?.toString() ?? '');
+    final priority = data['priority'] as String? ?? 'NORMAL';
+    final specificNotes = data['specificNotes'] as String?;
+    if (materialId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialId é obrigatório'});
+    }
+    try {
+      final requestObj = reqNotifService.createRequest(
+        materialId: materialId,
+        requesterUserId: identity.user.id,
+        priority: priority,
+        specificNotes: specificNotes,
+      );
+      return _jsonResponse(201, {'success': true, 'request': requestObj.toJson()});
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+    } catch (e) {
+      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao criar solicitação: $e'});
+    }
+  });
+
+  // GET /api/v1/solicitacoes - List accessibility requests
+  router.get('/api/v1/solicitacoes', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('solicitacoes.visualizar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar solicitações'});
+    }
+    final status = request.url.queryParameters['status'];
+    final priority = request.url.queryParameters['priority'];
+    final requesterId = int.tryParse(request.url.queryParameters['requesterId'] ?? '');
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final requests = reqNotifService.listRequests(
+      status: status,
+      priority: priority,
+      requesterId: requesterId,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {
+      'success': true,
+      'requests': requests.map((r) => r.toJson()).toList(),
+    });
+  });
+
+  // POST /api/v1/solicitacoes/<id>/status - Update request status
+  router.post('/api/v1/solicitacoes/<id>/status', (Request request, String id) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    if (!identity.user.can('solicitacoes.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar solicitações'});
+    }
+    final reqId = int.tryParse(id);
+    if (reqId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+    }
+    final status = data['status'] as String?;
+    final notes = data['notes'] as String?;
+    if (status == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status é obrigatório'});
+    }
+    reqNotifService.updateRequestStatus(
+      id: reqId,
+      status: status,
+      notes: notes,
+    );
+    return _jsonResponse(200, {'success': true, 'message': 'Status da solicitação atualizado'});
+  });
+
+  // ==================== PHASE 2: NOTIFICATIONS ROUTES ====================
+
+  // GET /api/v1/notificacoes - List user notifications
+  router.get('/api/v1/notificacoes', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final unreadOnly = request.url.queryParameters['unread'] == 'true';
+    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final notifications = reqNotifService.listNotifications(
+      userId: identity.user.id,
+      unreadOnly: unreadOnly,
+      limit: limit,
+      offset: offset,
+    );
+    return _jsonResponse(200, {
+      'success': true,
+      'notifications': notifications.map((n) => n.toJson()).toList(),
+    });
+  });
+
+  // GET /api/v1/notificacoes/nao-lidas - Count unread notifications
+  router.get('/api/v1/notificacoes/nao-lidas', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final count = reqNotifService.countUnread(identity.user.id);
+    return _jsonResponse(200, {'success': true, 'unreadCount': count});
+  });
+
+  // POST /api/v1/notificacoes/<id>/ler - Mark notification as read
+  router.post('/api/v1/notificacoes/<id>/ler', (Request request, String id) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    final notificationId = int.tryParse(id);
+    if (notificationId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+    }
+    reqNotifService.markAsRead(notificationId);
+    return _jsonResponse(200, {'success': true, 'message': 'Marcada como lida'});
+  });
+
+  // POST /api/v1/notificacoes/ler-todas - Mark all as read
+  router.post('/api/v1/notificacoes/ler-todas', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, _unauthorized());
+    }
+    reqNotifService.markAllAsRead(identity.user.id);
+    return _jsonResponse(200, {'success': true, 'message': 'Todas marcadas como lidas'});
   });
 
   return router;
