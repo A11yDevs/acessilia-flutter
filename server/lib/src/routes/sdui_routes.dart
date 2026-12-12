@@ -496,7 +496,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_manage',
@@ -518,7 +519,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_manage',
@@ -565,7 +567,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     return _jsonResponse(200, dataStore.getPreferences(userId));
   });
 
@@ -579,7 +582,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -604,7 +608,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage') &&
         !dataStore.hasPermission(userId, 'material_access') &&
         !dataStore.hasPermission(userId, 'user_access')) {
@@ -627,7 +632,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: course_manage',
@@ -667,7 +673,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: course_manage',
@@ -689,7 +696,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: course_manage',
@@ -731,7 +739,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: course_manage',
@@ -754,7 +763,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'course_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: course_manage',
@@ -795,7 +805,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_access',
@@ -830,7 +841,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_access',
@@ -938,7 +950,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'material_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: material_manage',
@@ -979,7 +992,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'material_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: material_access',
@@ -1008,7 +1022,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'review_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: review_access',
@@ -1048,7 +1063,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'review_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: review_access',
@@ -1069,7 +1085,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'review_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: review_access',
@@ -1116,7 +1133,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'review_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: review_access',
@@ -1159,7 +1177,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'certificate_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: certificate_manage',
@@ -1200,7 +1219,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'certificate_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: certificate_access',
@@ -1222,7 +1242,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_manage')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_manage',
@@ -1262,7 +1283,8 @@ Router createSduiRouter({
         });
       }
     }
-    final userId = request.url.queryParameters['userId'] ?? 'default';
+    final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
     if (!dataStore.hasPermission(userId, 'user_access')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Permissão negada: user_access',
@@ -1342,7 +1364,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
       }
@@ -1356,7 +1379,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
       }
@@ -1376,7 +1400,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
       }
@@ -1391,7 +1416,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
       }
@@ -1411,7 +1437,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
       }
@@ -1426,7 +1453,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
       }
@@ -1446,7 +1474,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
       }
@@ -1461,7 +1490,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
       }
@@ -1481,7 +1511,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
@@ -1495,7 +1526,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
@@ -1510,7 +1542,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
@@ -1528,7 +1561,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
@@ -1552,7 +1586,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
@@ -1573,7 +1608,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
@@ -1587,7 +1623,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.criar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.criar'});
       }
@@ -1617,7 +1654,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
@@ -1635,7 +1673,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
       }
@@ -1659,7 +1698,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
       }
@@ -1680,7 +1720,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1697,7 +1738,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1714,7 +1756,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1748,7 +1791,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'materiais.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: materiais.visualizar'});
       }
@@ -1800,7 +1844,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1844,7 +1889,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'processing_jobs.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: processing_jobs.gerenciar'});
       }
@@ -1859,7 +1905,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1873,7 +1920,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
@@ -1890,7 +1938,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
       }
@@ -1904,7 +1953,8 @@ Router createSduiRouter({
           return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
         }
       }
-      final userId = request.url.queryParameters['userId'] ?? 'default';
+      final identity = AcessiliaContext.identityOf(request);
+final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
       if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
       }
