@@ -5,6 +5,13 @@ import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import '../auth/auth_service.dart';
+import '../auth/middleware.dart';
+import '../auth/password.dart';
+import '../auth/sessions.dart';
+import '../data/database.dart';
+import '../data/repositories/audit_repository.dart';
+import '../data/repositories/user_repository.dart';
 import '../screens/screen_builders.dart';
 import '../store/acessilia_store.dart';
 
@@ -75,26 +82,118 @@ Middleware errorHandlerMiddleware() {
 /// Builds the Shelf [Router] for the RFW SDUI + Acessilia backend API.
 Router createSduiRouter({
   AcessiliaStore? store,
+  AcessiliaDatabase? database,
+  SessionManager? sessionManager,
+  PasswordHasher? passwordHasher,
   String? apiToken,
   String? webhookToken,
+  bool? seed,
 }) {
   final router = Router();
+  final startedAt = DateTime.now().toUtc();
   final dataStore = store ?? AcessiliaStore();
+  final db = database ?? AcessiliaDatabase.inMemory(seed: seed);
+  final users = UserRepository(db.db);
+  final audit = AuditRepository(db.db);
+  final hasher = passwordHasher ?? PasswordHasher.defaultHasher;
+  final sessions = sessionManager ??
+      SessionManager(
+        db.db,
+        secureCookies: (Platform.environment['SDUI_SECURE_COOKIES'] ?? '')
+            .toLowerCase() ==
+            'true',
+      );
+  final authService = AuthService(
+    users: users,
+    sessions: sessions,
+    audit: audit,
+    hasher: hasher,
+  );
   final effectiveApiToken =
       _configuredToken(apiToken ?? Platform.environment['SDUI_API_TOKEN']);
   final effectiveWebhookToken =
       _configuredToken(webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN']);
+  final coreUrl = Platform.environment['BOT_ACESS_API_URL'];
 
-  // --- RFW SDUI Endpoints ---
+  Response authResponse(AuthOutcome outcome, {bool clearCookie = false}) {
+    final body = <String, dynamic>{...outcome.body};
+    final user = outcome.user;
+    if (outcome.isSuccess && user != null) {
+      body['ok'] = true;
+      body['userId'] = user.id.toString();
+      body['userName'] = user.name;
+      body['email'] = user.email;
+      body['role'] = user.roles.isNotEmpty ? user.roles.first : 'ALUNO';
+      body['message'] ??= 'Autenticação bem-sucedida.';
+    } else {
+      body['ok'] = false;
+      body['message'] ??= body['error'];
+    }
+    final headers = <String, String>{
+      'cache-control': 'no-store',
+      if (outcome.session != null)
+        SessionManager.csrfHeader: outcome.session!.csrfToken,
+    };
+    if (outcome.cookie != null) {
+      headers['set-cookie'] = outcome.cookie!;
+    }
+    if (clearCookie) {
+      headers['set-cookie'] = sessions.clearCookieHeader();
+    }
+    return _jsonResponse(outcome.status, body).change(headers: headers);
+  }
+
+  AuthOutcome performLogin(Request request, Map<String, dynamic> data,
+      {required bool useCookie}) {
+    final email = _stringValue(data, 'email')?.trim() ?? '';
+    final password = _stringValue(data, 'password') ?? '';
+    return authService.login(
+      email: email,
+      password: password,
+      useCookie: useCookie,
+      ipAddress: clientIp(request),
+      userAgent: request.headers['user-agent'],
+    );
+  }
+
+  // --- Health & SDUI ---
 
   router.get('/health', (Request request) {
-    const String commitHash = String.fromEnvironment('GIT_COMMIT_HASH', defaultValue: 'unknown');
-    const String buildTime = String.fromEnvironment('BUILD_TIME', defaultValue: 'unknown');
+    const String commitHash =
+        String.fromEnvironment('GIT_COMMIT_HASH', defaultValue: 'unknown');
+    const String buildTime =
+        String.fromEnvironment('BUILD_TIME', defaultValue: 'unknown');
     return _jsonResponse(200, <String, dynamic>{
       'status': 'ok',
       'service': 'acessilia-rfw-server',
       'commit': commitHash,
       'buildTime': buildTime,
+    });
+  });
+
+  router.get('/healthz', (Request request) {
+    var databaseStatus = 'ok';
+    try {
+      db.db.select('SELECT 1');
+    } catch (_) {
+      databaseStatus = 'error';
+    }
+    final uptime = DateTime.now().toUtc().difference(startedAt);
+    final healthy = databaseStatus == 'ok';
+    return _jsonResponse(healthy ? 200 : 503, <String, dynamic>{
+      'status': healthy ? 'ok' : 'degraded',
+      'service': 'acessilia-rfw-server',
+      'uptimeSeconds': uptime.inSeconds,
+      'database': {
+        'status': databaseStatus,
+        'driver': 'sqlite',
+        'path': db.path,
+      },
+      'core': {
+        'status': coreUrl == null ? 'not_configured' : 'configured',
+        'url': coreUrl,
+      },
+      'timestamp': DateTime.now().toUtc().toIso8601String(),
     });
   });
 
@@ -148,56 +247,20 @@ Router createSduiRouter({
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
+        'ok': false,
         'error': 'Invalid or empty JSON object',
       });
     }
 
     final email = _stringValue(data, 'email')?.trim() ?? '';
-    final password = _stringValue(data, 'password') ?? '';
-
-    if (email.isEmpty || password.isEmpty || !email.contains('@')) {
+    if (email.isEmpty || !email.contains('@') || (_stringValue(data, 'password') ?? '').isEmpty) {
       return _jsonResponse(422, <String, dynamic>{
         'ok': false,
         'message': 'Informe um e-mail e uma senha válidos.',
       });
     }
 
-    // Busca usuário pelo email para obter nome e role
-    // Se não encontrar, usa fallback (compatível com testes)
-    String userName = email.split('@').first;
-    String userRole = 'DISCENTE';
-    String userId = 'default';
-    try {
-      final user = dataStore.getUserByEmail(email);
-      userName = user['name'] as String? ?? userName;
-      userRole = user['roleCode'] as String? ?? userRole;
-      userId = user['id'] as String? ?? userId;
-
-      // Verifica senha
-      final correctPassword = user['passwordHash'] == password;
-
-      if (correctPassword) {
-        return _jsonResponse(200, <String, dynamic>{
-          'ok': true,
-          'email': email,
-          'userId': userId,
-          'userName': userName,
-          'role': userRole,
-          'message': 'Autenticação bem-sucedida.',
-        });
-      } else {
-        return _jsonResponse(401, <String, dynamic>{
-          'ok': false,
-          'message': 'E-mail ou senha inválidos.',
-        });
-      }
-    } on Exception {
-      // Usuário não encontrado — retorna 401 (nunca 500)
-      return _jsonResponse(401, <String, dynamic>{
-        'ok': false,
-        'message': 'E-mail ou senha inválidos.',
-      });
-    }
+    return authResponse(performLogin(request, data, useCookie: false));
   });
 
   // --- Acessilia Backend Endpoints (espelhando acessilia-ufg) ---
@@ -208,59 +271,161 @@ Router createSduiRouter({
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
+        'ok': false,
         'error': 'Invalid or empty JSON object',
       });
     }
 
     final email = _stringValue(data, 'email')?.trim() ?? '';
-    final password = _stringValue(data, 'password') ?? '';
-
-    if (email.isEmpty || password.isEmpty || !email.contains('@')) {
+    if (email.isEmpty || !email.contains('@') || (_stringValue(data, 'password') ?? '').isEmpty) {
       return _jsonResponse(422, <String, dynamic>{
         'ok': false,
         'message': 'Informe um e-mail e uma senha válidos.',
       });
     }
 
-    // Busca usuário pelo email
-    try {
-      final user = dataStore.getUserByEmail(email);
-      // Verifica se a senha corresponde
-      final correctPassword = user['passwordHash'] == password;
-
-      if (correctPassword) {
-        final userName = user['name'] as String? ?? email.split('@').first;
-        return _jsonResponse(200, <String, dynamic>{
-          'ok': true,
-          'userId': user['id'],
-          'email': email,
-          'userName': userName,
-          'role': user['roleCode'],
-          'message': 'Autenticação bem-sucedida.',
-        });
-      } else {
-        return _jsonResponse(401, <String, dynamic>{
-          'ok': false,
-          'message': 'E-mail ou senha inválidos.',
-        });
-      }
-    } on Exception {
-      // Usuário não encontrado ou senha incorreta — retorna 401 (nunca 500)
-      return _jsonResponse(401, <String, dynamic>{
-        'ok': false,
-        'message': 'E-mail ou senha inválidos.',
-      });
-    }
+    return authResponse(performLogin(request, data, useCookie: false));
   });
 
-  router.get('/api/v1/auth/me', (Request request) async {
-    final userId = request.url.queryParameters['userId'] ?? 'default';
-    final user = dataStore.getUser(userId);
+  router.post('/api/v1/auth/logout', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Sessão não encontrada.',
+      });
+    }
+    final body = authService.logout(
+      identity.session,
+      ipAddress: clientIp(request),
+      userAgent: request.headers['user-agent'],
+    );
+    return _jsonResponse(200, body);
+  });
+
+  // Web login/logout used by the browser-facing shell (cookie session + CSRF).
+
+  router.get('/login', (Request request) {
+    final status = request.url.queryParameters['status'];
+    final error = request.url.queryParameters['error'];
+    final message = status == 'ok'
+        ? '<p role="status">Login realizado. O aplicativo Flutter continua a '
+            'navegação via SDUI.</p>'
+        : error == 'invalid'
+            ? '<p role="alert">E-mail ou senha inválidos.</p>'
+            : '';
+    return Response.ok(
+      '''<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar — Acessilia</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f7f7f5; color: #1b1b1b;
+      display: grid; place-items: center; min-height: 100vh; margin: 0; }
+    main { background: #fff; padding: 2rem; border-radius: .75rem; max-width: 26rem;
+      width: 100%; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
+    label, input, button { display: block; width: 100%; font-size: 1rem; }
+    input { padding: .65rem; margin: .35rem 0 1rem; border: 1px solid #767676;
+      border-radius: .4rem; box-sizing: border-box; }
+    button { padding: .75rem; border: 0; border-radius: .4rem; background: #0b5cad;
+      color: #fff; font-weight: 600; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #ffbf47;
+      outline-offset: 2px; }
+    .hint { font-size: .9rem; color: #4a4a4a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Entrar na sua conta</h1>
+    $message
+    <form method="post" action="/login">
+      <label for="email">E-mail institucional</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password"
+        autocomplete="current-password" required>
+      <button type="submit">Entrar</button>
+    </form>
+    <p class="hint">Usuários de demonstração: admin@acessilia.ufg.br — senha
+      Temp@123456.</p>
+  </main>
+</body>
+</html>''',
+      headers: const {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    );
+  });
+
+  router.post('/login', (Request request) async {
+    final isForm = (request.headers['content-type'] ?? '')
+        .toLowerCase()
+        .contains('application/x-www-form-urlencoded');
+    Map<String, dynamic> data;
+    if (isForm) {
+      final raw = await request.readAsString();
+      data = Map<String, dynamic>.from(Uri.splitQueryString(raw));
+    } else {
+      data = await _readJsonObject(request) ?? const {};
+    }
+
+    final outcome = performLogin(request, data, useCookie: true);
+    if (!isForm) {
+      return authResponse(outcome);
+    }
+    if (!outcome.isSuccess) {
+      return Response.found('/login?error=invalid', headers: {
+        if (outcome.cookie != null) 'set-cookie': outcome.cookie!,
+      });
+    }
+    return Response.found('/login?status=ok', headers: {
+      if (outcome.cookie != null) 'set-cookie': outcome.cookie!,
+    });
+  });
+
+  router.post('/logout', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity != null) {
+      authService.logout(
+        identity.session,
+        ipAddress: clientIp(request),
+        userAgent: request.headers['user-agent'],
+      );
+    }
+    final wantsHtml = (request.headers['accept'] ?? '').contains('text/html');
+    if (wantsHtml) {
+      return Response.found('/login', headers: {
+        'set-cookie': sessions.clearCookieHeader(),
+      });
+    }
     return _jsonResponse(200, <String, dynamic>{
-      'userId': userId,
-      'name': user['name'],
-      'email': user['email'],
-      'role': user['roleCode'],
+      'success': true,
+      'message': 'Sessão encerrada.',
+    }).change(headers: {'set-cookie': sessions.clearCookieHeader()});
+  });
+
+  router.get('/api/v1/auth/me', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    final user = identity.user;
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'userId': user.id.toString(),
+      'name': user.name,
+      'email': user.email,
+      'role': user.roles.isNotEmpty ? user.roles.first : 'ALUNO',
+      'csrfToken': identity.session.csrfToken,
+      'user': user.toJson(),
     });
   });
 

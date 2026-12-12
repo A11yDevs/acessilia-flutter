@@ -178,7 +178,7 @@ void main() {
         Uri.parse('http://localhost/api/v1/actions/login'),
         body: jsonEncode(<String, dynamic>{
           'email': 'admin@acessilia.ufg.br',
-          'password': 'hashed_admin',
+          'password': 'Temp@123456',
         }),
       ),
     );
@@ -187,7 +187,7 @@ void main() {
     expect(body['ok'], isTrue);
     expect(body['email'], 'admin@acessilia.ufg.br');
     expect(body.containsKey('password'), isFalse);
-    expect(jsonEncode(body), isNot(contains('hashed_admin')));
+    expect(jsonEncode(body), isNot(contains('Temp@123456')));
   });
 
   test('POST /api/v1/actions/submit does not echo sensitive fields', () async {

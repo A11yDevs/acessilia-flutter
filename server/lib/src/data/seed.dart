@@ -1,0 +1,294 @@
+import 'package:sqlite3/sqlite3.dart';
+
+import '../auth/password.dart';
+
+/// Idempotent seed ported from `acessilia-ufg/database/seed.js`.
+///
+/// Creates the institutional skeleton, roles, granular permissions, role
+/// bindings and the four development accounts. The demo password is
+/// `Temp@123456` (same as the original project) and is hashed with Argon2id.
+void seedDatabase(Database db, {PasswordHasher hasher = PasswordHasher.defaultHasher}) {
+  _seedInstitutionalStructure(db);
+  final roleIds = _seedRoles(db);
+  final permissionIds = _seedPermissions(db);
+  _linkRolePermissions(db, roleIds, permissionIds);
+  _seedDemoUsers(db, roleIds, hasher);
+}
+
+class _RoleSeed {
+  const _RoleSeed(this.code, this.name, this.description);
+
+  final String code;
+  final String name;
+  final String description;
+}
+
+const List<_RoleSeed> _roles = [
+  _RoleSeed('ADMINISTRADOR', 'Administrador do Sistema',
+      'Gestão total do painel e parâmetros globais'),
+  _RoleSeed('GESTOR_ACESSIBILIDADE', 'Gestor de Acessibilidade',
+      'Supervisão de materiais, fluxos de revisão e estatísticas'),
+  _RoleSeed('COORDENADOR', 'Coordenador de Curso',
+      'Gestão de matrizes curriculares, turmas e professores'),
+  _RoleSeed('PROFESSOR', 'Professor',
+      'Envio de materiais e gestão das suas turmas e disciplinas'),
+  _RoleSeed('REVISOR', 'Revisor de Acessibilidade',
+      'Revisão humana, correções técnicas e aprovação de materiais'),
+  _RoleSeed('MONITOR', 'Monitor Acadêmico',
+      'Apoio a turmas e envio assistido de materiais'),
+  _RoleSeed('ALUNO', 'Estudante',
+      'Acesso a materiais acessíveis da sua turma e solicitações de acessibilidade'),
+];
+
+class _PermissionSeed {
+  const _PermissionSeed(this.code, this.name, this.module);
+
+  final String code;
+  final String name;
+  final String module;
+}
+
+const List<_PermissionSeed> _permissions = [
+  _PermissionSeed('instituicoes.gerenciar', 'Gerenciar Instituições', 'institucional'),
+  _PermissionSeed('campuses.gerenciar', 'Gerenciar Campi', 'institucional'),
+  _PermissionSeed('departamentos.gerenciar', 'Gerenciar Departamentos', 'institucional'),
+  _PermissionSeed('cursos.visualizar', 'Visualizar Cursos', 'academico'),
+  _PermissionSeed('cursos.gerenciar', 'Gerenciar Cursos', 'academico'),
+  _PermissionSeed('disciplinas.visualizar', 'Visualizar Disciplinas', 'academico'),
+  _PermissionSeed('disciplinas.gerenciar', 'Gerenciar Disciplinas', 'academico'),
+  _PermissionSeed('turmas.visualizar', 'Visualizar Turmas', 'academico'),
+  _PermissionSeed('turmas.gerenciar', 'Gerenciar Turmas', 'academico'),
+  _PermissionSeed('usuarios.visualizar', 'Visualizar Usuários', 'usuarios'),
+  _PermissionSeed('usuarios.criar', 'Criar Usuários', 'usuarios'),
+  _PermissionSeed('usuarios.editar', 'Editar Usuários', 'usuarios'),
+  _PermissionSeed('usuarios.desativar', 'Desativar Usuários', 'usuarios'),
+  _PermissionSeed('preferencias_acessibilidade.visualizar',
+      'Visualizar Preferências de Acessibilidade', 'acessibilidade'),
+  _PermissionSeed('preferencias_acessibilidade.editar',
+      'Editar Preferências de Acessibilidade', 'acessibilidade'),
+  _PermissionSeed('materiais.visualizar', 'Visualizar Materiais', 'materiais'),
+  _PermissionSeed('materiais.baixar', 'Baixar Materiais', 'materiais'),
+  _PermissionSeed('materiais.enviar', 'Enviar Novos Materiais', 'materiais'),
+  _PermissionSeed('materiais.editar', 'Editar Materiais', 'materiais'),
+  _PermissionSeed('materiais.excluir', 'Excluir Materiais', 'materiais'),
+  _PermissionSeed('processing_jobs.gerenciar', 'Gerenciar Jobs de Processamento', 'jobs'),
+  _PermissionSeed('revisoes.visualizar', 'Visualizar Revisões', 'revisoes'),
+  _PermissionSeed('revisoes.avaliar', 'Avaliar e Revisar Materiais', 'revisoes'),
+  _PermissionSeed('revisoes.aprovar', 'Aprovar ou Reprovar Materiais', 'revisoes'),
+  _PermissionSeed('solicitacoes.criar', 'Criar Solicitação de Acessibilidade', 'solicitacoes'),
+  _PermissionSeed('solicitacoes.gerenciar', 'Gerenciar Solicitações de Acessibilidade', 'solicitacoes'),
+  _PermissionSeed('auditoria.visualizar', 'Visualizar Logs de Auditoria', 'auditoria'),
+  _PermissionSeed('configuracoes.gerenciar', 'Gerenciar Configurações do Sistema', 'configuracoes'),
+];
+
+const Map<String, List<String>> _rolePermissionCodes = {
+  'ADMINISTRADOR': [], // receives every permission below
+  'GESTOR_ACESSIBILIDADE': [
+    'cursos.visualizar',
+    'disciplinas.visualizar',
+    'turmas.visualizar',
+    'usuarios.visualizar',
+    'preferencias_acessibilidade.visualizar',
+    'materiais.visualizar',
+    'materiais.baixar',
+    'materiais.enviar',
+    'materiais.editar',
+    'processing_jobs.gerenciar',
+    'revisoes.visualizar',
+    'revisoes.avaliar',
+    'revisoes.aprovar',
+    'solicitacoes.criar',
+    'solicitacoes.gerenciar',
+    'auditoria.visualizar',
+  ],
+  'PROFESSOR': [
+    'cursos.visualizar',
+    'disciplinas.visualizar',
+    'turmas.visualizar',
+    'materiais.visualizar',
+    'materiais.baixar',
+    'materiais.enviar',
+    'materiais.editar',
+    'revisoes.visualizar',
+    'solicitacoes.gerenciar',
+  ],
+  'COORDENADOR': [
+    'cursos.visualizar',
+    'cursos.gerenciar',
+    'disciplinas.visualizar',
+    'disciplinas.gerenciar',
+    'turmas.visualizar',
+    'turmas.gerenciar',
+    'usuarios.visualizar',
+    'materiais.visualizar',
+    'materiais.baixar',
+  ],
+  'REVISOR': [
+    'cursos.visualizar',
+    'disciplinas.visualizar',
+    'turmas.visualizar',
+    'preferencias_acessibilidade.visualizar',
+    'materiais.visualizar',
+    'materiais.baixar',
+    'processing_jobs.gerenciar',
+    'revisoes.visualizar',
+    'revisoes.avaliar',
+    'revisoes.aprovar',
+    'solicitacoes.gerenciar',
+  ],
+  'MONITOR': [
+    'cursos.visualizar',
+    'disciplinas.visualizar',
+    'turmas.visualizar',
+    'materiais.visualizar',
+    'materiais.baixar',
+  ],
+  'ALUNO': [
+    'cursos.visualizar',
+    'disciplinas.visualizar',
+    'turmas.visualizar',
+    'preferencias_acessibilidade.visualizar',
+    'preferencias_acessibilidade.editar',
+    'materiais.visualizar',
+    'materiais.baixar',
+    'solicitacoes.criar',
+  ],
+};
+
+class _UserSeed {
+  const _UserSeed(this.name, this.email, this.registration);
+
+  final String name;
+  final String email;
+  final String registration;
+}
+
+const List<_UserSeed> _demoUsers = [
+  _UserSeed('Administrador Central', 'admin@acessilia.ufg.br', 'ADM-001'),
+  _UserSeed('Prof. Carlos Eduardo Mendonça', 'carlos.professor@acessilia.ufg.br', 'DOC-1020'),
+  _UserSeed('Ana Beatriz Souza (Revisora)', 'ana.revisora@acessilia.ufg.br', 'REV-3040'),
+  _UserSeed('Lucas Gabriel Silveira (Estudante)', 'lucas.aluno@acessilia.ufg.br', 'ALU-202601'),
+];
+
+const List<String> _demoRoles = [
+  'ADMINISTRADOR',
+  'PROFESSOR',
+  'REVISOR',
+  'ALUNO',
+];
+
+const String demoPassword = 'Temp@123456';
+
+void _seedInstitutionalStructure(Database db) {
+  db.execute('''
+    INSERT OR IGNORE INTO institutions (id, code, name, trade_name, cnpj, status)
+    VALUES (1, 'UFG', 'Universidade Federal de Goiás', 'UFG', '01.567.601/0001-43', 'ACTIVE');
+  ''');
+  db.execute('''
+    INSERT OR IGNORE INTO campuses (id, institution_id, code, name, city, state, status)
+    VALUES (1, 1, 'SAMAMBAIA', 'Campus Samambaia', 'Goiânia', 'GO', 'ACTIVE');
+  ''');
+  db.execute('''
+    INSERT OR IGNORE INTO departments (id, campus_id, code, name, status)
+    VALUES (1, 1, 'INF', 'Instituto de Informática', 'ACTIVE');
+  ''');
+  db.execute('''
+    INSERT OR IGNORE INTO academic_periods
+      (id, institution_id, code, start_date, end_date, is_active)
+    VALUES (1, 1, '2026.1', '2026-02-01', '2026-06-30', 1);
+  ''');
+}
+
+Map<String, int> _seedRoles(Database db) {
+  for (final role in _roles) {
+    db.execute(
+      'INSERT OR IGNORE INTO roles (code, name, description, is_system) '
+      'VALUES (?, ?, ?, 1)',
+      [role.code, role.name, role.description],
+    );
+  }
+  return {
+    for (final row in db.select('SELECT id, code FROM roles'))
+      row['code'] as String: row['id'] as int,
+  };
+}
+
+Map<String, int> _seedPermissions(Database db) {
+  for (final permission in _permissions) {
+    db.execute(
+      'INSERT OR IGNORE INTO permissions (code, name, module) VALUES (?, ?, ?)',
+      [permission.code, permission.name, permission.module],
+    );
+  }
+  return {
+    for (final row in db.select('SELECT id, code FROM permissions'))
+      row['code'] as String: row['id'] as int,
+  };
+}
+
+void _linkRolePermissions(
+  Database db,
+  Map<String, int> roleIds,
+  Map<String, int> permissionIds,
+) {
+  void link(String roleCode, Iterable<String> codes) {
+    final roleId = roleIds[roleCode];
+    if (roleId == null) {
+      return;
+    }
+    for (final code in codes) {
+      final permissionId = permissionIds[code];
+      if (permissionId == null) {
+        continue;
+      }
+      db.execute(
+        'INSERT OR IGNORE INTO role_permissions (role_id, permission_id) '
+        'VALUES (?, ?)',
+        [roleId, permissionId],
+      );
+    }
+  }
+
+  link('ADMINISTRADOR', permissionIds.keys);
+  _rolePermissionCodes.forEach(link);
+}
+
+String? _cachedDemoHash;
+
+void _seedDemoUsers(
+  Database db,
+  Map<String, int> roleIds,
+  PasswordHasher hasher,
+) {
+  final existing = db.select(
+    'SELECT COUNT(*) AS total FROM users WHERE email IN (?, ?, ?, ?)',
+    _demoUsers.map((user) => user.email).toList(),
+  ).first['total'] as int;
+  if (existing == _demoUsers.length) {
+    return;
+  }
+
+  final hash = _cachedDemoHash ??= hasher.hash(demoPassword);
+
+  for (var i = 0; i < _demoUsers.length; i++) {
+    final user = _demoUsers[i];
+    db.execute(
+      'INSERT OR IGNORE INTO users (name, email, registration_number, '
+      'password_hash, status) VALUES (?, ?, ?, ?, \'ACTIVE\')',
+      [user.name, user.email, user.registration, hash],
+    );
+    final row = db.select('SELECT id FROM users WHERE email = ?', [user.email]);
+    if (row.isEmpty) {
+      continue;
+    }
+    final roleId = roleIds[_demoRoles[i]];
+    if (roleId == null) {
+      continue;
+    }
+    db.execute(
+      'INSERT OR IGNORE INTO user_roles (user_id, role_id, is_primary) '
+      'VALUES (?, ?, 1)',
+      [row.first['id'], roleId],
+    );
+  }
+}
