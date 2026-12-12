@@ -5,11 +5,10 @@
     "description": "API Server-Driven UI (SDUI) com Remote Flutter Widgets (RFW) para o sistema Acessília. Conforme LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015) e WCAG 2.2 AAA.",
     "version": "0.2.0",
     "contact": {
-      "name": "Acessília - Coordenação de Acessibilidade Digital",
-      "email": "acessilia@ufg.br"
+      "name": "Entre em contato com o projeto através do site acessilia.org"
     },
     "license": {
-      "name": "LGI - Lei Geral de Inclusão",
+      "name": "Lei Brasileira de Inclusão da Pessoa com Deficiência (Estatuto da Pessoa com Deficiência)",
       "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm"
     }
   },
