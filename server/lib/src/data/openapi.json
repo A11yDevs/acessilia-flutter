@@ -795,7 +795,7 @@
     { "name": "SDUI / RFW", "description": "Templates de tela Server-Driven UI" },
     { "name": "Auth", "description": "Autenticação" },
     { "name": "Materials", "description": "Materiais de acessibilidade" },
-    { "name": "Reviews", "description": "Revisões humanas (LBI Art. 63, §3º)" },
+    { "name": "Reviews", "description": "Revisões humanas" },
     { "name": "Certificates", "description": "Certificados de conformidade (LBI Art. 67)" },
     { "name": "Monitoring", "description": "Monitoramento e backup" },
     { "name": "Admin", "description": "Administração (RBAC)" },
