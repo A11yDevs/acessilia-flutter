@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
-import 'package:shelf_multipart/shelf_multipart.dart';
 
 import '../auth/auth_service.dart';
 import '../auth/middleware.dart';
@@ -1959,7 +1958,7 @@ Router createSduiRouter({
   // ==================== PHASE 2: MATERIALS ROUTES ====================
 
   // Helper for unauthorized response
-  Map<String, dynamic> _unauthorized() => {
+  Map<String, dynamic> unauthorizedResponse() => {
         'success': false,
         'error': 'unauthorized',
         'message': 'Autenticação necessária.',
@@ -1969,7 +1968,7 @@ Router createSduiRouter({
   router.post('/api/v1/materials', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.enviar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para enviar materiais'});
@@ -2004,7 +2003,7 @@ Router createSduiRouter({
   router.get('/api/v1/materials', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar materiais'});
@@ -2033,7 +2032,7 @@ Router createSduiRouter({
   router.get('/api/v1/materials/<id>', (Request request, String id) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -2058,7 +2057,7 @@ Router createSduiRouter({
   router.get('/api/v1/materials/<id>/versions', (Request request, String id) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -2084,7 +2083,7 @@ Router createSduiRouter({
   router.get('/api/v1/materials/<id>/diff', (Request request, String id) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -2118,7 +2117,7 @@ Router createSduiRouter({
   router.post('/api/v1/materials/<id>/alt-texts/<versionId>', (Request request, String id, String versionId) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.alt_texts')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar alt-texts'});
@@ -2151,7 +2150,7 @@ Router createSduiRouter({
   router.post('/api/v1/materials/<id>/feedback', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.roles.contains('ALUNO')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Apenas alunos podem enviar feedback'});
@@ -2198,7 +2197,7 @@ Router createSduiRouter({
   router.post('/api/v1/materials/feedbacks/<feedbackId>/status', (Request request, String feedbackId) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.feedbacks')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar feedbacks'});
@@ -2223,7 +2222,7 @@ Router createSduiRouter({
   router.post('/api/v1/materials/bulk', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.bulk')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para ações em lote'});
@@ -2255,7 +2254,7 @@ Router createSduiRouter({
   router.get('/api/v1/materials/<id>/download', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -2296,7 +2295,7 @@ Router createSduiRouter({
   router.post('/api/v1/reviews/iniciar', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para iniciar revisão'});
@@ -2330,7 +2329,7 @@ Router createSduiRouter({
   router.post('/api/v1/reviews/<id>/concluir', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para concluir revisão'});
@@ -2373,7 +2372,7 @@ Router createSduiRouter({
   router.get('/api/v1/reviews', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar revisões'});
@@ -2398,7 +2397,7 @@ Router createSduiRouter({
   router.get('/api/v1/reviews/<id>/comentarios', (Request request, String id) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar comentários'});
@@ -2418,7 +2417,7 @@ Router createSduiRouter({
   router.post('/api/v1/reviews/<id>/comentarios', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para comentar revisão'});
@@ -2453,7 +2452,7 @@ Router createSduiRouter({
   router.post('/api/v1/solicitacoes', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.criar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para criar solicitações'});
@@ -2487,7 +2486,7 @@ Router createSduiRouter({
   router.get('/api/v1/solicitacoes', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar solicitações'});
@@ -2514,7 +2513,7 @@ Router createSduiRouter({
   router.post('/api/v1/solicitacoes/<id>/status', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.gerenciar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar solicitações'});
@@ -2546,7 +2545,7 @@ Router createSduiRouter({
   router.get('/api/v1/notificacoes', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final unreadOnly = request.url.queryParameters['unread'] == 'true';
     final limit = int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
@@ -2567,7 +2566,7 @@ Router createSduiRouter({
   router.get('/api/v1/notificacoes/nao-lidas', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final count = reqNotifService.countUnread(identity.user.id);
     return _jsonResponse(200, {'success': true, 'unreadCount': count});
@@ -2577,7 +2576,7 @@ Router createSduiRouter({
   router.post('/api/v1/notificacoes/<id>/ler', (Request request, String id) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     final notificationId = int.tryParse(id);
     if (notificationId == null) {
@@ -2591,7 +2590,7 @@ Router createSduiRouter({
   router.post('/api/v1/notificacoes/ler-todas', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
-      return _jsonResponse(401, _unauthorized());
+      return _jsonResponse(401, unauthorizedResponse());
     }
     reqNotifService.markAllAsRead(identity.user.id);
     return _jsonResponse(200, {'success': true, 'message': 'Todas marcadas como lidas'});
