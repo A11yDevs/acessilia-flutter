@@ -4,6 +4,7 @@ import 'src/data/api_service.dart';
 import 'src/data/rfw_repository.dart';
 import 'src/presentation/rfw_screen_page.dart';
 
+// Build version: 2026-12-13-windows-build
 void main() {
   runApp(AcessiliaApp());
 }
