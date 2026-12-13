@@ -56,7 +56,7 @@ void main() {
         .select('SELECT version FROM schema_migrations ORDER BY version')
         .map((row) => row['version'])
         .toList();
-    expect(applied, hasLength(5));
+    expect(applied, hasLength(7));
 
     final tables = database.db
         .select("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -90,7 +90,7 @@ void main() {
     final count = database.db
         .select('SELECT COUNT(*) AS total FROM schema_migrations')
         .first['total'] as int;
-    expect(count, 5);
+    expect(count, 7);
   });
 
   test('Argon2id hashes and verifies passwords with PHC strings', () {

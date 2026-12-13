@@ -169,7 +169,7 @@ class MonitoringRepository {
         ..connectionTimeout = Duration(milliseconds: timeoutMs)
         ..idleTimeout = Duration(milliseconds: timeoutMs);
 
-      final uri = Uri.parse('$coreUrl/health');
+      final uri = Uri.parse('$coreUrl/api/v1/health');
       final request = await client.getUrl(uri);
       if (apiKey != null) {
         request.headers.set('Authorization', 'Bearer $apiKey');
