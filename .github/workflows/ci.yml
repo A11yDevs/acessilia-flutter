@@ -123,11 +123,14 @@ jobs:
         name: Build Windows
         run: flutter build windows --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
       - if: steps.app_changes.outputs.app_changed != '0'
+        name: Zip Windows build
+        run: cd app/build/windows/x64/release && zip -r acessilia-windows.zip Bundle
+      - if: steps.app_changes.outputs.app_changed != '0'
         name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-windows
-          path: app/build/windows/x64/release/Bundle/
+          path: app/build/windows/x64/release/acessilia-windows.zip
           retention-days: 30
 
   coverage-report:
