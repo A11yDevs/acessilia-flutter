@@ -67,7 +67,7 @@ jobs:
       - name: Check for app changes
         id: app_changes
         run: |
-          CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} -- 'app/' | wc -l)
+          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'app/' | wc -l)
           echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
       - if: steps.app_changes.outputs.app_changed != '0'
         name: Set up Flutter
@@ -102,7 +102,7 @@ jobs:
       - name: Check for app changes
         id: app_changes
         run: |
-          CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} -- 'app/' | wc -l)
+          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'app/' | wc -l)
           echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
       - if: steps.app_changes.outputs.app_changed != '0'
         name: Install Windows build dependencies
