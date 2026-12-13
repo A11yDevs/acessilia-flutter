@@ -89,6 +89,47 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
+  build-windows:
+    name: Build Release Windows
+    needs: [server-tests, app-tests]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for app changes
+        id: app_changes
+        run: |
+          CHANGED=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} -- 'app/' | wc -l)
+          echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Install Windows build dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Get dependencies
+        run: flutter pub get
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Build Windows
+        run: flutter build windows --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+      - if: steps.app_changes.outputs.app_changed != '0'
+        name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: acessilia-windows
+          path: app/build/windows/x64/release/Bundle/
+          retention-days: 30
+
   coverage-report:
     name: Coverage Report
     needs: [server-tests, app-tests]
