@@ -466,6 +466,8 @@ class PiperTtsService {
 
     // Em ambiente de teste ou Windows, retorna WAV sintético determinístico
     final isTestEnv = Platform.environment['NODE_ENV'] == 'test' ||
+        Platform.environment['CI'] == 'true' ||
+        Platform.environment['GITHUB_ACTIONS'] == 'true' ||
         (Platform.environment['NODE_ENV'] != 'development' &&
             Platform.executableArguments.any((a) => a.contains('--test')));
     if (isTestEnv || Platform.isWindows) {
