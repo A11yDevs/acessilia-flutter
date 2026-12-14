@@ -195,7 +195,7 @@ Router createSduiRouter({
   );
 
   /// Helper para dividir HTML em chunks de texto para TTS (portado do JSON store).
-  List<Map<String, dynamic>> _createTtsChunksFromHtml(String html) {
+  List<Map<String, dynamic>> createTtsChunksFromHtml(String html) {
     final stripped = html
         .replaceAll(RegExp(r'<[^>]+>'), '\n')
         .replaceAll('&nbsp;', ' ')
@@ -221,7 +221,7 @@ Router createSduiRouter({
   }
 
   /// Helper: retorna as vozes Piper disponíveis (para compatibilidade RFW).
-  List<String> _getAvailableVoices() => const <String>[
+  List<String> getAvailableVoices() => const <String>[
         'pt_BR-cadu-medium',
         'pt_BR-faber-medium',
       ];
@@ -376,7 +376,7 @@ Router createSduiRouter({
         final material = materials.findById(materialId);
         if (material != null) {
           final html = material.description ?? '';
-          final chunks = _createTtsChunksFromHtml(html);
+          final chunks = createTtsChunksFromHtml(html);
           materialText = chunks.map((c) => c['text'] as String).join('\n');
           materialTitle = material.title;
         }
@@ -1035,13 +1035,13 @@ Router createSduiRouter({
       html = enhanced ?? '';
     }
 
-    final chunks = _createTtsChunksFromHtml(html);
+    final chunks = createTtsChunksFromHtml(html);
 
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,
       'totalChunks': chunks.length,
       'chunks': chunks,
-      'voices': _getAvailableVoices(),
+      'voices': getAvailableVoices(),
     });
   });
 
