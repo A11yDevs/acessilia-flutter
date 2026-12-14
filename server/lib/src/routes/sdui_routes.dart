@@ -593,10 +593,9 @@ Router createSduiRouter({
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_manage')) {
+    if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_manage',
+        'error': 'Permissão negada: usuarios.visualizar',
       });
     }
     final users = dataStore.getUsers();
@@ -616,10 +615,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_manage')) {
+    if (identity?.user.can('usuarios.criar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_manage',
+        'error': 'Permissão negada: usuarios.criar',
       });
     }
 
@@ -705,12 +703,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage') &&
-        !dataStore.hasPermission(userId, 'material_access') &&
-        !dataStore.hasPermission(userId, 'user_access')) {
+    final user = identity?.user;
+    if (user?.can('cursos.visualizar') != true &&
+        user?.can('materiais.visualizar') != true &&
+        user?.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage ou material_access ou user_access',
+        'error': 'Permissão negada: cursos.visualizar ou materiais.visualizar ou usuarios.visualizar',
       });
     }
     final courses = dataStore.listCourses();
@@ -729,10 +727,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (identity?.user.can('cursos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: cursos.gerenciar',
       });
     }
     final data = await _readJsonObject(request);
@@ -770,10 +767,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (identity?.user.can('disciplinas.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: disciplinas.visualizar',
       });
     }
     final courseId = request.url.queryParameters['courseId'] ?? '';
@@ -793,10 +789,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (identity?.user.can('disciplinas.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: disciplinas.gerenciar',
       });
     }
     final data = await _readJsonObject(request);
@@ -836,10 +831,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (identity?.user.can('turmas.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: turmas.visualizar',
       });
     }
     final courseId = request.url.queryParameters['courseId'] ?? '';
@@ -860,10 +854,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'course_manage')) {
+    if (identity?.user.can('turmas.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: course_manage',
+        'error': 'Permissão negada: turmas.gerenciar',
       });
     }
     final data = await _readJsonObject(request);
@@ -902,10 +895,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_access')) {
+    if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_access',
+        'error': 'Permissão negada: usuarios.visualizar',
       });
     }
     final data = await _readJsonObject(request);
@@ -938,12 +930,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_access')) {
+    if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_access',
+        'error': 'Permissão negada: usuarios.visualizar',
       });
     }
+    final userId = identity?.user.id.toString() ?? '';
     final enrollments = dataStore.listEnrollments(userId);
     return _jsonResponse(200, <String, dynamic>{
       'enrollments': enrollments,
@@ -1201,10 +1193,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'material_manage')) {
+    if (identity?.user.can('materiais.editar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: material_manage',
+        'error': 'Permissão negada: materiais.editar',
       });
     }
     final data = await _readJsonObject(request);
@@ -1243,10 +1234,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'material_access')) {
+    if (identity?.user.can('materiais.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: material_access',
+        'error': 'Permissão negada: materiais.visualizar',
       });
     }
     final materialId = int.tryParse(id);
@@ -1273,10 +1263,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_manage')) {
+    if (identity?.user.can('solicitacoes.criar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_manage',
+        'error': 'Permissão negada: solicitacoes.criar',
       });
     }
     final data = await _readJsonObject(request);
@@ -1314,10 +1303,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    if (!dataStore.hasPermission(userId, 'user_access')) {
+    if (identity?.user.can('solicitacoes.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: user_access',
+        'error': 'Permissão negada: solicitacoes.visualizar',
       });
     }
     return _jsonResponse(200, <String, dynamic>{
@@ -1405,8 +1393,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
+      if (identity?.user.can('instituicoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
       }
       return _jsonResponse(200, <String, dynamic>{'institutions': dataStore.listInstitutions()});
@@ -1420,8 +1407,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'instituicoes.gerenciar')) {
+      if (identity?.user.can('instituicoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
       }
       final data = await _readJsonObject(request);
@@ -1441,8 +1427,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
+      if (identity?.user.can('campuses.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
       }
       final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
@@ -1457,8 +1442,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'campuses.gerenciar')) {
+      if (identity?.user.can('campuses.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
       }
       final data = await _readJsonObject(request);
@@ -1478,8 +1462,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
+      if (identity?.user.can('departamentos.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
       }
       final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
@@ -1494,8 +1477,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'departamentos.gerenciar')) {
+      if (identity?.user.can('departamentos.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
       }
       final data = await _readJsonObject(request);
@@ -1515,8 +1497,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
+      if (identity?.user.can('cursos.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
       }
       final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
@@ -1531,8 +1512,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'cursos.gerenciar')) {
+      if (identity?.user.can('cursos.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
       }
       final data = await _readJsonObject(request);
@@ -1552,8 +1532,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+      if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       return _jsonResponse(200, <String, dynamic>{'roles': dataStore.listRoles()});
@@ -1567,8 +1546,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+      if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       final module = request.url.queryParameters['module'];
@@ -1583,8 +1561,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+      if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       final roleCode = request.url.queryParameters['roleCode'] ?? '';
@@ -1602,8 +1579,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+      if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       final data = await _readJsonObject(request);
@@ -1627,8 +1603,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.gerenciar')) {
+      if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       final roleCode = request.url.queryParameters['roleCode'] ?? '';
@@ -1649,8 +1624,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
+      if (identity?.user.can('usuarios.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
       return _jsonResponse(200, <String, dynamic>{'users': dataStore.listUsers()});
@@ -1664,8 +1638,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.criar')) {
+      if (identity?.user.can('usuarios.criar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.criar'});
       }
       final data = await _readJsonObject(request);
@@ -1695,8 +1668,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.visualizar')) {
+      if (identity?.user.can('usuarios.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
       final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
@@ -1714,8 +1686,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
+      if (identity?.user.can('usuarios.editar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
       }
       final data = await _readJsonObject(request);
@@ -1739,8 +1710,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'usuarios.editar')) {
+      if (identity?.user.can('usuarios.editar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
       }
       final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
@@ -1761,8 +1731,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
@@ -1779,8 +1748,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       return _jsonResponse(200, <String, dynamic>{
@@ -1797,8 +1765,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       final limit = int.tryParse(request.url.queryParameters['limit'] ?? '1000') ?? 1000;
@@ -1832,8 +1799,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'materiais.visualizar')) {
+      if (identity?.user.can('materiais.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: materiais.visualizar'});
       }
       final materials = dataStore.materialsList;
@@ -1885,8 +1851,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       final totalMaterials = dataStore.materialsList.length;
@@ -1930,8 +1895,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'processing_jobs.gerenciar')) {
+      if (identity?.user.can('processing_jobs.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: processing_jobs.gerenciar'});
       }
       return _jsonResponse(200, <String, dynamic>{'jobs': dataStore.listProcessingJobs()});
@@ -1946,8 +1910,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       return _jsonResponse(200, <String, dynamic>{'backups': dataStore.listBackups()});
@@ -1961,8 +1924,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'auditoria.visualizar')) {
+      if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       // Trigger backup via backup service
@@ -1979,8 +1941,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
+      if (identity?.user.can('configuracoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
       }
       return _jsonResponse(200, dataStore.getSystemConfig());
@@ -1994,8 +1955,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         }
       }
       final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-      if (!dataStore.hasPermission(userId, 'configuracoes.gerenciar')) {
+      if (identity?.user.can('configuracoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
       }
       final data = await _readJsonObject(request);
