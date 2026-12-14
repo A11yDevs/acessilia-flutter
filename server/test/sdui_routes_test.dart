@@ -1,13 +1,77 @@
 import 'dart:convert';
 
+import 'package:acessilia_sdui_server/src/data/database.dart';
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
 import 'package:acessilia_sdui_server/src/store/acessilia_store.dart';
 import 'package:shelf/shelf.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+/// Insere o mínimo de linhas FK-dependentes para criar um
+/// `processing_jobs` com `external_job_id = 'job-demo-1'` e retorna o id do job.
+int _seedProcessingJob(Database db) {
+  db.execute(
+    "INSERT INTO institutions (code, name, status) VALUES ('IFG', 'Instituto Federal de Goiias', 'ACTIVE')",
+  );
+  final institutionId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO campuses (institution_id, code, name, city, state, status) VALUES ($institutionId, 'CAMPUS', 'Campus', 'Goiânia', 'GO', 'ACTIVE')",
+  );
+  final campusId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO departments (campus_id, code, name, status) VALUES ($campusId, 'DEP', 'Departamento', 'ACTIVE')",
+  );
+  final departmentId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO courses (department_id, code, name, modality, duration_semesters, status) VALUES ($departmentId, 'CURSO', 'Curso', 'PRESENCIAL', 8, 'ACTIVE')",
+  );
+  final courseId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO subjects (department_id, code, name, workload_hours, status) VALUES ($departmentId, 'DISC', 'Disciplina', 60, 'ACTIVE')",
+  );
+  final subjectId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO academic_periods (institution_id, code, start_date, end_date, is_active) VALUES ($institutionId, '2025.1', '2025-01-01', '2025-06-30', 1)",
+  );
+  final periodId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO classes (course_id, subject_id, academic_period_id, code, status) VALUES ($courseId, $subjectId, $periodId, 'TURMA', 'ACTIVE')",
+  );
+  final classId = db.lastInsertRowId;
+  // Use a distinct email from the seeded demo users to avoid UNIQUE conflicts.
+  db.execute(
+    "INSERT INTO users (name, email, password_hash, status) VALUES ('Professor Webhook', 'prof.webhook@ifg.edu.br', 'hash', 'ACTIVE')",
+  );
+  final teacherId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO materials (subject_id, class_id, teacher_user_id, title, category, current_status) VALUES ($subjectId, $classId, $teacherId, 'Material de Teste', 'APOSTILA', 'ENVIADO')",
+  );
+  final materialId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO material_versions (material_id, version_number, storage_provider, storage_key, storage_path, original_filename, mime_type, file_size_bytes, sha256_hash, version_type, uploaded_by_user_id) VALUES ($materialId, 1, 'LOCAL_DISK', 'key', 'path', 'original.pdf', 'application/pdf', 100, 'abc', 'ORIGINAL', $teacherId)",
+  );
+  final versionId = db.lastInsertRowId;
+  db.execute(
+    "INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) VALUES ('job-demo-1-key', $versionId, 'bot-acess', 'job-demo-1', 'PENDING')",
+  );
+  return db.lastInsertRowId;
+}
+
 void main() {
-  final handler =
-      createSduiRouter(store: AcessiliaStore(enablePersistence: false)).call;
+  AcessiliaDatabase? database;
+  late Handler handler;
+
+  setUp(() {
+    database = AcessiliaDatabase.inMemory();
+    handler = createSduiRouter(
+      store: AcessiliaStore(enablePersistence: false),
+      database: database,
+    ).call;
+  });
+
+  tearDown(() {
+    database?.close();
+  });
 
   test('GET /health returns 200 ok', () async {
     final response = await handler(
@@ -109,6 +173,9 @@ void main() {
   });
 
   test('POST /api/v1/webhooks/bot-acess completes job idempotently', () async {
+    // Pré-condição: o job de processamento já existe no banco local.
+    _seedProcessingJob(database!.db);
+
     final first = await handler(
       Request(
         'POST',

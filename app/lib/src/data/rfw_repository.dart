@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -92,6 +93,10 @@ class RfwRepository {
   static const allowedSubmitEndpoints = <String>{
     '/api/v1/actions/submit',
     '/api/v1/actions/login',
+    '/api/v1/usuarios/preferencias',
+    '/api/v1/accessibility-requests',
+    '/api/v1/admin/backups',
+    '/api/v1/admin/system-config',
   };
 
   final String baseUrl;
@@ -184,6 +189,27 @@ class RfwRepository {
       message ?? 'Não foi possível enviar os dados (${response.statusCode}).',
     );
   }
+
+  /// Baixa o conteúdo de uma URL como bytes (útil para áudio TTS).
+  ///
+  /// Retorna `null` quando a requisição falhar.
+  Future<Uint8List?> downloadBytes(String url) async {
+    try {
+      final uri = Uri.parse(url);
+      final response = await _httpClient
+          .get(uri)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Baixa o áudio de uma URL (ex: endpoint de TTS).
+  Future<Uint8List?> downloadAudio(String url) => downloadBytes(url);
 
   Future<RfwFetchResult?> _readCachedScreen(String cacheKey) async {
     try {

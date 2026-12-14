@@ -15,5 +15,8 @@ build/
 server/data/*
 !server/data/.gitkeep
 
+# Scratch / runtime test artifacts (generated during tests - do not track)
+server/scratch/
+
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh

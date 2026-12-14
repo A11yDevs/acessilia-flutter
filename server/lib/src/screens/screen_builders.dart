@@ -723,73 +723,25 @@ import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials/[data.materialId]/tts/chunks'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar áudio"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final chunks = snapshot.data as List<dynamic>;
-    if (chunks.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum áudio disponível"),
-            SizedBox(height: 16.0),
-            Text(text: "Este material não possui chunks de áudio gerados."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(text: "Reproduzir Áudio"),
-        SizedBox(height: 16.0),
-        ...chunks.map((chunk) => Column(
-          children: [
-            ListTile(
-              title: Text(text: "Chunk ${chunk['index']}"),
-              subtitle: Text(text: chunk['text'] as String? ?? ''),
-              trailing: IconButton(
-                icon: Icon(Icons.play_arrow),
-                onPressed: () => print('Play chunk: ${chunk['url']}'),
-              ),
-            ),
-            Divider(),
-          ],
-        )).toList(),
-        SizedBox(height: 24.0),
-        OutlinedButton(
-          onPressed: event "back" {},
-          child: Text(text: "Voltar"),
-        ),
-      ],
-    );
-  },
+widget root = Column(
+  crossAxisAlignment: "start",
+  children: [
+    SemanticHeader(text: "Player de Áudio"),
+    SizedBox(height: 16.0),
+    Text(text: data.materialTitle),
+    SizedBox(height: 16.0),
+    Text(text: data.materialText, maxLines: 8, overflow: "ellipsis"),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "tts" { text: data.materialText },
+      child: Text(text: "Sintetizar Áudio"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
@@ -1401,7 +1353,7 @@ widget root = FutureBuilder(
               ),
               SizedBox(height: 16.0),
               ElevatedButton(
-                onPressed: event "submit" { endpoint: "/api/v1/accessibility_requests" },
+                onPressed: event "submit" { endpoint: "/api/v1/accessibility-requests" },
                 child: Text(text: "Enviar Solicitação"),
               ),
             ],

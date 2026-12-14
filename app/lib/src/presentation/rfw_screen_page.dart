@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
 
@@ -42,10 +45,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   DynamicContent _data = DynamicContent();
   final Map<String, Object> _formValues = <String, Object>{};
   ApiService? apiService;
+  final AudioPlayer _audioPlayer = AudioPlayer();
   RfwFetchResult? _result;
   Object? _error;
   bool _isLoading = true;
   bool _isSubmitting = false;
+  Uint8List? _lastAudioBytes;
+  bool _isPlaying = false;
 
   @override
   void initState() {
@@ -55,11 +61,17 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       ..update(_materialWidgetsName, createMaterialWidgets())
       ..update(_accessibilityWidgetsName, createAcessiliaAccessibilityWidgets())
       ..update(_formWidgetsName, createAcessiliaFormWidgets());
+    _audioPlayer.playerStateStream.listen((state) {
+      if (mounted) {
+        setState(() => _isPlaying = state.playing);
+      }
+    });
     _loadScreen();
   }
 
   @override
   void dispose() {
+    _audioPlayer.dispose();
     _runtime.dispose();
     super.dispose();
   }
@@ -150,13 +162,76 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       case 'submit':
         final endpoint =
             arguments['endpoint'] as String? ?? '/api/v1/actions/submit';
-        await _submitForm(endpoint);
+        await _submitForm(endpoint, arguments);
+      case 'tts':
+        await _handleTtsEvent(arguments);
+      case 'playAudio':
+        await _handlePlayAudioEvent(arguments);
     }
   }
 
-  Future<void> _submitForm(String endpoint) async {
+  Future<void> _handleTtsEvent(DynamicMap arguments) async {
+    final api = widget.apiService;
+    if (api == null) return;
+    final text = arguments['text'] as String?;
+    if (text == null || text.isEmpty) return;
+    final voice = arguments['voice'] as String? ?? 'pt_BR-cadu-medium';
+    final rate =
+        (arguments['rate'] as num?)?.toDouble() ?? 1.0;
+    try {
+      final result = await api.synthesizeTts(
+        text: text,
+        voice: voice,
+        rate: rate,
+      );
+      if (mounted) {
+        setState(() => _lastAudioBytes = result.audioBytes);
+      }
+    } catch (_) {
+      // Falha silenciosa: o áudio TTS é opcional na UI.
+    }
+  }
+
+  Future<void> _handlePlayAudioEvent(DynamicMap arguments) async {
+    final url = arguments['url'] as String?;
+    if (url == null || url.isEmpty) return;
+    try {
+      final bytes = await widget.repository.downloadAudio(url);
+      if (bytes != null && mounted) {
+        setState(() => _lastAudioBytes = bytes);
+      }
+    } catch (_) {
+      // Falha silenciosa: o áudio é opcional na UI.
+    }
+  }
+
+  Future<void> _submitForm(String endpoint, [DynamicMap? arguments]) async {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
+
+    final api = widget.apiService;
+
+    // Rotas com resposta tipada são tratadas pelo ApiService.
+    if (api != null) {
+      switch (endpoint) {
+        case '/api/v1/usuarios/preferencias':
+          await _submitPreferences(api);
+          setState(() => _isSubmitting = false);
+          return;
+        case '/api/v1/accessibility-requests':
+          await _submitAccessibilityRequest(api, arguments);
+          setState(() => _isSubmitting = false);
+          return;
+        case '/api/v1/admin/backups':
+          await _submitBackup(api, arguments);
+          setState(() => _isSubmitting = false);
+          return;
+        case '/api/v1/admin/system-config':
+          await _submitSystemConfig(api, arguments);
+          setState(() => _isSubmitting = false);
+          return;
+      }
+    }
 
     if (endpoint == '/api/v1/actions/login') {
       // Fluxo SDUI: submissão do formulário de login via ApiService.
@@ -215,6 +290,148 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _submitPreferences(ApiService api) async {
+    final contrastMode = (_formValues['contrastMode'] as String?) ?? 'normal';
+    final dyslexia = (_formValues['dyslexiaFont'] as bool?) ?? false;
+    final fontSize = (_formValues['fontSize'] as num?)?.toInt() ?? 16;
+    final format = (_formValues['preferredDownloadFormat'] as String?) ?? 'HTML';
+    try {
+      await api.savePreferences(
+        'current',
+        AccessibilityPreferences(
+          contrastMode: contrastMode,
+          fontSize: fontSize,
+          dyslexiaFont: dyslexia,
+          preferredDownloadFormat: format,
+        ),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Preferências salvas com sucesso.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Falha ao salvar preferências: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _submitAccessibilityRequest(
+    ApiService api,
+    DynamicMap? arguments,
+  ) async {
+    final materialId = (arguments?['materialId'] as String?) ??
+        (_formValues['materialId'] as String?) ??
+        '';
+    final requestType = (arguments?['requestType'] as String?) ??
+        (_formValues['type'] as String?) ??
+        '';
+    final description = (arguments?['description'] as String?) ??
+        (_formValues['description'] as String?) ??
+        '';
+    if (materialId.isEmpty || requestType.isEmpty || description.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Preencha todos os campos da solicitação.'),
+          ),
+        );
+      }
+      return;
+    }
+    try {
+      final result = await api.createAccessibilityRequest(
+        materialId: materialId,
+        requestType: requestType,
+        description: description,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.success
+                  ? 'Solicitação de acessibilidade submetida.'
+                  : result.message,
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Falha ao submeter solicitação: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _submitBackup(ApiService api, DynamicMap? arguments) async {
+    final type = (arguments?['type'] as String?) ?? 'manual';
+    final description = (arguments?['description'] as String?) ?? '';
+    try {
+      final result = await api.createBackup(
+        type: type,
+        description: description.isEmpty ? null : description,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.success
+                  ? 'Backup criado com sucesso.'
+                  : result.message,
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Falha ao criar backup: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _submitSystemConfig(ApiService api, DynamicMap? arguments) async {
+    final config = <String, dynamic>{};
+    if (arguments != null) {
+      for (final entry in arguments.entries) {
+        if (entry.key != 'endpoint') {
+          config[entry.key.toString()] = entry.value;
+        }
+      }
+    }
+    if (config.isEmpty) {
+      for (final entry in _formValues.entries) {
+        config[entry.key] = entry.value;
+      }
+    }
+    try {
+      final result = await api.updateSystemConfig(config);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.success
+                  ? 'Configuração atualizada com sucesso.'
+                  : 'Falha ao atualizar configuração.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Falha ao atualizar configuração: $error')),
+        );
       }
     }
   }
@@ -299,6 +516,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             ],
           ),
         if (_isSubmitting) const LinearProgressIndicator(),
+        if (_lastAudioBytes != null) _buildAudioPlayer(),
         Expanded(
           child: RemoteWidget(
             runtime: _runtime,
@@ -309,5 +527,41 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         ),
       ],
     );
+  }
+
+  Widget _buildAudioPlayer() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Card(
+        child: ListTile(
+          leading: const Icon(Icons.audiotrack),
+          title: const Text('Áudio TTS disponível'),
+          subtitle: Text('${_lastAudioBytes!.length} bytes'),
+          trailing: IconButton(
+            icon: Icon(_isPlaying ? Icons.pause_circle : Icons.play_circle),
+            iconSize: 32,
+            onPressed: _togglePlayback,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _togglePlayback() async {
+    if (_lastAudioBytes == null) return;
+    if (_audioPlayer.playing) {
+      await _audioPlayer.pause();
+      if (mounted) setState(() => _isPlaying = false);
+      return;
+    }
+    try {
+      final uri = Uri.dataFromBytes(_lastAudioBytes!, mimeType: 'audio/wav');
+      final source = AudioSource.uri(uri);
+      await _audioPlayer.setAudioSource(source);
+      await _audioPlayer.play();
+      if (mounted) setState(() => _isPlaying = true);
+    } catch (_) {
+      // Falha silenciosa: reprodução de áudio é opcional na UI.
+    }
   }
 }

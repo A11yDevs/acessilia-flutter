@@ -25,9 +25,13 @@ import '../services/backup_service.dart';
 import '../services/certificate_service.dart';
 import '../services/download_service.dart';
 import '../services/material_service.dart';
+import '../services/piper_tts_service.dart';
+import '../services/processed_document_service.dart';
 import '../services/report_service.dart';
 import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
+import '../integrations/bot_acess/bot_acess_client.dart';
+import '../integrations/bot_acess/bot_acess_service.dart';
 import '../store/acessilia_store.dart';
 
 /// Especificação OpenAPI carregada do arquivo lib/src/data/openapi.json.
@@ -172,6 +176,70 @@ Router createSduiRouter({
       _configuredToken(webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN']);
   final coreUrl = Platform.environment['BOT_ACESS_API_URL'];
 
+  // --- Bot-acess (Core) integration ---
+  final botAcessClient = BotAcessClient(
+    baseUrl: coreUrl ?? '',
+    apiKey: Platform.environment['BOT_ACESS_API_KEY'],
+    testMode: (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() == 'true',
+  );
+  final botAcessService = BotAcessService(
+    client: botAcessClient,
+    materials: materials,
+    pollIntervalSeconds: 5,
+  );
+  final ttsService = PiperTtsService();
+  final processedDocumentService = ProcessedDocumentService(
+    materials: materials,
+    botAcessClient: botAcessClient,
+    uploadDir: 'uploads',
+  );
+
+  /// Handler compartilhado para síntese de fala (GET e POST).
+  Future<Response> handleTtsSynthesize(Request request) async {
+    String? text;
+    String voice = 'pt_BR-cadu-medium';
+    double rate = 1.0;
+
+    if (request.method == 'POST') {
+      final data = await _readJsonObject(request);
+      if (data != null) {
+        text = _stringValue(data, 'text');
+        voice = _stringValue(data, 'voice') ?? voice;
+        rate = double.tryParse(_stringValue(data, 'rate') ?? '1.0') ?? 1.0;
+      }
+    }
+    text ??= request.url.queryParameters['text'];
+    voice = request.url.queryParameters['voice'] ?? voice;
+    rate = double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? rate;
+
+    final rawText = (text ?? '').trim();
+    if (rawText.isEmpty) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Nenhum texto fornecido para síntese.',
+      });
+    }
+
+    try {
+      final wav = await ttsService.synthesizeChunk(rawText, voice: voice, rate: rate);
+      return Response(
+        200,
+        body: wav as List<int>,
+        headers: <String, String>{
+          'content-type': 'audio/wav',
+          'cache-control': 'no-cache',
+        },
+      );
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': e.message,
+      });
+    } catch (e) {
+      return _jsonResponse(500, <String, dynamic>{
+        'error': 'Falha ao sintetizar áudio: $e',
+      });
+    }
+  }
+
   Response authResponse(AuthOutcome outcome, {bool clearCookie = false}) {
     final body = <String, dynamic>{...outcome.body};
     final user = outcome.user;
@@ -265,6 +333,34 @@ Router createSduiRouter({
         'error': 'Screen not found',
         'screenId': screenId,
       });
+    }
+
+    // Enriquece a tela tts_player com título e texto do material para síntese.
+    if (screenId == 'tts_player') {
+      final materialId = int.tryParse(request.url.queryParameters['id'] ?? '');
+      String materialTitle = '';
+      String materialText = '';
+      if (materialId != null) {
+        final material = dataStore.findMaterialById(materialId);
+        if (material != null) {
+          final html = material['htmlContent'] as String? ?? '';
+          final chunks = dataStore.createTtsChunksFromHtml(html);
+          materialText = chunks.map((c) => c['text'] as String).join('\n');
+          materialTitle = material['title'] as String? ?? '';
+        }
+      }
+      final initialData = Map<String, Object>.from(screen.initialData);
+      initialData.addAll(<String, Object>{
+        'materialTitle': materialTitle,
+        'materialText': materialText,
+      });
+      final enriched = RfwScreenPayload(
+        screenId: screen.screenId,
+        title: screen.title,
+        rfwtxt: screen.rfwtxt,
+        initialData: initialData,
+      );
+      return _jsonResponse(200, enriched.toJson());
     }
 
     return _jsonResponse(200, screen.toJson());
@@ -889,6 +985,160 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     });
   });
 
+  /// Síntese de áudio (TTS) de um material.
+  ///
+  /// Sintetiza o `text` informado (ou o htmlContent do material, quando
+  /// `text` não for fornecido) e retorna o áudio WAV.
+  router.get('/api/v1/materials/<id>/tts/audio', (Request request, String id) async {
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'ID de material inválido.',
+      });
+    }
+
+    final material = dataStore.findMaterialById(materialId);
+    if (material == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+
+    final text = request.url.queryParameters['text'];
+    final voice = request.url.queryParameters['voice'] ?? 'pt_BR-cadu-medium';
+    final rate = double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? 1.0;
+
+    final rawText = (text ?? material['htmlContent'] as String? ?? '').trim();
+    if (rawText.isEmpty) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Nenhum texto disponível para síntese.',
+      });
+    }
+
+    try {
+      final wav = await ttsService.synthesizeChunk(rawText, voice: voice, rate: rate);
+      return Response(
+        200,
+        body: wav as List<int>,
+        headers: <String, String>{
+          'content-type': 'audio/wav',
+          'cache-control': 'no-cache',
+        },
+      );
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': e.message,
+      });
+    } catch (e) {
+      return _jsonResponse(500, <String, dynamic>{
+        'error': 'Falha ao sintetizar áudio: $e',
+      });
+    }
+  });
+
+  /// Retorna o HTML processado (acessível) de um material.
+  ///
+  /// Busca a versão `PROCESSADO_BOT` do material, carrega o HTML processado
+  /// (cópia local primeiro, fetch remoto do Core como fallback) e o enriquece
+  /// com o [MetaParser] para exibição acessível ao aluno.
+  router.get('/api/v1/materials/<id>/processed', (Request request, String id) async {
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'ID de material inválido.',
+      });
+    }
+
+    final material = dataStore.findMaterialById(materialId);
+    if (material == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+
+    final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+    if (processedVersion == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Nenhuma versão processada encontrada para este material.',
+      });
+    }
+
+    final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+    if (enhanced == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Documento processado não disponível.',
+      });
+    }
+
+    final meta = await processedDocumentService.loadProcessedMeta(processedVersion);
+
+    return _jsonResponse(200, <String, dynamic>{
+      'materialId': materialId,
+      'versionId': processedVersion.id,
+      'versionNumber': processedVersion.versionNumber,
+      'versionType': processedVersion.versionType,
+      'html': enhanced,
+      'meta': meta,
+    });
+  });
+
+  /// Síntese de fala (TTS) de texto livre.
+  ///
+  /// Recebe `text` (e opcionalmente `voice` e `rate`) no body JSON ou nos
+  /// parâmetros de query e retorna o áudio WAV. Suporta GET e POST.
+  router.get('/api/v1/tts/synthesize', (Request request) async {
+    return handleTtsSynthesize(request);
+  });
+
+  router.post('/api/v1/tts/synthesize', (Request request) async {
+    return handleTtsSynthesize(request);
+  });
+
+  /// Dispara o processamento de um material no Core (bot-acess).
+  ///
+  /// Requer body com `documentId`, `filePath` e `mimeType`.
+  router.post('/api/v1/materials/<id>/process', (Request request, String id) async {
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'ID de material inválido.',
+      });
+    }
+
+    final material = dataStore.findMaterialById(materialId);
+    if (material == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+
+    final documentId = _stringValue(data, 'documentId') ?? 'material_$materialId';
+    final filePath = _stringValue(data, 'filePath') ?? '';
+    final mimeType = _stringValue(data, 'mimeType') ?? 'application/octet-stream';
+
+    final result = await botAcessService.dispatchJob(
+      materialId: materialId,
+      documentId: documentId,
+      filePath: filePath,
+      mimeType: mimeType,
+      metadata: {
+        'materialTitle': material['title'],
+        'source': 'sdui',
+      },
+    );
+
+    final success = result['success'] as bool?;
+    final statusCode = success == true ? 200 : 409;
+    return _jsonResponse(statusCode, result);
+  });
+
   router.get('/api/v1/materials/<id>', (Request request, String id) {
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -1112,25 +1362,35 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final job = dataStore.findJob(externalJobId);
-    if (job == null) {
-      return _jsonResponse(404, <String, dynamic>{
-        'error': 'Job externo não localizado',
+    // Delegar ao serviço de integração bot-acess, que cria a versão
+    // PROCESSADO_BOT, salva alt-texts e atualiza o job de processamento.
+    final result = await botAcessService.handleJobCompleted(
+      externalJobId: externalJobId,
+      status: status,
+      resultData: data,
+    );
+
+    if (!result['success']) {
+      final error = result['error'] as String?;
+      if (error == 'job_not_found') {
+        return _jsonResponse(404, <String, dynamic>{
+          'error': 'Job externo não localizado',
+        });
+      }
+      return _jsonResponse(400, <String, dynamic>{
+        'error': error ?? 'Falha ao processar job',
       });
     }
 
-    if (job['status'] == 'COMPLETED') {
-      return _jsonResponse(200, <String, dynamic>{
-        'success': true,
-        'message': 'Job já concluído anteriormente; nenhuma alteração feita.',
-      });
-    }
-
-    dataStore.completeJob(externalJobId, status);
     return _jsonResponse(200, <String, dynamic>{
         'success': true,
         'externalJobId': externalJobId,
         'status': status,
+        'jobId': result['jobId'],
+        'materialId': result['materialId'],
+        'versionId': result['versionId'],
+        'versionType': result['versionType'],
+        'message': result['message'],
       });
     });
 

@@ -712,6 +712,103 @@ class MaterialRepository {
   }
 
   // ──────────────────────────────────────────────────────────────
+  // Processing Jobs (extended queries for bot-acess integration)
+  // ──────────────────────────────────────────────────────────────
+
+  /// Encontra um job de processamento ativo (PENDING/PROCESSING) por material.
+  Map<String, Object?>? findProcessingJobByMaterial(int materialId) {
+    final rows = _db.select(
+      'SELECT * FROM processing_jobs '
+      'WHERE material_id = ? AND status IN (\'PENDING\', \'PROCESSING\') '
+      'ORDER BY created_at DESC LIMIT 1',
+      [materialId],
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  /// Encontra um job de processamento pelo ID externo (do Core/bot-acess).
+  Map<String, Object?>? findProcessingJobByExternalId(String externalJobId) {
+    final rows = _db.select(
+      'SELECT * FROM processing_jobs WHERE external_job_id = ?',
+      [externalJobId],
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  /// Encontra um job de processamento pelo ID local.
+  Map<String, Object?>? findProcessingJobById(int id) {
+    final rows = _db.select(
+      'SELECT * FROM processing_jobs WHERE id = ?',
+      [id],
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  /// Resolve o [materialId] a partir do id de uma versão de material.
+  int? findMaterialIdByVersionId(int versionId) {
+    final rows = _db.select(
+      'SELECT material_id FROM material_versions WHERE id = ?',
+      [versionId],
+    );
+    return rows.isEmpty ? null : rows.first['material_id'] as int?;
+  }
+
+  /// Atualiza o status de um job de processamento.
+  void updateProcessingJobStatus(int jobId, String status) {
+    _db.execute(
+      'UPDATE processing_jobs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [status, jobId],
+    );
+  }
+
+  /// Cria um job de processamento vinculado a um material.
+  ///
+  /// [externalJobId] é o ID retornado pelo Core/bot-acess.
+  int createProcessingJob({
+    required int materialId,
+    required String externalJobId,
+    required String status,
+    Map<String, dynamic>? metadata,
+  }) {
+    final idempotencyKey = 'bot-acess_${materialId}_$externalJobId';
+    final versionId = 0; // jobs de processamento não estão vinculados a uma versão específica inicialmente
+    try {
+      _db.execute(
+        'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
+        'VALUES (?, ?, ?, ?, ?)',
+        [idempotencyKey, versionId, 'bot-acess', externalJobId, status],
+      );
+      return _db.lastInsertRowId;
+    } on Exception {
+      // Idempotency conflict - return existing
+      final rows = _db.select(
+        'SELECT id FROM processing_jobs WHERE idempotency_key = ?',
+        [idempotencyKey],
+      );
+      return rows.first['id'] as int;
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Alt texts (extended)
+  // ──────────────────────────────────────────────────────────────
+
+  /// Salva um alt-text sugerido para uma versão de material.
+  void saveMaterialAltText({
+    required int materialId,
+    required int versionId,
+    required String elementId,
+    required String altText,
+    required String source,
+  }) {
+    _db.execute(
+      'INSERT INTO material_alt_texts (material_version_id, image_url_or_path, ai_suggested_alt, status, source) '
+      'VALUES (?, ?, ?, \'PENDENTE\', ?)',
+      [versionId, elementId, altText, source],
+    );
+  }
+
+  // ──────────────────────────────────────────────────────────────
   // Helpers
   // ──────────────────────────────────────────────────────────────
 

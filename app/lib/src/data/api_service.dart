@@ -7,12 +7,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Endpoints do backend Dart Shelf do Acessilia Gestor.
 abstract class AppApiEndpoints {
   static const authLogin = '/api/v1/auth/login';
+  static const authLogout = '/api/v1/auth/logout';
   static const authMe = '/api/v1/auth/me';
   static const usuariosPreferencias = '/api/v1/usuarios/preferencias';
   static const materiais = '/api/v1/materials';
   static const materialTtsChunks = '/api/v1/materials/{id}/tts/chunks';
+  static const materialProcess = '/api/v1/materials/{id}/process';
+  static const materialProcessed = '/api/v1/materials/{id}/processed';
+  static const ttsSynthesize = '/api/v1/tts/synthesize';
   static const academicCourses = '/api/v1/academic/courses';
   static const webhookBotAcess = '/api/v1/webhooks/bot-acess';
+  static const accessibilityRequests = '/api/v1/accessibility-requests';
+  static const academicEnroll = '/api/v1/academic/enroll';
+  static const adminBackups = '/api/v1/admin/backups';
+  static const adminSystemConfig = '/api/v1/admin/system-config';
+
+  // Admin endpoints (GET list)
+  static const adminInstitutions = '/api/v1/admin/institutions';
+  static const adminCampuses = '/api/v1/admin/campuses';
+  static const adminDepartments = '/api/v1/admin/departments';
+  static const adminAcademicPeriods = '/api/v1/admin/academic-periods';
+  static const adminRoles = '/api/v1/admin/roles';
+  static const adminPermissions = '/api/v1/admin/permissions';
+  static const adminUserRoles = '/api/v1/admin/user-roles';
+  static const adminUsers = '/api/v1/admin/users';
+  static const adminAuditLogs = '/api/v1/admin/audit-logs';
+  static const adminProcessingJobs = '/api/v1/admin/processing-jobs';
+
+  // Certificate, review and notification endpoints
+  static const certificates = '/api/v1/certificates';
+  static const reviews = '/api/v1/reviews';
+  static const notifications = '/api/v1/notifications';
 }
 
 /// Resposta do login autenticado.
@@ -274,6 +299,22 @@ class ApiService {
         response.statusCode);
   }
 
+  /// Encerra a sessão do usuário (POST /api/v1/auth/logout).
+  ///
+  /// Remove o token armazenado localmente e notifica o servidor.
+  Future<void> logout() async {
+    await clearToken();
+    try {
+      final uri = Uri.parse('$baseUrl${AppApiEndpoints.authLogout}');
+      final headers = await _authHeaders();
+      await _httpClient
+          .post(uri, headers: headers)
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Falha silenciosa: o logout local já foi efetuado.
+    }
+  }
+
   /// Retorna os dados do usuário autenticado (GET /auth/me).
   Future<UserMe> getMe(String userId) async {
     final uri = Uri.parse('$baseUrl${AppApiEndpoints.authMe}').replace(
@@ -381,6 +422,32 @@ class ApiService {
     );
   }
 
+  /// Retorna os detalhes de um material específico.
+  ///
+  /// GET /api/v1/materials/{id}
+  Future<MaterialItem?> getMaterialDetail(int materialId) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.materiais}/$materialId');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final material = data['material'] as Map<String, dynamic>?;
+      if (material != null) {
+        return MaterialItem.fromJson(material);
+      }
+      return null;
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar o material (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
   /// Retorna os chunks de TTS para um material.
   Future<TtsChunksResponse> getTtsChunks(int materialId) async {
     final path = AppApiEndpoints.materialTtsChunks.replaceAll(
@@ -401,6 +468,173 @@ class ApiService {
     final error = _extractError(response.body);
     throw ApiException(
       error ?? 'Não foi possível carregar chunks de TTS (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Dispara o processamento de um material via bot-acess.
+  ///
+  /// POST /api/v1/materials/{id}/process
+  Future<Map<String, dynamic>> processMaterial({
+    required int materialId,
+    String? documentId,
+    String? filePath,
+    String? mimeType,
+  }) async {
+    final path = AppApiEndpoints.materialProcess.replaceAll(
+      '{id}',
+      materialId.toString(),
+    );
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            if (documentId != null) 'documentId': documentId,
+            if (filePath != null) 'filePath': filePath,
+            if (mimeType != null) 'mimeType': mimeType,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível processar o material (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Sintetiza fala a partir de texto livre.
+  ///
+  /// POST /api/v1/tts/synthesize (aceita query params ou JSON body)
+  Future<TtsSynthesizeResult> synthesizeTts({
+    required String text,
+    String voice = 'pt_BR-cadu-medium',
+    double rate = 1.0,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.ttsSynthesize}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            'text': text,
+            'voice': voice,
+            'rate': rate,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return TtsSynthesizeResult(
+        audioBytes: response.bodyBytes,
+        contentType: response.headers['content-type'] ?? 'audio/wav',
+      );
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível sintetizar áudio (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Obtém o documento processado (HTML acessível) de um material.
+  ///
+  /// GET /api/v1/materials/{id}/processed
+  Future<ProcessedMaterialResult> getProcessedMaterial(int materialId) async {
+    final path = AppApiEndpoints.materialProcessed.replaceAll(
+      '{id}',
+      materialId.toString(),
+    );
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return ProcessedMaterialResult(
+        materialId: (data['materialId'] as num?)?.toInt() ?? materialId,
+        versionId: (data['versionId'] as num?)?.toInt() ?? 0,
+        versionNumber: (data['versionNumber'] as num?)?.toInt() ?? 0,
+        versionType: data['versionType'] as String? ?? '',
+        html: data['html'] as String? ?? '',
+        meta: (data['meta'] as Map?) != null
+            ? Map<String, dynamic>.from(data['meta'] as Map)
+            : const <String, dynamic>{},
+      );
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar documento processado (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Baixa o conteúdo de um material em um formato específico.
+  ///
+  /// GET /api/v1/materials/{id}/download
+  Future<Uint8List?> downloadMaterial({
+    required int materialId,
+    String format = 'html',
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl${AppApiEndpoints.materiais}/$materialId/download',
+    ).replace(queryParameters: <String, String>{'format': format});
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível baixar o material (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Sintetiza o áudio de um material (ou texto livre) via TTS.
+  ///
+  /// GET /api/v1/materials/{id}/tts/audio
+  Future<Uint8List?> synthesizeMaterialTts({
+    required int materialId,
+    String? text,
+    String voice = 'pt_BR-cadu-medium',
+    double rate = 1.0,
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl${AppApiEndpoints.materiais}/$materialId/tts/audio',
+    ).replace(queryParameters: <String, String>{
+      if (text != null && text.isNotEmpty) 'text': text,
+      'voice': voice,
+      'rate': rate.toString(),
+    });
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível sintetizar áudio do material (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -429,6 +663,644 @@ class ApiService {
     );
   }
 
+  /// Lista as disciplinas de um curso.
+  ///
+  /// GET `/api/v1/academic/subjects?courseId=<courseId>`
+  Future<List<Map<String, dynamic>>> getSubjects({
+    required String courseId,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.academicCourses.replaceAll('/courses', '/subjects')}').replace(
+      queryParameters: <String, String>{'courseId': courseId},
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['subjects'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar disciplinas (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as turmas de um curso/disciplina.
+  ///
+  /// GET `/api/v1/academic/classes?courseId=<courseId>&subjectId=<subjectId>`
+  Future<List<Map<String, dynamic>>> getClasses({
+    required String courseId,
+    String subjectId = '',
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/v1/academic/classes').replace(
+      queryParameters: <String, String>{
+        'courseId': courseId,
+        if (subjectId.isNotEmpty) 'subjectId': subjectId,
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['classes'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar turmas (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as matrículas de um usuário.
+  ///
+  /// GET `/api/v1/academic/enrollments?userId=<userId>`
+  Future<List<Map<String, dynamic>>> getEnrollments({
+    required String userId,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/v1/academic/enrollments').replace(
+      queryParameters: <String, String>{'userId': userId},
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['enrollments'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar matrículas (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Cria uma solicitação de acessibilidade.
+  ///
+  /// POST /api/v1/accessibility-requests
+  Future<AccessibilityRequestResult> createAccessibilityRequest({
+    required String materialId,
+    required String requestType,
+    required String description,
+    String? userId,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.accessibilityRequests}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            'materialId': materialId,
+            'requestType': requestType,
+            'description': description,
+            if (userId != null && userId.isNotEmpty) 'userId': userId,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return AccessibilityRequestResult.fromJson(data);
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi criar solicitação de acessibilidade (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista solicitações de acessibilidade.
+  ///
+  /// GET /api/v1/accessibility-requests
+  Future<List<Map<String, dynamic>>> getAccessibilityRequests() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.accessibilityRequests}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['accessibilityRequests'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar solicitações (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Inscreve um aluno em uma turma.
+  ///
+  /// POST /api/v1/academic/enroll
+  Future<Map<String, dynamic>> enrollStudent({
+    required String classId,
+    required String studentUserId,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.academicEnroll}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, String>{
+            'classId': classId,
+            'studentUserId': studentUserId,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível realizar a matrícula (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Cria um backup do sistema.
+  ///
+  /// POST /api/v1/admin/backups
+  Future<BackupResult> createBackup({
+    String type = 'manual',
+    String? description,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminBackups}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            'type': type,
+            if (description != null && description.isNotEmpty)
+              'description': description,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return BackupResult.fromJson(data);
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível criar backup (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Atualiza a configuração do sistema.
+  ///
+  /// POST /api/v1/admin/system-config
+  Future<SystemConfigResult> updateSystemConfig(
+    Map<String, dynamic> config, {
+    String? description,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminSystemConfig}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .post(
+          uri,
+          headers: headers,
+          body: jsonEncode(<String, dynamic>{
+            ...config,
+            if (description != null && description.isNotEmpty)
+              'description': description,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return SystemConfigResult.fromJson(data);
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível atualizar configuração (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as instituições (admin).
+  ///
+  /// GET /api/v1/admin/institutions
+  Future<List<Map<String, dynamic>>> getAdminInstitutions() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminInstitutions}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['institutions'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar instituições (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os campi (admin).
+  ///
+  /// GET /api/v1/admin/campuses
+  Future<List<Map<String, dynamic>>> getAdminCampuses({
+    String? institutionId,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminCampuses}').replace(
+      queryParameters: {
+        if (institutionId != null && institutionId.isNotEmpty)
+          'institutionId': institutionId,
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['campuses'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar campi (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os departamentos (admin).
+  ///
+  /// GET /api/v1/admin/departments
+  Future<List<Map<String, dynamic>>> getAdminDepartments({
+    String? campusId,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminDepartments}').replace(
+      queryParameters: {
+        if (campusId != null && campusId.isNotEmpty) 'campusId': campusId,
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['departments'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar departamentos (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os períodos acadêmicos (admin).
+  ///
+  /// GET /api/v1/admin/academic-periods
+  Future<List<Map<String, dynamic>>> getAdminAcademicPeriods({
+    String? institutionId,
+  }) async {
+    final uri =
+        Uri.parse('$baseUrl${AppApiEndpoints.adminAcademicPeriods}').replace(
+      queryParameters: {
+        if (institutionId != null && institutionId.isNotEmpty)
+          'institutionId': institutionId,
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['academicPeriods'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ??
+          'Não foi possível carregar períodos acadêmicos (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as roles do sistema (admin).
+  ///
+  /// GET /api/v1/admin/roles
+  Future<List<Map<String, dynamic>>> getAdminRoles() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminRoles}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['roles'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar roles (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as permissões (admin).
+  ///
+  /// GET /api/v1/admin/permissions
+  Future<List<Map<String, dynamic>>> getAdminPermissions({
+    String? module,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminPermissions}').replace(
+      queryParameters: {
+        if (module != null && module.isNotEmpty) 'module': module,
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['permissions'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar permissões (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os usuários (admin).
+  ///
+  /// GET /api/v1/admin/users
+  Future<List<Map<String, dynamic>>> getAdminUsers() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminUsers}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['users'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar usuários (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as roles de um usuário (admin).
+  ///
+  /// GET /api/v1/admin/user-roles
+  Future<List<Map<String, dynamic>>> getAdminUserRoles({
+    required String targetUserId,
+  }) async {
+    final uri =
+        Uri.parse('$baseUrl${AppApiEndpoints.adminUserRoles}').replace(
+      queryParameters: <String, String>{'targetUserId': targetUserId},
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['roles'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar roles do usuário (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os logs de auditoria (admin).
+  ///
+  /// GET /api/v1/admin/audit-logs
+  Future<List<Map<String, dynamic>>> getAdminAuditLogs({
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminAuditLogs}').replace(
+      queryParameters: <String, String>{
+        'limit': limit.toString(),
+        'offset': offset.toString(),
+      },
+    );
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['logs'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar logs de auditoria (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os jobs de processamento (admin / bot-acess).
+  ///
+  /// GET /api/v1/admin/processing-jobs
+  Future<List<Map<String, dynamic>>> getAdminProcessingJobs() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminProcessingJobs}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['jobs'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar jobs de processamento (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista os certificados.
+  ///
+  /// GET /api/v1/certificates
+  Future<List<Map<String, dynamic>>> getCertificates() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.certificates}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['certificates'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar certificados (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as avaliações.
+  ///
+  /// GET /api/v1/reviews
+  Future<List<Map<String, dynamic>>> getReviews() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.reviews}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final list = data['reviews'] as List?;
+      return list
+          ?.map((e) => e as Map<String, dynamic>)
+          .toList() ??
+          const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar avaliações (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  /// Lista as notificações.
+  ///
+  /// GET /api/v1/notifications
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.notifications}');
+    final headers = await _authHeaders();
+    final response = await _httpClient
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body);
+      if (data is List) {
+        return data.cast<Map<String, dynamic>>();
+      }
+      if (data is Map<String, dynamic>) {
+        final list = data['notifications'] as List?;
+        return list
+            ?.map((e) => e as Map<String, dynamic>)
+            .toList() ??
+            const <Map<String, dynamic>>[];
+      }
+      return const <Map<String, dynamic>>[];
+    }
+
+    final error = _extractError(response.body);
+    throw ApiException(
+      error ?? 'Não foi possível carregar notificações (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
   /// Extrai mensagem de erro do corpo da resposta.
   String? _extractError(dynamic body) {
     try {
@@ -442,4 +1314,92 @@ class ApiService {
     }
     return null;
   }
+}
+
+/// Resultado da síntese de fala (TTS).
+class TtsSynthesizeResult {
+  const TtsSynthesizeResult({
+    required this.audioBytes,
+    required this.contentType,
+  });
+
+  final Uint8List audioBytes;
+  final String contentType;
+}
+
+/// Resultado da obtenção do documento processado.
+class ProcessedMaterialResult {
+  const ProcessedMaterialResult({
+    required this.materialId,
+    required this.versionId,
+    required this.versionNumber,
+    required this.versionType,
+    required this.html,
+    required this.meta,
+  });
+
+  final int materialId;
+  final int versionId;
+  final int versionNumber;
+  final String versionType;
+  final String html;
+  final Map<String, dynamic> meta;
+}
+
+/// Resultado da criação de solicitação de acessibilidade.
+class AccessibilityRequestResult {
+  const AccessibilityRequestResult({
+    required this.success,
+    required this.message,
+    this.requestId,
+  });
+
+  final bool success;
+  final String message;
+  final String? requestId;
+
+  factory AccessibilityRequestResult.fromJson(Map<String, dynamic> json) =>
+      AccessibilityRequestResult(
+        success: json['success'] as bool? ?? false,
+        message: json['message'] as String? ?? '',
+        requestId: json['requestId'] as String?,
+      );
+}
+
+/// Resultado da criação de backup.
+class BackupResult {
+  const BackupResult({
+    required this.success,
+    required this.message,
+    this.backupId,
+  });
+
+  final bool success;
+  final String message;
+  final String? backupId;
+
+  factory BackupResult.fromJson(Map<String, dynamic> json) => BackupResult(
+        success: json['success'] as bool? ?? false,
+        message: json['message'] as String? ?? '',
+        backupId: json['backupId'] as String?,
+      );
+}
+
+/// Resultado da atualização de configuração do sistema.
+class SystemConfigResult {
+  const SystemConfigResult({
+    required this.success,
+    required this.config,
+  });
+
+  final bool success;
+  final Map<String, dynamic> config;
+
+  factory SystemConfigResult.fromJson(Map<String, dynamic> json) =>
+      SystemConfigResult(
+        success: json['success'] as bool? ?? false,
+        config: (json['config'] as Map?) != null
+            ? Map<String, dynamic>.from(json['config'] as Map)
+            : const <String, dynamic>{},
+      );
 }
