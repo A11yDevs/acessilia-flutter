@@ -287,6 +287,84 @@ class UserRepository {
     return activeAdminCount() <= 1;
   }
 
+  /// Get UI preferences for a user from the user_ui_preferences table.
+  Map<String, dynamic> getPreferences(int userId) {
+    final rows = _db.select(
+      'SELECT contrast_mode, font_size, dyslexia_font, preferred_download_format '
+      'FROM user_ui_preferences WHERE user_id = ?',
+      [userId],
+    );
+    if (rows.isEmpty) {
+      return {
+        'contrastMode': 'normal',
+        'fontSize': 16,
+        'dyslexiaFont': false,
+        'preferredDownloadFormat': 'HTML',
+      };
+    }
+    final row = rows.first;
+    // Convert font_size string back to integer for API response
+    final fontSizeStr = row['font_size'] as String;
+    int fontSize;
+    switch (fontSizeStr) {
+      case 'normal':
+        fontSize = 16;
+        break;
+      case 'font-lg':
+        fontSize = 20;
+        break;
+      case 'font-xl':
+        fontSize = 24;
+        break;
+      default:
+        fontSize = 16;
+    }
+    return {
+      'contrastMode': row['contrast_mode'] as String,
+      'fontSize': fontSize,
+      'dyslexiaFont': (row['dyslexia_font'] as int) == 1,
+      'preferredDownloadFormat': row['preferred_download_format'] as String,
+    };
+  }
+
+  /// Save UI preferences for a user to the user_ui_preferences table.
+  void savePreferences(int userId, Map<String, dynamic> data) {
+    final contrastMode = data['contrastMode'] as String? ?? 'normal';
+    final fontSizeInput = data['fontSize'];
+    // Convert fontSize to the expected string format for the DB constraint
+    // DB expects: 'normal' (16px), 'font-lg' (20px), 'font-xl' (24px)
+    String fontSize;
+    if (fontSizeInput is int) {
+      if (fontSizeInput <= 16) {
+        fontSize = 'normal';
+      } else if (fontSizeInput <= 20) {
+        fontSize = 'font-lg';
+      } else {
+        fontSize = 'font-xl';
+      }
+    } else if (fontSizeInput is String) {
+      fontSize = fontSizeInput;
+    } else {
+      fontSize = 'normal';
+    }
+    final dyslexiaFont = data['dyslexiaFont'] == true ? 1 : 0;
+    final preferredDownloadFormatInput = data['preferredDownloadFormat'] as String? ?? 'HTML';
+    // DB expects lowercase: 'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'
+    final preferredDownloadFormat = preferredDownloadFormatInput.toLowerCase();
+
+    _db.execute(
+      '''INSERT INTO user_ui_preferences (user_id, contrast_mode, font_size, dyslexia_font, preferred_download_format, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           contrast_mode = excluded.contrast_mode,
+           font_size = excluded.font_size,
+           dyslexia_font = excluded.dyslexia_font,
+           preferred_download_format = excluded.preferred_download_format,
+           updated_at = CURRENT_TIMESTAMP''',
+      [userId, contrastMode, fontSize, dyslexiaFont, preferredDownloadFormat],
+    );
+  }
+
   AppUser _hydrate(Row row) {
     final id = row['id'] as int;
     return AppUser(

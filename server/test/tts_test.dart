@@ -1,18 +1,40 @@
 import 'dart:convert' show json;
 
+import 'package:acessilia_sdui_server/src/data/database.dart';
+import 'package:acessilia_sdui_server/src/data/repositories/material_repository.dart';
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
 import 'package:acessilia_sdui_server/src/services/piper_tts_service.dart';
-import 'package:acessilia_sdui_server/src/store/acessilia_store.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 void main() {
   late Handler handler;
+  late AcessiliaDatabase database;
+  late MaterialRepository materials;
+  late int materialId;
 
   setUp(() {
-    handler = createSduiRouter(
-      store: AcessiliaStore(enablePersistence: false),
-    ).call;
+    database = AcessiliaDatabase.inMemory();
+    materials = MaterialRepository(database.db);
+    // Seed a subject for the material (departmentId=1 from seed)
+    database.db.execute(
+      "INSERT INTO subjects (department_id, code, name, workload_hours, status) VALUES (1, 'DISC', 'Disciplina', 60, 'ACTIVE')",
+    );
+    final subjectId = database.db.lastInsertRowId;
+    // Seed a material for TTS tests (teacherUserId=2 from seed)
+    final material = materials.create(
+      subjectId: subjectId,
+      teacherUserId: 2,
+      title: 'Material de Teste',
+      description: '<p>Conteúdo do material para teste de síntese de fala.</p>',
+      category: 'APOSTILA',
+    );
+    materialId = material.id;
+    handler = createSduiRouter(database: database).call;
+  });
+
+  tearDown(() {
+    database.close();
   });
 
   test('PiperTtsService.getAvailableVoices returns voices', () {
@@ -41,23 +63,23 @@ void main() {
     expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
   });
 
-  test('GET /api/v1/materials/1/tts/audio returns WAV audio (200)', () async {
-    final response = await handler(
-      Request('GET', Uri.parse('http://localhost/api/v1/materials/1/tts/audio')),
-    );
+  test('GET /api/v1/materials/<id>/tts/audio returns WAV audio (200)', () async {
+    final uri = Uri.parse('http://localhost/api/v1/materials/$materialId/tts/audio')
+        .replace(queryParameters: {'text': 'Texto para síntese de áudio.'});
+    final response = await handler(Request('GET', uri));
     expect(response.statusCode, 200);
     expect(response.headers['content-type'], 'audio/wav');
   });
 
-  test('GET /api/v1/materials/1/tts/audio?text= custom text returns WAV (200)', () async {
-    final uri = Uri.parse('http://localhost/api/v1/materials/1/tts/audio')
+  test('GET /api/v1/materials/<id>/tts/audio?text= custom text returns WAV (200)', () async {
+    final uri = Uri.parse('http://localhost/api/v1/materials/$materialId/tts/audio')
         .replace(queryParameters: {'text': 'Texto customizado para síntese de áudio.'});
     final response = await handler(Request('GET', uri));
     expect(response.statusCode, 200);
   });
 
-  test('GET /api/v1/materials/1/tts/audio with voice and rate returns WAV (200)', () async {
-    final uri = Uri.parse('http://localhost/api/v1/materials/1/tts/audio')
+  test('GET /api/v1/materials/<id>/tts/audio with voice and rate returns WAV (200)', () async {
+    final uri = Uri.parse('http://localhost/api/v1/materials/$materialId/tts/audio')
         .replace(queryParameters: {
           'text': 'Teste de voz e taxa.',
           'voice': 'pt_BR-faber-medium',

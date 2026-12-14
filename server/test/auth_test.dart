@@ -7,7 +7,6 @@ import 'package:acessilia_sdui_server/src/data/database.dart';
 import 'package:acessilia_sdui_server/src/data/repositories/audit_repository.dart';
 import 'package:acessilia_sdui_server/src/data/repositories/user_repository.dart';
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
-import 'package:acessilia_sdui_server/src/store/acessilia_store.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -22,7 +21,6 @@ void main() {
     users = UserRepository(database.db);
     sessions = SessionManager(database.db);
     final router = createSduiRouter(
-      store: AcessiliaStore(enablePersistence: false),
       database: database,
       sessionManager: sessions,
     );

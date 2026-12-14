@@ -32,7 +32,6 @@ import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
 import '../integrations/bot_acess/bot_acess_client.dart';
 import '../integrations/bot_acess/bot_acess_service.dart';
-import '../store/acessilia_store.dart';
 
 /// Especificação OpenAPI carregada do arquivo lib/src/data/openapi.json.
 final Map<String, dynamic> openApiSpec = jsonDecode(
@@ -105,7 +104,6 @@ Middleware errorHandlerMiddleware() {
 
 /// Builds the Shelf [Router] for the RFW SDUI + Acessilia backend API.
 Router createSduiRouter({
-  AcessiliaStore? store,
   AcessiliaDatabase? database,
   SessionManager? sessionManager,
   PasswordHasher? passwordHasher,
@@ -115,7 +113,6 @@ Router createSduiRouter({
 }) {
   final router = Router();
   final startedAt = DateTime.now().toUtc();
-  final dataStore = store ?? AcessiliaStore();
   final db = database ?? AcessiliaDatabase.inMemory(seed: seed);
   final users = UserRepository(db.db);
   final audit = AuditRepository(db.db);
@@ -134,6 +131,9 @@ Router createSduiRouter({
     hasher: hasher,
   );
 
+  // --- SSE Notifications Stream ---
+  final notificationsStream = StreamController<String>.broadcast();
+
   // --- Phase 2: Services ---
   final materials = MaterialRepository(db.db);
   final reviews = ReviewRepository(db.db);
@@ -151,14 +151,14 @@ Router createSduiRouter({
     users: users,
     reviews: reviews,
     audit: audit,
-    sseController: null, // TODO: wire SSE in Fase 4
+    sseController: notificationsStream, // SSE for reviews
   );
   final reqNotifService = RequestNotificationService(
     db: db.db,
     users: users,
     repo: reqNotif,
     audit: audit,
-    sseController: null, // TODO: wire SSE in Fase 4
+    sseController: notificationsStream, // SSE for notifications
   );
 
   // --- Phase 3: Repositories & Services ---
@@ -193,6 +193,38 @@ Router createSduiRouter({
     botAcessClient: botAcessClient,
     uploadDir: 'uploads',
   );
+
+  /// Helper para dividir HTML em chunks de texto para TTS (portado do JSON store).
+  List<Map<String, dynamic>> _createTtsChunksFromHtml(String html) {
+    final stripped = html
+        .replaceAll(RegExp(r'<[^>]+>'), '\n')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    return List<Map<String, dynamic>>.generate(
+      stripped.length,
+      (index) {
+        return <String, dynamic>{
+          'index': index,
+          'text': stripped[index],
+        };
+      },
+    );
+  }
+
+  /// Helper: retorna as vozes Piper disponíveis (para compatibilidade RFW).
+  List<String> _getAvailableVoices() => const <String>[
+        'pt_BR-cadu-medium',
+        'pt_BR-faber-medium',
+      ];
 
   /// Handler compartilhado para síntese de fala (GET e POST).
   Future<Response> handleTtsSynthesize(Request request) async {
@@ -341,12 +373,12 @@ Router createSduiRouter({
       String materialTitle = '';
       String materialText = '';
       if (materialId != null) {
-        final material = dataStore.findMaterialById(materialId);
+        final material = materials.findById(materialId);
         if (material != null) {
-          final html = material['htmlContent'] as String? ?? '';
-          final chunks = dataStore.createTtsChunksFromHtml(html);
+          final html = material.description ?? '';
+          final chunks = _createTtsChunksFromHtml(html);
           materialText = chunks.map((c) => c['text'] as String).join('\n');
-          materialTitle = material['title'] as String? ?? '';
+          materialTitle = material.title;
         }
       }
       final initialData = Map<String, Object>.from(screen.initialData);
@@ -598,9 +630,9 @@ Router createSduiRouter({
         'error': 'Permissão negada: usuarios.visualizar',
       });
     }
-    final users = dataStore.getUsers();
+    final userList = users.list();
     return _jsonResponse(200, <String, dynamic>{
-      'users': users,
+      'users': userList.map((u) => u.toJson()).toList(),
     });
   });
 
@@ -628,16 +660,20 @@ Router createSduiRouter({
       });
     }
 
-    final newUserId = data['userId'] as String? ?? 'default';
     final name = _stringValue(data, 'name') ?? '';
     final email = _stringValue(data, 'email') ?? '';
     final roleCode = _stringValue(data, 'roleCode') ?? 'DISCENTE';
 
     try {
-      dataStore.createUser(newUserId, name, email, 'hashed_password', roleCode);
+      final userId = users.create(
+        name: name,
+        email: email,
+        passwordHash: 'hashed_password',
+        roles: roleCode.isNotEmpty ? [roleCode] : [],
+      );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
-        'userId': newUserId,
+        'userId': userId.toString(),
         'name': name,
         'email': email,
         'role': roleCode,
@@ -662,8 +698,11 @@ Router createSduiRouter({
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
-    return _jsonResponse(200, dataStore.getPreferences(userId));
+    final userId = identity?.user.id ?? int.tryParse(request.url.queryParameters['userId'] ?? '') ?? 0;
+    if (userId == 0) {
+      return _jsonResponse(400, <String, dynamic>{'error': 'userId é obrigatório'});
+    }
+    return _jsonResponse(200, users.getPreferences(userId));
   });
 
   router.post('/api/v1/usuarios/preferencias', (Request request) async {
@@ -677,17 +716,20 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-final userId = identity?.user.id.toString() ?? request.url.queryParameters['userId'] ?? 'default';
+    final userId = identity?.user.id ?? int.tryParse(request.url.queryParameters['userId'] ?? '') ?? 0;
+    if (userId == 0) {
+      return _jsonResponse(400, <String, dynamic>{'error': 'userId é obrigatório'});
+    }
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, <String, dynamic>{
         'error': 'Invalid or empty JSON object',
       });
     }
-    dataStore.savePreferences(data, userId: userId);
+    users.savePreferences(userId, data);
     return _jsonResponse(200, <String, dynamic>{
       'success': true,
-      'preferences': dataStore.getPreferences(userId),
+      'preferences': users.getPreferences(userId),
     });
   });
 
@@ -711,9 +753,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         'error': 'Permissão negada: cursos.visualizar ou materiais.visualizar ou usuarios.visualizar',
       });
     }
-    final courses = dataStore.listCourses();
+    final courses = academic.listCourses();
     return _jsonResponse(200, <String, dynamic>{
-      'courses': courses,
+      'courses': courses.map((c) => c.toJson()).toList(),
     });
   });
 
@@ -740,15 +782,17 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     try {
-      dataStore.createCourse(
-        data['courseId'] as String,
-        data['name'] as String,
-        data['description'] as String,
-        data['status'] as String,
+      final courseId = academic.createCourse(
+        departmentId: (data['departmentId'] as int?) ?? 1,
+        code: _stringValue(data, 'courseId') ?? '',
+        name: _stringValue(data, 'name') ?? '',
+        modality: _stringValue(data, 'modality') ?? 'PRESENCIAL',
+        durationSemesters: (data['durationSemesters'] as int?) ?? 8,
+        status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
-        'courseId': data['courseId'],
+        'courseId': courseId.toString(),
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -772,10 +816,10 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         'error': 'Permissão negada: disciplinas.visualizar',
       });
     }
-    final courseId = request.url.queryParameters['courseId'] ?? '';
-    final subjects = dataStore.listSubjects(courseId: courseId);
+    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
+    final subjects = academic.listSubjects(departmentId: departmentId);
     return _jsonResponse(200, <String, dynamic>{
-      'subjects': subjects,
+      'subjects': subjects.map((s) => s.toJson()).toList(),
     });
   });
 
@@ -802,15 +846,17 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     try {
-      dataStore.createSubject(
-        data['subjectId'] as String,
-        data['courseId'] as String,
-        data['name'] as String,
-        data['description'] as String,
+      final subjectId = academic.createSubject(
+        departmentId: (data['departmentId'] as int?) ?? 1,
+        code: _stringValue(data, 'subjectId') ?? _stringValue(data, 'code') ?? '',
+        name: _stringValue(data, 'name') ?? '',
+        description: _stringValue(data, 'description'),
+        workloadHours: (data['workloadHours'] as int?) ?? 60,
+        status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
-        'subjectId': data['subjectId'],
+        'subjectId': subjectId.toString(),
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -836,11 +882,16 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         'error': 'Permissão negada: turmas.visualizar',
       });
     }
-    final courseId = request.url.queryParameters['courseId'] ?? '';
-    final subjectId = request.url.queryParameters['subjectId'] ?? '';
-    final classes = dataStore.listClasses(courseId, subjectId);
+    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
+    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final academicPeriodId = int.tryParse(request.url.queryParameters['academicPeriodId'] ?? '');
+    final classes = academic.listClasses(
+      courseId: courseId,
+      subjectId: subjectId,
+      academicPeriodId: academicPeriodId,
+    );
     return _jsonResponse(200, <String, dynamic>{
-      'classes': classes,
+      'classes': classes.map((c) => c.toJson()).toList(),
     });
   });
 
@@ -867,16 +918,18 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     try {
-      dataStore.createClass(
-        data['classId'] as String,
-        data['courseId'] as String,
-        data['subjectId'] as String,
-        data['name'] as String,
-        data['description'] as String,
+      final classId = academic.createClass(
+        courseId: (data['courseId'] as int?) ?? 1,
+        subjectId: (data['subjectId'] as int?) ?? 1,
+        academicPeriodId: (data['academicPeriodId'] as int?) ?? 1,
+        code: _stringValue(data, 'classId') ?? _stringValue(data, 'code') ?? '',
+        location: _stringValue(data, 'location'),
+        scheduleDescription: _stringValue(data, 'scheduleDescription') ?? _stringValue(data, 'description'),
+        status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
-        'classId': data['classId'],
+        'classId': classId.toString(),
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -908,10 +961,14 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     try {
-      dataStore.enrollUser(data['userId'] as String, data['classId'] as String);
+      final enrollmentId = academic.enrollStudent(
+        classId: (data['classId'] as int?) ?? int.tryParse(data['classId'].toString()) ?? 0,
+        studentUserId: (data['userId'] as int?) ?? int.tryParse(data['userId'].toString()) ?? 0,
+      );
       return _jsonResponse(200, <String, dynamic>{
         'success': true,
         'message': 'Matrícula realizada com sucesso.',
+        'enrollmentId': enrollmentId.toString(),
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -935,10 +992,14 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         'error': 'Permissão negada: usuarios.visualizar',
       });
     }
-    final userId = identity?.user.id.toString() ?? '';
-    final enrollments = dataStore.listEnrollments(userId);
+    final userId = identity?.user.id;
+    final classId = int.tryParse(request.url.queryParameters['classId'] ?? '');
+    final enrollments = academic.listEnrollments(
+      studentUserId: userId,
+      classId: classId,
+    );
     return _jsonResponse(200, <String, dynamic>{
-      'enrollments': enrollments,
+      'enrollments': enrollments.map((e) => e.toJson()).toList(),
     });
   });
 
@@ -947,11 +1008,11 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
   router.get('/api/v1/materials', (Request request) {
     // Endpoint sem auth para compatibilidade RFW
     return _jsonResponse(200, <String, dynamic>{
-      'materials': dataStore.listMaterials(),
+      'materials': materials.list().map((m) => m.toJson()).toList(),
     });
   });
 
-  router.get('/api/v1/materials/<id>/tts/chunks', (Request request, String id) {
+  router.get('/api/v1/materials/<id>/tts/chunks', (Request request, String id) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -959,21 +1020,28 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
       });
     }
 
-    final html = material['htmlContent'] as String? ?? '';
-    final chunks = dataStore.createTtsChunksFromHtml(html);
+    // Try to get processed HTML from the latest processed version
+    final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+    String html = '';
+    if (processedVersion != null) {
+      final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+      html = enhanced ?? '';
+    }
+
+    final chunks = _createTtsChunksFromHtml(html);
 
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,
       'totalChunks': chunks.length,
       'chunks': chunks,
-      'voices': dataStore.getAvailableVoices(),
+      'voices': _getAvailableVoices(),
     });
   });
 
@@ -989,7 +1057,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
@@ -1000,7 +1068,15 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     final voice = request.url.queryParameters['voice'] ?? 'pt_BR-cadu-medium';
     final rate = double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? 1.0;
 
-    final rawText = (text ?? material['htmlContent'] as String? ?? '').trim();
+    // Try to get processed HTML from the latest processed version if no text provided
+    String rawText = text?.trim() ?? '';
+    if (rawText.isEmpty) {
+      final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+      if (processedVersion != null) {
+        final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+        rawText = (enhanced ?? '').trim();
+      }
+    }
     if (rawText.isEmpty) {
       return _jsonResponse(400, <String, dynamic>{
         'error': 'Nenhum texto disponível para síntese.',
@@ -1041,7 +1117,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
@@ -1097,7 +1173,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
@@ -1121,7 +1197,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       filePath: filePath,
       mimeType: mimeType,
       metadata: {
-        'materialTitle': material['title'],
+        'materialTitle': material.title,
         'source': 'sdui',
       },
     );
@@ -1139,7 +1215,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
@@ -1148,10 +1224,10 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
 
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,
-      'title': material['title'],
-      'description': material['description'],
-      'status': material['status'],
-      'htmlContent': material['htmlContent'] ?? '',
+      'title': material.title,
+      'description': material.description ?? '',
+      'status': material.currentStatus,
+      'htmlContent': '',
     });
   });
 
@@ -1164,11 +1240,19 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       });
     }
 
-    final material = dataStore.findMaterialById(materialId);
+    final material = materials.findById(materialId);
     if (material == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Material não encontrado.',
       });
+    }
+
+    // Try to get processed HTML from the latest processed version
+    final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+    String html = '';
+    if (processedVersion != null) {
+      final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+      html = enhanced ?? '';
     }
 
     final format = request.url.queryParameters['format'] ?? 'html';
@@ -1179,7 +1263,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       'contentType': format == 'html'
           ? 'text/html'
           : 'application/octet-stream',
-      'body': material['htmlContent'] as String? ?? '',
+      'body': html,
     });
   });
 
@@ -1207,15 +1291,24 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
 
     try {
       // Cria versão do material
-      dataStore.createMaterialVersion(
-        (data['id'] as int?) ?? 0,
-        data['versionType'] as String,
-        data['metadata'] as Map<String, dynamic>,
+      final version = materials.createVersion(
+        materialId: (data['id'] as int?) ?? 0,
+        storageKey: data['storageKey'] as String? ?? 'local',
+        storagePath: data['storagePath'] as String? ?? '',
+        originalFilename: data['originalFilename'] as String? ?? 'unknown',
+        mimeType: data['mimeType'] as String? ?? 'application/octet-stream',
+        fileSizeBytes: (data['fileSizeBytes'] as int?) ?? 0,
+        sha256Hash: data['sha256Hash'] as String? ?? '',
+        versionType: data['versionType'] as String? ?? 'ORIGINAL',
+        uploadedByUserId: identity?.user.id ?? 0,
+        storageProvider: data['storageProvider'] as String? ?? 'LOCAL_DISK',
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
         'materialId': data['id'],
-        'versionType': data['versionType'],
+        'versionId': version.id,
+        'versionNumber': version.versionNumber,
+        'versionType': version.versionType,
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1247,7 +1340,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,
-      'versions': [],
+      'versions': materials.versions(materialId).map((v) => v.toJson()).toList(),
     });
   });
 
@@ -1276,15 +1369,16 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     try {
-      dataStore.createAccessibilityRequest(
-        data['userId'] as String,
-        data['materialId'] as String,
-        data['requestType'] as String,
-        data['description'] as String,
+      final requestId = reqNotif.createRequest(
+        materialId: (data['materialId'] as int?) ?? int.tryParse(data['materialId'].toString()) ?? 0,
+        requesterUserId: identity?.user.id ?? 0,
+        priority: _stringValue(data, 'priority') ?? 'NORMAL',
+        specificNotes: _stringValue(data, 'description'),
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
         'message': 'Solicitação de acessibilidade submetida.',
+        'requestId': requestId.toString(),
       });
     } catch (e) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1396,7 +1490,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('instituicoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
       }
-      return _jsonResponse(200, <String, dynamic>{'institutions': dataStore.listInstitutions()});
+      return _jsonResponse(200, <String, dynamic>{'institutions': admin.listInstitutions().map((i) => i.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/institutions', (Request request) async {
@@ -1414,8 +1508,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      dataStore.createInstitution(data);
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+      final id = admin.createInstitution(
+        code: _stringValue(data, 'code') ?? '',
+        name: _stringValue(data, 'name') ?? '',
+        isActive: data['isActive'] as bool? ?? true,
+      );
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
     });
 
     // Campuses
@@ -1431,7 +1529,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
       }
       final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'campuses': dataStore.listCampuses(institutionId: institutionId)});
+      return _jsonResponse(200, <String, dynamic>{'campuses': admin.listCampuses(institutionId: institutionId).map((c) => c.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/campuses', (Request request) async {
@@ -1449,8 +1547,13 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      dataStore.createCampus(data);
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+      final id = admin.createCampus(
+        institutionId: (data['institutionId'] as int?) ?? 1,
+        code: _stringValue(data, 'code') ?? '',
+        name: _stringValue(data, 'name') ?? '',
+        isActive: data['isActive'] as bool? ?? true,
+      );
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
     });
 
     // Departments
@@ -1466,7 +1569,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
       }
       final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'departments': dataStore.listDepartments(campusId: campusId)});
+      return _jsonResponse(200, <String, dynamic>{'departments': admin.listDepartments(campusId: campusId).map((d) => d.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/departments', (Request request) async {
@@ -1484,8 +1587,13 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      dataStore.createDepartment(data);
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+      final id = admin.createDepartment(
+        campusId: (data['campusId'] as int?) ?? 1,
+        code: _stringValue(data, 'code') ?? '',
+        name: _stringValue(data, 'name') ?? '',
+        isActive: data['isActive'] as bool? ?? true,
+      );
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
     });
 
     // Academic Periods
@@ -1501,7 +1609,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
       }
       final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'academicPeriods': dataStore.listAcademicPeriods(institutionId: institutionId)});
+      return _jsonResponse(200, <String, dynamic>{'academicPeriods': academic.listPeriods(institutionId: institutionId).map((p) => p.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/academic-periods', (Request request) async {
@@ -1519,8 +1627,14 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      dataStore.createAcademicPeriod(data);
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': data['id']});
+      final id = academic.createPeriod(
+        institutionId: (data['institutionId'] as int?) ?? 1,
+        code: _stringValue(data, 'code') ?? '',
+        startDate: DateTime.tryParse(data['startDate']?.toString() ?? '') ?? DateTime.now(),
+        endDate: DateTime.tryParse(data['endDate']?.toString() ?? '') ?? DateTime.now().add(const Duration(days: 180)),
+        isActive: data['isActive'] as bool? ?? false,
+      );
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
     });
 
     // Roles & Permissions
@@ -1535,7 +1649,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
-      return _jsonResponse(200, <String, dynamic>{'roles': dataStore.listRoles()});
+      return _jsonResponse(200, <String, dynamic>{'roles': admin.listRoles().map((r) => r.toJson()).toList()});
     });
 
     router.get('/api/v1/admin/permissions', (Request request) {
@@ -1550,7 +1664,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
       final module = request.url.queryParameters['module'];
-      return _jsonResponse(200, <String, dynamic>{'permissions': dataStore.listPermissions(module: module)});
+      return _jsonResponse(200, <String, dynamic>{'permissions': admin.listPermissions(resource: module).map((p) => p.toJson()).toList()});
     });
 
     router.get('/api/v1/admin/role-permissions', (Request request) {
@@ -1564,11 +1678,11 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
-      final roleCode = request.url.queryParameters['roleCode'] ?? '';
-      if (roleCode.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode é obrigatório'});
+      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+      if (roleId == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleId é obrigatório'});
       }
-      return _jsonResponse(200, <String, dynamic>{'permissions': dataStore.getRolePermissions(roleCode)});
+      return _jsonResponse(200, <String, dynamic>{'permissions': admin.getPermissionsForRole(roleId)});
     });
 
     router.post('/api/v1/admin/role-permissions', (Request request) async {
@@ -1586,12 +1700,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      final roleCode = _stringValue(data, 'roleCode') ?? '';
-      final permissionCode = _stringValue(data, 'permissionCode') ?? '';
-      if (roleCode.isEmpty || permissionCode.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode e permissionCode são obrigatórios'});
+      final roleId = (data['roleId'] as int?) ?? int.tryParse(data['roleId'].toString()) ?? 0;
+      final permissionId = (data['permissionId'] as int?) ?? int.tryParse(data['permissionId'].toString()) ?? 0;
+      if (roleId == 0 || permissionId == 0) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleId e permissionId são obrigatórios'});
       }
-      dataStore.assignPermissionToRole(roleCode, permissionCode);
+      admin.assignPermissionToRole(roleId, permissionId);
       return _jsonResponse(200, <String, dynamic>{'success': true});
     });
 
@@ -1606,12 +1720,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
       }
-      final roleCode = request.url.queryParameters['roleCode'] ?? '';
-      final permissionCode = request.url.queryParameters['permissionCode'] ?? '';
-      if (roleCode.isEmpty || permissionCode.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleCode e permissionCode são obrigatórios'});
+      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+      final permissionId = int.tryParse(request.url.queryParameters['permissionId'] ?? '');
+      if (roleId == null || permissionId == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'roleId e permissionId são obrigatórios'});
       }
-      dataStore.revokePermissionFromRole(roleCode, permissionCode);
+      admin.removePermissionFromRole(roleId, permissionId);
       return _jsonResponse(200, <String, dynamic>{'success': true});
     });
 
@@ -1627,7 +1741,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
-      return _jsonResponse(200, <String, dynamic>{'users': dataStore.listUsers()});
+      return _jsonResponse(200, <String, dynamic>{'users': admin.listUsers().map((u) => u.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/users', (Request request) async {
@@ -1646,15 +1760,24 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
       try {
-        dataStore.createUserWithRoles(
-          userId: _stringValue(data, 'userId') ?? 'default',
+        final userId = admin.createUser(
           name: _stringValue(data, 'name') ?? '',
           email: _stringValue(data, 'email') ?? '',
           passwordHash: _stringValue(data, 'passwordHash') ?? 'hashed_password',
-          registrationNumber: _stringValue(data, 'registrationNumber') ?? '',
-          roleCodes: (data['roleCodes'] as List?)?.cast<String>() ?? ['ALUNO'],
+          status: _stringValue(data, 'status') ?? 'ATIVO',
+          institutionId: (data['institutionId'] as int?),
+          campusId: (data['campusId'] as int?),
+          departmentId: (data['departmentId'] as int?),
         );
-        return _jsonResponse(201, <String, dynamic>{'success': true, 'userId': data['userId']});
+        // Assign roles if provided
+        final roleCodes = (data['roleCodes'] as List?)?.cast<String>() ?? [];
+        for (final code in roleCodes) {
+          final roleRows = db.db.select('SELECT id FROM roles WHERE code = ?', [code]);
+          if (roleRows.isNotEmpty) {
+            admin.assignRoleToUser(userId, roleRows.first['id'] as int);
+          }
+        }
+        return _jsonResponse(201, <String, dynamic>{'success': true, 'userId': userId.toString()});
       } catch (e) {
         return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
       }
@@ -1671,11 +1794,11 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
       }
-      final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
-      if (targetUserId.isEmpty) {
+      final targetUserId = int.tryParse(request.url.queryParameters['targetUserId'] ?? '');
+      if (targetUserId == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId é obrigatório'});
       }
-      return _jsonResponse(200, <String, dynamic>{'roles': dataStore.getAdminUserRoles(targetUserId)});
+      return _jsonResponse(200, <String, dynamic>{'roles': admin.findUserById(targetUserId)?.roles ?? []});
     });
 
     router.post('/api/v1/admin/user-roles', (Request request) async {
@@ -1693,12 +1816,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      final targetUserId = _stringValue(data, 'targetUserId') ?? '';
-      final roleCode = _stringValue(data, 'roleCode') ?? '';
-      if (targetUserId.isEmpty || roleCode.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleCode são obrigatórios'});
+      final targetUserId = (data['targetUserId'] as int?) ?? int.tryParse(data['targetUserId'].toString()) ?? 0;
+      final roleId = (data['roleId'] as int?) ?? int.tryParse(data['roleId'].toString()) ?? 0;
+      if (targetUserId == 0 || roleId == 0) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleId são obrigatórios'});
       }
-      dataStore.assignRoleToUser(targetUserId, roleCode);
+      admin.assignRoleToUser(targetUserId, roleId);
       return _jsonResponse(200, <String, dynamic>{'success': true});
     });
 
@@ -1713,12 +1836,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('usuarios.editar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
       }
-      final targetUserId = request.url.queryParameters['targetUserId'] ?? '';
-      final roleCode = request.url.queryParameters['roleCode'] ?? '';
-      if (targetUserId.isEmpty || roleCode.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleCode são obrigatórios'});
+      final targetUserId = int.tryParse(request.url.queryParameters['targetUserId'] ?? '');
+      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+      if (targetUserId == null || roleId == null) {
+        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleId são obrigatórios'});
       }
-      dataStore.revokeRoleFromUser(targetUserId, roleCode);
+      admin.removeRoleFromUser(targetUserId, roleId);
       return _jsonResponse(200, <String, dynamic>{'success': true});
     });
 
@@ -1736,7 +1859,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
       final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
       final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
-      return _jsonResponse(200, <String, dynamic>{'logs': dataStore.listAuditLogs(limit: limit, offset: offset)});
+      return _jsonResponse(200, <String, dynamic>{'logs': audit.list(limit: limit, offset: offset)});
     });
 
     // Logs gerais (todos os logs de auditoria)
@@ -1752,7 +1875,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
       return _jsonResponse(200, <String, dynamic>{
-        'logs': dataStore.listAuditLogs(),
+        'logs': audit.list(limit: 1000),
       });
     });
 
@@ -1770,15 +1893,12 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       }
       final limit = int.tryParse(request.url.queryParameters['limit'] ?? '1000') ?? 1000;
       final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
-      final logs = dataStore.listAuditLogs(limit: limit, offset: offset);
+      final logs = audit.list(limit: limit, offset: offset);
       final buffer = StringBuffer('userId;action;timestamp;details\n');
       for (final log in logs) {
-        final details = (log['details'] as Map?)?.entries
-                .map((e) => '${e.key}=${e.value}')
-                .join(', ') ??
-            '';
+        final details = (log['details_json'] as String?) ?? '';
         buffer.writeln(
-            '${log['userId'] ?? ''};${log['action'] ?? ''};${log['timestamp'] ?? ''};$details');
+            '${log['userId'] ?? ''};${log['action'] ?? ''};${log['id'] ?? ''};$details');
       }
       final filename = 'relatorio_auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
       return Response.ok(
@@ -1802,34 +1922,32 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('materiais.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: materiais.visualizar'});
       }
-      final materials = dataStore.materialsList;
-      final subjects = dataStore.listAllSubjects();
-      final subjectsMap = <String, String>{};
-      for (final s in subjects) {
-        subjectsMap['${s['id']}'] = s['name'] as String;
+      final allMaterials = materials.list();
+      final allSubjects = academic.listSubjects(limit: 1000);
+      final subjectsMap = <int, String>{};
+      for (final s in allSubjects) {
+        subjectsMap[s.id] = s.name;
       }
-      final usersById = <String, Map<String, dynamic>>{};
-      for (final u in dataStore.listUsers()) {
-        usersById[u['id'].toString()] = u;
+      final usersById = <int, String>{};
+      final allUsers = admin.listUsers(limit: 1000);
+      for (final u in allUsers) {
+        usersById[u.id] = u.name;
       }
-      final allVersions = dataStore.materialVersionsList;
-      final versionsCount = <String, int>{};
-      for (final v in allVersions) {
-        final matId = v['materialId']?.toString() ?? '';
-        versionsCount[matId] = (versionsCount[matId] ?? 0) + 1;
+      final versionsCount = <int, int>{};
+      for (final m in allMaterials) {
+        final vers = materials.versions(m.id);
+        versionsCount[m.id] = vers.length;
       }
       final buffer = StringBuffer('id;title;subject;category;teacher;status;total_versions;created_at\n');
-      for (final m in materials) {
-        final id = m['id'].toString();
-        final title = (m['title'] as String? ?? '').replaceAll(';', ' ');
-        final subjectId = m['subject_id']?.toString();
-        final subjectName = subjectId == null ? '' : (subjectsMap[subjectId] ?? '');
-        final category = m['category'] as String? ?? 'OUTRO';
-        final teacherId = m['teacher_user_id']?.toString();
-        final teacherName = teacherId == null ? '' : (usersById[teacherId]?['name'] ?? '');
-        final status = m['current_status'] as String? ?? 'AGUARDANDO_PROCESSAMENTO';
-        final totalVersions = versionsCount[id] ?? 0;
-        final createdAt = m['created_at'] as String? ?? '';
+      for (final m in allMaterials) {
+        final id = m.id.toString();
+        final title = m.title.replaceAll(';', ' ');
+        final subjectName = subjectsMap[m.subjectId] ?? '';
+        final category = m.category;
+        final teacherName = usersById[m.teacherUserId] ?? '';
+        final status = m.currentStatus;
+        final totalVersions = versionsCount[m.id] ?? 0;
+        final createdAt = m.createdAt.toIso8601String();
         buffer.writeln('$id;$title;$subjectName;$category;$teacherName;$status;$totalVersions;$createdAt');
       }
       final filename = 'relatorio_acessibilidade_materiais.csv';
@@ -1854,14 +1972,15 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
-      final totalMaterials = dataStore.materialsList.length;
-      final approvedCount = dataStore.materialsList
-          .where((m) => (m['current_status'] as String?) == 'APROVADO' || (m['current_status'] as String?) == 'PUBLICADO')
-          .length;
-      final totalSubjectsCovered = dataStore.listCourseSubjects().length;
-      final totalRequests = dataStore.accessibilityRequestsList.length;
-      final sampleMaterials = dataStore.materialsList
-          .where((m) => (m['current_status'] as String?) == 'APROVADO' || (m['current_status'] as String?) == 'PUBLICADO' || (m['current_status'] as String?) == 'AGUARDANDO_REVISAO')
+      final allMaterials = materials.list();
+      final totalMaterials = allMaterials.length;
+      final approvedCount = allMaterials.where((m) => m.currentStatus == 'APROVADO' || m.currentStatus == 'PUBLICADO').length;
+      final allSubjects = academic.listSubjects(limit: 1000);
+      final totalSubjectsCovered = allSubjects.length;
+      final allRequests = reqNotif.listRequests(limit: 1000);
+      final totalRequests = allRequests.length;
+      final sampleMaterials = allMaterials
+          .where((m) => m.currentStatus == 'APROVADO' || m.currentStatus == 'PUBLICADO' || m.currentStatus == 'AGUARDANDO_REVISAO')
           .take(20)
           .toList();
       final html = StringBuffer();
@@ -1877,7 +1996,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       html.writeln('<h2>Materiais em destaque</h2>');
       html.writeln('<ul>');
       for (final m in sampleMaterials) {
-        html.writeln('<li>${m['id']} - ${m['title']} (status: ${m['current_status']})</li>');
+        html.writeln('<li>${m.id} - ${m.title} (status: ${m.currentStatus})</li>');
       }
       html.writeln('</ul>');
       html.writeln('</body></html>');
@@ -1898,7 +2017,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('processing_jobs.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: processing_jobs.gerenciar'});
       }
-      return _jsonResponse(200, <String, dynamic>{'jobs': dataStore.listProcessingJobs()});
+      return _jsonResponse(200, <String, dynamic>{'jobs': monitoring.listRecentJobs()});
     });
 
     // Backups
@@ -1913,7 +2032,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
-      return _jsonResponse(200, <String, dynamic>{'backups': dataStore.listBackups()});
+      return _jsonResponse(200, <String, dynamic>{'backups': monitoring.listBackups().map((b) => b.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/backups', (Request request) async {
@@ -1927,9 +2046,9 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('auditoria.visualizar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
       }
-      // Trigger backup via backup service
-      dataStore.addBackup('manual_backup_${DateTime.now().millisecondsSinceEpoch}.sqlite', 1024 * 1024 * 50);
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'message': 'Backup iniciado'});
+      // Trigger backup via monitoring service
+      final backup = await monitoring.createHotBackup(description: 'Manual backup', type: 'manual');
+      return _jsonResponse(201, <String, dynamic>{'success': true, 'message': 'Backup iniciado', 'backup': backup.toJson()});
     });
 
     // System Config
@@ -1944,7 +2063,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (identity?.user.can('configuracoes.gerenciar') != true) {
         return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
       }
-      return _jsonResponse(200, dataStore.getSystemConfig());
+      return _jsonResponse(200, <String, dynamic>{'config': monitoring.listConfig().map((c) => c.toJson()).toList()});
     });
 
     router.post('/api/v1/admin/system-config', (Request request) async {
@@ -1962,8 +2081,11 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       if (data == null) {
         return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
       }
-      dataStore.updateSystemConfig(data);
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'config': dataStore.getSystemConfig()});
+      // Update each config key
+      data.forEach((key, value) {
+        monitoring.setConfig(key.toString(), value.toString());
+      });
+      return _jsonResponse(200, <String, dynamic>{'success': true, 'config': monitoring.listConfig().map((c) => c.toJson()).toList()});
     });
 
     // ==================== ADMIN ROUTES END ====================
@@ -1981,7 +2103,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
     }
 
     final controller = StreamController<List<int>>();
-    late final StreamSubscription<Map<String, dynamic>> sub;
+    late final StreamSubscription<String> sub;
     late final Timer heartbeat;
 
     controller.add(
@@ -1990,7 +2112,7 @@ final userId = identity?.user.id.toString() ?? request.url.queryParameters['user
       ),
     );
 
-    sub = dataStore.notificationsStream.listen(
+    sub = notificationsStream.stream.listen(
       (event) {
         if (!controller.isClosed) {
           controller.add(utf8.encode('data: ${jsonEncode(event)}\n\n'));
