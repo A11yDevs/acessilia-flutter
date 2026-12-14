@@ -17,6 +17,7 @@ server/data/*
 
 # Scratch / runtime test artifacts (generated during tests - do not track)
 server/scratch/
+server/coverage/
 
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh
