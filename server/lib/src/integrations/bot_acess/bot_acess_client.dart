@@ -143,7 +143,7 @@ class BotAcessClient {
 
   Future<Map<String, dynamic>> _getWithRetry(Uri uri,
       {int maxRetries = 3}) async {
-    var lastException;
+    Object? lastException;
     for (var attempt = 0; attempt < maxRetries; attempt++) {
       try {
         final response = await _httpClient.get(uri, headers: _headers);
@@ -159,12 +159,12 @@ class BotAcessClient {
         }
       }
     }
-    throw lastException;
+    throw lastException!;
   }
 
   Future<Map<String, dynamic>> _postWithRetry(Uri uri,
       {required Map<String, dynamic> body, int maxRetries = 3}) async {
-    var lastException;
+    Object? lastException;
     for (var attempt = 0; attempt < maxRetries; attempt++) {
       try {
         final response =
@@ -181,7 +181,7 @@ class BotAcessClient {
         }
       }
     }
-    throw lastException;
+    throw lastException!;
   }
 
   Map<String, dynamic> _parseResponse(http.Response response) {
