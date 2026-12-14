@@ -3,7 +3,7 @@
   "info": {
     "title": "Acessília SDUI API",
     "description": "API Server-Driven UI (SDUI) com Remote Flutter Widgets (RFW) para o sistema Acessília. Conforme LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015) e WCAG 2.2 AAA.",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "contact": {
       "name": "Entre em contato com o projeto através do site acessilia.org"
     },
@@ -36,8 +36,8 @@
                   "type": "object",
                   "properties": {
                     "status": { "type": "string", "example": "ok" },
-                    "uptime": { "type": "string" },
-                    "gitCommit": { "type": "string" },
+                    "service": { "type": "string", "example": "acessilia-rfw-server" },
+                    "commit": { "type": "string" },
                     "buildTime": { "type": "string" }
                   }
                 }
@@ -49,12 +49,49 @@
     },
     "/healthz": {
       "get": {
-        "summary": "Health check simplificado",
+        "summary": "Health check completo com status de banco e core",
         "tags": ["Health"],
         "responses": {
           "200": {
-            "description": "OK",
-            "content": { "text/plain": { "schema": { "type": "string", "example": "ok" } } }
+            "description": "Sistema saudável",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "enum": ["ok", "degraded"] },
+                    "service": { "type": "string" },
+                    "uptimeSeconds": { "type": "integer" },
+                    "database": {
+                      "type": "object",
+                      "properties": {
+                        "status": { "type": "string", "enum": ["ok", "error"] },
+                        "driver": { "type": "string", "example": "sqlite" },
+                        "path": { "type": "string" }
+                      }
+                    },
+                    "core": {
+                      "type": "object",
+                      "properties": {
+                        "status": { "type": "string", "enum": ["configured", "not_configured"] },
+                        "url": { "type": "string", "nullable": true }
+                      }
+                    },
+                    "timestamp": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sistema degradado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -93,9 +130,49 @@
         }
       }
     },
+    "/api/v1/actions/submit": {
+      "post": {
+        "summary": "Submete formulário de feedback/contato",
+        "tags": ["SDUI / RFW"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "message"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "message": { "type": "string" },
+                  "highContrast": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Feedback recebido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "received": { "type": "object" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "422": { "description": "Dados inválidos" }
+        }
+      }
+    },
     "/api/v1/actions/login": {
       "post": {
-        "summary": "Autenticação de usuário",
+        "summary": "Autenticação de usuário (API token)",
         "tags": ["Auth"],
         "requestBody": {
           "required": true,
@@ -120,14 +197,88 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "ok": { "type": "boolean" },
                     "token": { "type": "string" },
-                    "user": { "type": "object" }
+                    "userId": { "type": "string" },
+                    "userName": { "type": "string" },
+                    "email": { "type": "string" },
+                    "role": { "type": "string" },
+                    "message": { "type": "string" }
                   }
                 }
               }
             }
           },
-          "401": { "description": "Credenciais inválidas" }
+          "401": { "description": "Credenciais inválidas" },
+          "422": { "description": "Dados inválidos" }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Autenticação de usuário (sessão/cookie)",
+        "tags": ["Auth"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "format": "password" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login realizado com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "token": { "type": "string" },
+                    "userId": { "type": "string" },
+                    "userName": { "type": "string" },
+                    "email": { "type": "string" },
+                    "role": { "type": "string" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Credenciais inválidas" },
+          "422": { "description": "Dados inválidos" }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "summary": "Logout do usuário autenticado",
+        "tags": ["Auth"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Logout realizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autenticado" }
         }
       }
     },
@@ -144,10 +295,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "integer" },
+                    "success": { "type": "boolean" },
+                    "userId": { "type": "string" },
                     "name": { "type": "string" },
                     "email": { "type": "string" },
-                    "roles": { "type": "array", "items": { "type": "string" } }
+                    "role": { "type": "string" },
+                    "csrfToken": { "type": "string" },
+                    "user": { "$ref": "#/components/schemas/User" }
                   }
                 }
               }
@@ -157,14 +311,1303 @@
         }
       }
     },
+    "/login": {
+      "get": {
+        "summary": "Página de login web",
+        "tags": ["Auth"],
+        "responses": {
+          "200": {
+            "description": "Página HTML de login",
+            "content": {
+              "text/html": {
+                "schema": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Login via formulário web (cookie session)",
+        "tags": ["Auth"],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "format": "password" }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "format": "password" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "302": { "description": "Redirect para /login?status=ok ou /login?error=invalid" },
+          "200": {
+            "description": "Resposta JSON (quando não é form)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "token": { "type": "string" },
+                    "userId": { "type": "string" },
+                    "userName": { "type": "string" },
+                    "email": { "type": "string" },
+                    "role": { "type": "string" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logout": {
+      "post": {
+        "summary": "Logout via formulário web",
+        "tags": ["Auth"],
+        "responses": {
+          "302": { "description": "Redirect para /login" },
+          "200": {
+            "description": "Resposta JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios": {
+      "get": {
+        "summary": "Lista todos os usuários",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de usuários",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/User" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: usuarios.visualizar" }
+        }
+      },
+      "post": {
+        "summary": "Cria novo usuário",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "roleCode": { "type": "string", "example": "DISCENTE" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuário criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "userId": { "type": "string" },
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "role": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: usuarios.criar" }
+        }
+      }
+    },
+    "/api/v1/usuarios/preferencias": {
+      "get": {
+        "summary": "Obtém preferências do usuário",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "userId", "in": "query", "schema": { "type": "integer" }, "description": "Obrigatório se não autenticado via sessão" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferências do usuário",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserPreferences" }
+              }
+            }
+          },
+          "400": { "description": "userId é obrigatório" },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Salva preferências do usuário",
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "userId", "in": "query", "schema": { "type": "integer" }, "description": "Obrigatório se não autenticado via sessão" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserPreferences" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preferências salvas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "preferences": { "$ref": "#/components/schemas/UserPreferences" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "userId é obrigatório ou JSON inválido" },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/academic/courses": {
+      "get": {
+        "summary": "Lista cursos",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "departmentId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de cursos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "courses": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Course" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada" }
+        }
+      },
+      "post": {
+        "summary": "Cria novo curso",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["departmentId", "code", "name"],
+                "properties": {
+                  "departmentId": { "type": "integer" },
+                  "code": { "type": "string" },
+                  "name": { "type": "string" },
+                  "modality": { "type": "string", "enum": ["PRESENCIAL", "EAD", "HIBRIDO"], "default": "PRESENCIAL" },
+                  "durationSemesters": { "type": "integer", "default": 8 },
+                  "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"], "default": "ACTIVE" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Curso criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/courses/{id}": {
+      "get": {
+        "summary": "Busca curso por ID",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Curso encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "course": { "$ref": "#/components/schemas/Course" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Curso não encontrado" },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "put": {
+        "summary": "Atualiza curso",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": { "type": "string" },
+                  "name": { "type": "string" },
+                  "modality": { "type": "string", "enum": ["PRESENCIAL", "EAD", "HIBRIDO"] },
+                  "durationSemesters": { "type": "integer" },
+                  "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Curso atualizado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      },
+      "delete": {
+        "summary": "Remove curso",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Curso removido", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/subjects": {
+      "get": {
+        "summary": "Lista disciplinas",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "departmentId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de disciplinas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "subjects": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Subject" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: disciplinas.visualizar" }
+        }
+      },
+      "post": {
+        "summary": "Cria nova disciplina",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["departmentId", "code", "name"],
+                "properties": {
+                  "departmentId": { "type": "integer" },
+                  "code": { "type": "string" },
+                  "name": { "type": "string" },
+                  "description": { "type": "string" },
+                  "workloadHours": { "type": "integer", "default": 60 },
+                  "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"], "default": "ACTIVE" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Disciplina criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: disciplinas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/departments": {
+      "get": {
+        "summary": "Lista departamentos",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "campusId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de departamentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "departments": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Department" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/academic/course-subjects": {
+      "get": {
+        "summary": "Lista matriz curricular (curso-disciplina)",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "subjectId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Itens da matriz curricular",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/CourseSubject" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Adiciona disciplina à matriz curricular",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["courseId", "subjectId"],
+                "properties": {
+                  "courseId": { "type": "integer" },
+                  "subjectId": { "type": "integer" },
+                  "recommendedSemester": { "type": "integer", "default": 1 },
+                  "isMandatory": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Item adicionado à matriz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/periods": {
+      "get": {
+        "summary": "Lista períodos letivos",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "institutionId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "isActive", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de períodos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "periods": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AcademicPeriod" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Cria novo período letivo",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["institutionId", "code", "startDate", "endDate"],
+                "properties": {
+                  "institutionId": { "type": "integer" },
+                  "code": { "type": "string" },
+                  "startDate": { "type": "string", "format": "date-time" },
+                  "endDate": { "type": "string", "format": "date-time" },
+                  "isActive": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Período criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/classes": {
+      "get": {
+        "summary": "Lista turmas",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "subjectId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "academicPeriodId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de turmas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "classes": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Class" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.visualizar" }
+        }
+      },
+      "post": {
+        "summary": "Cria nova turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["courseId", "subjectId", "academicPeriodId", "code"],
+                "properties": {
+                  "courseId": { "type": "integer" },
+                  "subjectId": { "type": "integer" },
+                  "academicPeriodId": { "type": "integer" },
+                  "code": { "type": "string" },
+                  "location": { "type": "string" },
+                  "scheduleDescription": { "type": "string" },
+                  "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"], "default": "ACTIVE" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Turma criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/classes/{id}": {
+      "get": {
+        "summary": "Busca detalhes da turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes da turma",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "class": { "$ref": "#/components/schemas/ClassDetail" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Turma não encontrada" },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "put": {
+        "summary": "Atualiza turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": { "type": "string" },
+                  "location": { "type": "string" },
+                  "scheduleDescription": { "type": "string" },
+                  "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Turma atualizada", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      },
+      "delete": {
+        "summary": "Remove turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Turma removida", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/classes/{id}/teachers": {
+      "post": {
+        "summary": "Atribui professor à turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["teacherUserId"],
+                "properties": {
+                  "teacherUserId": { "type": "integer" },
+                  "roleInClass": { "type": "string", "enum": ["TITULAR", "SUBSTITUTO", "AUXILIAR"], "default": "TITULAR" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Professor atribuído", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/classes/{id}/teachers/{teacherId}": {
+      "delete": {
+        "summary": "Remove professor da turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "teacherId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Professor removido", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/classes/{id}/monitors": {
+      "post": {
+        "summary": "Atribui monitor à turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["monitorUserId"],
+                "properties": {
+                  "monitorUserId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Monitor atribuído", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: turmas.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/enroll": {
+      "post": {
+        "summary": "Realiza matrícula de aluno em turma",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["classId", "studentUserId"],
+                "properties": {
+                  "classId": { "type": "integer" },
+                  "studentUserId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Matrícula realizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "delete": {
+        "summary": "Remove matrícula de aluno",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["classId", "studentUserId"],
+                "properties": {
+                  "classId": { "type": "integer" },
+                  "studentUserId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matrícula removida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "message": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/academic/enrollments": {
+      "get": {
+        "summary": "Lista matrículas",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "studentUserId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "classId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de matrículas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "enrollments": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Enrollment" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: usuarios.visualizar" }
+        }
+      }
+    },
+    "/api/v1/academic/teacher-profiles": {
+      "get": {
+        "summary": "Lista perfis docentes",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "departmentId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de perfis docentes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "profiles": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/TeacherProfile" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Cria ou atualiza perfil docente",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userId", "departmentId"],
+                "properties": {
+                  "userId": { "type": "integer" },
+                  "departmentId": { "type": "integer" },
+                  "academicTitle": { "type": "string" },
+                  "officeLocation": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Perfil criado/atualizado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/teacher-profiles/{userId}": {
+      "get": {
+        "summary": "Busca perfil docente por usuário",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "userId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfil docente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "profile": { "$ref": "#/components/schemas/TeacherProfile" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Perfil não encontrado" },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/academic/student-profiles": {
+      "get": {
+        "summary": "Lista perfis de estudantes",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "courseId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de perfis de estudantes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "profiles": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/StudentProfile" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Cria ou atualiza perfil de estudante",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userId", "courseId", "entryPeriodId"],
+                "properties": {
+                  "userId": { "type": "integer" },
+                  "courseId": { "type": "integer" },
+                  "entryPeriodId": { "type": "integer" },
+                  "currentSemester": { "type": "integer", "default": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Perfil criado/atualizado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: cursos.gerenciar" }
+        }
+      }
+    },
+    "/api/v1/academic/accessibility-preferences/{userId}": {
+      "get": {
+        "summary": "Obtém preferências de acessibilidade do usuário",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "userId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferências de acessibilidade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "preferences": { "$ref": "#/components/schemas/AccessibilityPreferences" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Preferências não encontradas" },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Salva preferências de acessibilidade do usuário",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "userId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "preferredFormat": { "type": "string", "default": "html" },
+                  "neededAssistiveTech": { "type": "string" },
+                  "authorizedObservations": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Preferências salvas", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/academic/institutions": {
+      "get": {
+        "summary": "Lista instituições (endpoint acadêmico)",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de instituições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "institutions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Institution" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Cria instituição (endpoint acadêmico)",
+        "tags": ["Academic"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["departmentId", "code", "name"],
+                "properties": {
+                  "departmentId": { "type": "integer" },
+                  "code": { "type": "string" },
+                  "name": { "type": "string" },
+                  "modality": { "type": "string", "default": "PRESENCIAL" },
+                  "durationSemesters": { "type": "integer", "default": 8 },
+                  "status": { "type": "string", "default": "ACTIVE" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Instituição criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: instituicoes.gerenciar" }
+        }
+      }
+    },
     "/api/v1/materials": {
       "get": {
-        "summary": "Lista materiais (acessibilidade)",
+        "summary": "Lista materiais (compatibilidade RFW - sem auth)",
+        "tags": ["Materials"],
+        "responses": {
+          "200": {
+            "description": "Lista de materiais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materials": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Material" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload de material (multipart/form-data) - Phase 2",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file", "title", "category"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "title": { "type": "string" },
+                  "category": { "type": "string" },
+                  "description": { "type": "string" },
+                  "subjectId": { "type": "integer" },
+                  "classId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Material enviado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "material": { "$ref": "#/components/schemas/Material" },
+                    "version": { "$ref": "#/components/schemas/MaterialVersion" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Erro no upload" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.enviar" }
+        }
+      }
+    },
+    "/api/v1/materials": {
+      "get": {
+        "summary": "Lista materiais com filtros (Phase 2 - com auth)",
         "tags": ["Materials"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "status", "in": "query", "schema": { "type": "string" } },
           { "name": "subjectId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "classId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "teacherId", "in": "query", "schema": { "type": "integer" } },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
           { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
         ],
@@ -185,38 +1628,42 @@
                 }
               }
             }
-          }
-        }
-      },
-      "post": {
-        "summary": "Cria novo material",
-        "tags": ["Materials"],
-        "security": [{ "bearerAuth": [] }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/MaterialCreate" }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Material criado",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Material" }
-              }
-            }
           },
-          "400": { "description": "Dados inválidos" },
-          "403": { "description": "Sem permissão" }
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.visualizar" }
         }
       }
     },
     "/api/v1/materials/{id}": {
       "get": {
-        "summary": "Busca material por ID",
+        "summary": "Busca detalhes do material (compatibilidade - sem auth)",
+        "tags": ["Materials"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do material",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materialId": { "type": "integer" },
+                    "title": { "type": "string" },
+                    "description": { "type": "string" },
+                    "status": { "type": "string" },
+                    "htmlContent": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "Material não encontrado" }
+        }
+      },
+      "get": {
+        "summary": "Busca detalhes do material com verificação de escopo (Phase 2)",
         "tags": ["Materials"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
@@ -224,20 +1671,224 @@
         ],
         "responses": {
           "200": {
-            "description": "Material encontrado",
+            "description": "Detalhes do material",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Material" }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "material": { "$ref": "#/components/schemas/Material" }
+                  }
+                }
               }
             }
           },
+          "400": { "description": "ID inválido" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem acesso a este material" },
           "404": { "description": "Material não encontrado" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/versions": {
+      "get": {
+        "summary": "Lista versões do material (compatibilidade)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versões do material",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materialId": { "type": "integer" },
+                    "versions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/MaterialVersion" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "ID inválido" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.visualizar" }
+        }
+      },
+      "get": {
+        "summary": "Lista versões do material com verificação de escopo (Phase 2)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versões do material",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "versions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/MaterialVersion" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "ID inválido" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem acesso a este material" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/diff": {
+      "get": {
+        "summary": "Diff entre versões do material (placeholder)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "v1", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "v2", "in": "query", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diff (funcionalidade a ser implementada)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "materialId": { "type": "integer" },
+                    "v1": { "type": "integer" },
+                    "v2": { "type": "integer" },
+                    "diff": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Parâmetros inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem acesso a este material" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/tts/chunks": {
+      "get": {
+        "summary": "Chunks de texto para TTS do material",
+        "tags": ["Materials", "Accessibility"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chunks de texto para TTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materialId": { "type": "integer" },
+                    "totalChunks": { "type": "integer" },
+                    "chunks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": { "type": "integer" },
+                          "text": { "type": "string" }
+                        }
+                      }
+                    },
+                    "voices": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "ID inválido" },
+          "404": { "description": "Material não encontrado" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/tts/audio": {
+      "get": {
+        "summary": "Síntese de áudio (TTS) de um material",
+        "tags": ["Materials", "Accessibility"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "text", "in": "query", "schema": { "type": "string" } },
+          { "name": "voice", "in": "query", "schema": { "type": "string", "default": "pt_BR-cadu-medium" } },
+          { "name": "rate", "in": "query", "schema": { "type": "number", "default": 1.0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Áudio WAV",
+            "content": {
+              "audio/wav": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "ID inválido ou nenhum texto para síntese" },
+          "404": { "description": "Material não encontrado" },
+          "500": { "description": "Falha ao sintetizar áudio" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/processed": {
+      "get": {
+        "summary": "Retorna HTML processado (acessível) de um material",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML processado enriquecido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materialId": { "type": "integer" },
+                    "versionId": { "type": "integer" },
+                    "versionNumber": { "type": "integer" },
+                    "versionType": { "type": "string" },
+                    "html": { "type": "string" },
+                    "meta": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "ID inválido" },
+          "404": { "description": "Nenhuma versão processada encontrada" },
+          "401": { "description": "Não autorizado" }
         }
       }
     },
     "/api/v1/materials/{id}/download": {
       "get": {
-        "summary": "Download do material em formato acessível",
+        "summary": "Download do material em formato acessível (compatibilidade)",
         "tags": ["Materials"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
@@ -247,33 +1898,447 @@
         "responses": {
           "200": {
             "description": "Arquivo do material",
-            "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "materialId": { "type": "integer" },
+                    "format": { "type": "string" },
+                    "contentType": { "type": "string" },
+                    "body": { "type": "string" }
+                  }
+                }
+              }
+            }
           },
+          "400": { "description": "ID inválido" },
           "404": { "description": "Material não encontrado" }
         }
-      }
-    },
-    "/api/v1/materials/{id}/tts/chunks": {
+      },
       "get": {
-        "summary": "Chunk de áudio TTS para leitura acessível",
-        "tags": ["Materials", "Accessibility"],
+        "summary": "Download multi-formato do material (Phase 2)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
-          { "name": "chunk", "in": "query", "required": true, "schema": { "type": "integer" } }
+          { "name": "format", "in": "query", "schema": { "type": "string", "default": "html" } }
         ],
         "responses": {
           "200": {
-            "description": "Chunk de áudio MP3",
-            "content": { "audio/mpeg": { "schema": { "type": "string", "format": "binary" } } }
+            "description": "Arquivo do material",
+            "content": {
+              "application/octet-stream": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "ID inválido ou formato inválido" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem acesso a este material" },
+          "501": { "description": "Formato não implementado" },
+          "500": { "description": "Erro ao gerar download" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/process": {
+      "post": {
+        "summary": "Dispara processamento de material no Core (bot-acess)",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["documentId", "filePath", "mimeType"],
+                "properties": {
+                  "documentId": { "type": "string" },
+                  "filePath": { "type": "string" },
+                  "mimeType": { "type": "string" }
+                }
+              }
+            }
           }
+        },
+        "responses": {
+          "200": {
+            "description": "Job disparado",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "404": { "description": "Material não encontrado" },
+          "409": { "description": "Job já em andamento" },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/alt-texts/{versionId}": {
+      "post": {
+        "summary": "Atualiza alt-text de uma versão",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "versionId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["altTextId"],
+                "properties": {
+                  "altTextId": { "type": "integer" },
+                  "humanReviewedAlt": { "type": "string" },
+                  "status": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Alt-text atualizado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" }, "message": { "type": "string" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.alt_texts" }
+        }
+      }
+    },
+    "/api/v1/materials/{id}/feedback": {
+      "post": {
+        "summary": "Adiciona feedback ao material",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["issueType", "description"],
+                "properties": {
+                  "issueType": { "type": "string" },
+                  "description": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Feedback criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "feedbackId": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Apenas alunos podem enviar feedback" }
+        }
+      }
+    },
+    "/api/v1/materials/feedbacks/{feedbackId}/status": {
+      "post": {
+        "summary": "Atualiza status do feedback",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "feedbackId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Status atualizado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" }, "message": { "type": "string" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.feedbacks" }
+        }
+      }
+    },
+    "/api/v1/materials/bulk": {
+      "post": {
+        "summary": "Ações em lote nos materiais",
+        "tags": ["Materials"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialIds", "action"],
+                "properties": {
+                  "materialIds": {
+                    "type": "array",
+                    "items": { "type": "integer" }
+                  },
+                  "action": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ação em lote realizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "affected": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Sem permissão: materiais.bulk" }
+        }
+      }
+    },
+    "/api/v1/tts/synthesize": {
+      "get": {
+        "summary": "Síntese de fala (TTS) de texto livre (GET)",
+        "tags": ["Materials", "Accessibility"],
+        "parameters": [
+          { "name": "text", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "voice", "in": "query", "schema": { "type": "string", "default": "pt_BR-cadu-medium" } },
+          { "name": "rate", "in": "query", "schema": { "type": "number", "default": 1.0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Áudio WAV",
+            "content": {
+              "audio/wav": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "Nenhum texto fornecido" },
+          "500": { "description": "Falha ao sintetizar áudio" }
+        }
+      },
+      "post": {
+        "summary": "Síntese de fala (TTS) de texto livre (POST)",
+        "tags": ["Materials", "Accessibility"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                  "text": { "type": "string" },
+                  "voice": { "type": "string", "default": "pt_BR-cadu-medium" },
+                  "rate": { "type": "number", "default": 1.0 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Áudio WAV",
+            "content": {
+              "audio/wav": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "Nenhum texto fornecido" },
+          "500": { "description": "Falha ao sintetizar áudio" }
+        }
+      }
+    },
+    "/api/v1/solicitacoes": {
+      "get": {
+        "summary": "Lista solicitações de acessibilidade",
+        "tags": ["Accessibility Requests"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "userId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de solicitações",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "solicitacoes": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AccessibilityRequest" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      },
+      "post": {
+        "summary": "Cria solicitação de acessibilidade",
+        "tags": ["Accessibility Requests"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialId", "tipo", "descricao"],
+                "properties": {
+                  "materialId": { "type": "integer" },
+                  "tipo": { "type": "string" },
+                  "descricao": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitação criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: solicitacoes.criar" }
+        }
+      }
+    },
+    "/api/v1/solicitacoes/{id}": {
+      "get": {
+        "summary": "Busca solicitação por ID",
+        "tags": ["Accessibility Requests"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes da solicitação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "solicitacao": { "$ref": "#/components/schemas/AccessibilityRequest" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "404": { "description": "Solicitação não encontrada" }
+        }
+      },
+      "put": {
+        "summary": "Atualiza solicitação",
+        "tags": ["Accessibility Requests"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string" },
+                  "resposta": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Solicitação atualizada", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: solicitacoes.gerenciar" },
+          "404": { "description": "Solicitação não encontrada" }
+        }
+      },
+      "delete": {
+        "summary": "Exclui solicitação",
+        "tags": ["Accessibility Requests"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Solicitação excluída", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: solicitacoes.gerenciar" },
+          "404": { "description": "Solicitação não encontrada" }
         }
       }
     },
     "/api/v1/reviews": {
       "get": {
-        "summary": "Lista revisões de materiais",
+        "summary": "Lista revisões (com filtros)",
         "tags": ["Reviews"],
         "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "materialId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "revisorId", "in": "query", "schema": { "type": "integer" } }
+        ],
         "responses": {
           "200": {
             "description": "Lista de revisões",
@@ -291,11 +2356,14 @@
                 }
               }
             }
-          }
+          },
+          "401": { "description": "Não autorizado" }
         }
-      },
+      }
+    },
+    "/api/v1/reviews/iniciar": {
       "post": {
-        "summary": "Inicia uma revisão de material",
+        "summary": "Inicia revisão de material",
         "tags": ["Reviews"],
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
@@ -304,11 +2372,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["materialVersionId", "reviewerUserId"],
+                "required": ["materialId", "versionId"],
                 "properties": {
-                  "materialVersionId": { "type": "integer" },
-                  "reviewerUserId": { "type": "integer" },
-                  "notes": { "type": "string" }
+                  "materialId": { "type": "integer" },
+                  "versionId": { "type": "integer" }
                 }
               }
             }
@@ -319,17 +2386,26 @@
             "description": "Revisão iniciada",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Review" }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "review": { "$ref": "#/components/schemas/Review" }
+                  }
+                }
               }
             }
           },
-          "409": { "description": "Já existe revisão em andamento" }
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: revisao.iniciar" },
+          "409": { "description": "Revisão já em andamento" }
         }
       }
     },
     "/api/v1/reviews/{id}/concluir": {
       "post": {
-        "summary": "Conclui uma revisão",
+        "summary": "Conclui revisão com decisão",
         "tags": ["Reviews"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
@@ -341,10 +2417,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["status", "notes"],
+                "required": ["decision"],
                 "properties": {
-                  "status": { "type": "string", "enum": ["APROVADO", "REPROVADO", "CORRECAO_SOLICITADA"] },
-                  "notes": { "type": "string" }
+                  "decision": { "type": "string", "enum": ["APPROVED", "REJECTED", "NEEDS_CHANGES"] },
+                  "observations": { "type": "string" }
                 }
               }
             }
@@ -355,31 +2431,41 @@
             "description": "Revisão concluída",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Review" }
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "review": { "$ref": "#/components/schemas/Review" }
+                  }
+                }
               }
             }
-          }
+          },
+          "400": { "description": "Decisão inválida" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: revisao.concluir" },
+          "404": { "description": "Revisão não encontrada" },
+          "409": { "description": "Revisão já concluída" }
         }
       }
     },
-    "/api/v1/certificates/generate": {
+    "/api/v1/reviews/{id}/comentarios": {
       "post": {
-        "summary": "Gera certificado de conformidade (LBI Art. 67)",
-        "tags": ["Certificates"],
+        "summary": "Adiciona comentário à revisão",
+        "tags": ["Reviews"],
         "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["materialId", "materialVersionId", "reviewId"],
+                "required": ["comment"],
                 "properties": {
-                  "materialId": { "type": "integer" },
-                  "materialVersionId": { "type": "integer" },
-                  "reviewId": { "type": "integer" },
-                  "reviewerUserId": { "type": "integer" },
-                  "validityDays": { "type": "integer", "default": 365 }
+                  "comment": { "type": "string" }
                 }
               }
             }
@@ -387,92 +2473,33 @@
         },
         "responses": {
           "201": {
-            "description": "Certificado gerado",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Certificate" }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/certificates/validate/{hash}": {
-      "get": {
-        "summary": "Valida certificado por hash (público)",
-        "tags": ["Certificates"],
-        "parameters": [
-          { "name": "hash", "in": "path", "required": true, "schema": { "type": "string" } }
-        ],
-        "responses": {
-          "200": {
-            "description": "Certificado válido",
+            "description": "Comentário adicionado",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "valid": { "type": "boolean", "example": true },
-                    "hash": { "type": "string" },
-                    "certificate": { "$ref": "#/components/schemas/Certificate" }
+                    "success": { "type": "boolean" },
+                    "commentId": { "type": "integer" }
                   }
                 }
               }
             }
           },
-          "404": {
-            "description": "Certificado inválido ou não encontrado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "valid": { "type": "boolean", "example": false },
-                    "error": { "type": "string" }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/certificados/{hash}": {
-      "get": {
-        "summary": "Página pública de validação de certificado",
-        "tags": ["Certificates"],
-        "parameters": [
-          { "name": "hash", "in": "path", "required": true, "schema": { "type": "string" } }
-        ],
-        "responses": {
-          "200": {
-            "description": "Dados do certificado para página pública",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "certificate": { "$ref": "#/components/schemas/Certificate" },
-                    "validation": { "type": "object" },
-                    "qrCodeUrl": { "type": "string" }
-                  }
-                }
-              }
-            }
-          }
+          "400": { "description": "Comentário obrigatório" },
+          "401": { "description": "Não autorizado" },
+          "404": { "description": "Revisão não encontrada" }
         }
       }
     },
     "/api/v1/certificates": {
       "get": {
-        "summary": "Lista certificados",
+        "summary": "Lista certificados (com filtros)",
         "tags": ["Certificates"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "materialId", "in": "query", "schema": { "type": "integer" } },
           { "name": "status", "in": "query", "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200 } },
-          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+          { "name": "materialId", "in": "query", "schema": { "type": "integer" } }
         ],
         "responses": {
           "200": {
@@ -491,7 +2518,87 @@
                 }
               }
             }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/certificates/generate": {
+      "post": {
+        "summary": "Gera certificado para material aprovado",
+        "tags": ["Certificates"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialId", "versionId"],
+                "properties": {
+                  "materialId": { "type": "integer" },
+                  "versionId": { "type": "integer" }
+                }
+              }
+            }
           }
+        },
+        "responses": {
+          "201": {
+            "description": "Certificado gerado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "certificate": { "$ref": "#/components/schemas/Certificate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Material não aprovado ou revisão pendente" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: certificados.gerar" },
+          "404": { "description": "Material ou versão não encontrado" }
+        }
+      }
+    },
+    "/api/v1/certificates/validate": {
+      "post": {
+        "summary": "Valida certificado por token",
+        "tags": ["Certificates"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token"],
+                "properties": {
+                  "token": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado da validação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "valid": { "type": "boolean" },
+                    "certificate": { "$ref": "#/components/schemas/Certificate" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Token obrigatório" }
         }
       }
     },
@@ -508,37 +2615,34 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": { "type": "boolean" },
-                    "stats": {
-                      "type": "object",
-                      "properties": {
-                        "total": { "type": "integer" },
-                        "valid": { "type": "integer" },
-                        "expired": { "type": "integer" },
-                        "revoked": { "type": "integer" }
-                      }
-                    }
+                    "total": { "type": "integer" },
+                    "active": { "type": "integer" },
+                    "revoked": { "type": "integer" },
+                    "expired": { "type": "integer" }
                   }
                 }
               }
             }
-          }
+          },
+          "401": { "description": "Não autorizado" }
         }
       }
     },
     "/api/v1/certificates/{id}/revoke": {
       "post": {
-        "summary": "Revoga um certificado",
+        "summary": "Revoga certificado",
         "tags": ["Certificates"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": ["reason"],
                 "properties": {
                   "reason": { "type": "string" }
                 }
@@ -547,42 +2651,22 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Certificado revogado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": { "type": "boolean", "example": true }
-                  }
-                }
-              }
-            }
-          }
+          "200": { "description": "Certificado revogado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Motivo obrigatório" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: certificados.revogar" },
+          "404": { "description": "Certificado não encontrado" }
         }
       }
     },
     "/api/v1/certificates/{id}/renew": {
       "post": {
-        "summary": "Renova um certificado",
+        "summary": "Renova certificado",
         "tags": ["Certificates"],
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "additionalDays": { "type": "integer", "default": 365 }
-                }
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Certificado renovado",
@@ -591,7 +2675,69 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "success": { "type": "boolean", "example": true }
+                    "success": { "type": "boolean" },
+                    "certificate": { "$ref": "#/components/schemas/Certificate" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: certificados.renovar" },
+          "404": { "description": "Certificado não encontrado" }
+        }
+      }
+    },
+    "/api/v1/certificates/{id}/public": {
+      "get": {
+        "summary": "Página pública do certificado",
+        "tags": ["Certificates"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML da página pública",
+            "content": {
+              "text/html": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "404": { "description": "Certificado não encontrado" }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "Health check completo com DB e Core",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Status de saúde",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/healthz": {
+      "get": {
+        "summary": "Health check simplificado (k8s liveness/readiness)",
+        "tags": ["Monitoring"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" }
                   }
                 }
               }
@@ -600,39 +2746,84 @@
         }
       }
     },
-    "/api/v1/monitoring/health": {
+    "/api/v1/monitoring/jobs": {
       "get": {
-        "summary": "Status completo de monitoramento",
+        "summary": "Lista jobs de processamento",
         "tags": ["Monitoring"],
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
-            "description": "Sistema saudável",
+            "description": "Lista de jobs",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "success": { "type": "boolean" },
-                    "healthy": { "type": "boolean" },
-                    "checks": { "type": "object" }
+                    "jobs": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ProcessingJob" }
+                    }
                   }
                 }
               }
             }
           },
-          "503": { "description": "Sistema não saudável" }
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: monitoramento.jobs" }
         }
       }
     },
-    "/api/v1/monitoring/jobs/stats": {
+    "/api/v1/monitoring/jobs": {
+      "post": {
+        "summary": "Cria job de processamento",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["materialId", "versionId", "type"],
+                "properties": {
+                  "materialId": { "type": "integer" },
+                  "versionId": { "type": "integer" },
+                  "type": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Job criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "job": { "$ref": "#/components/schemas/ProcessingJob" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: monitoramento.jobs" }
+        }
+      }
+    },
+    "/api/v1/monitoring/database": {
       "get": {
-        "summary": "Estatísticas da fila de jobs",
+        "summary": "Estatísticas do banco de dados",
         "tags": ["Monitoring"],
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
-            "description": "Estatísticas de jobs",
+            "description": "Estatísticas do DB",
             "content": {
               "application/json": {
                 "schema": {
@@ -644,78 +2835,868 @@
                 }
               }
             }
-          }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: monitoramento.database" }
         }
       }
     },
-    "/api/v1/admin/institutions": {
+    "/api/v1/backups": {
       "get": {
-        "summary": "Lista instituições",
-        "tags": ["Admin"],
-        "security": [{ "bearerAuth": [] }]
-      }
-    },
-    "/api/v1/admin/roles": {
-      "get": {
-        "summary": "Lista papéis (RBAC)",
-        "tags": ["Admin"],
-        "security": [{ "bearerAuth": [] }]
-      }
-    },
-    "/api/v1/admin/users": {
-      "get": {
-        "summary": "Lista usuários",
-        "tags": ["Admin"],
-        "security": [{ "bearerAuth": [] }]
-      }
-    },
-    "/api/v1/admin/audit-logs": {
-      "get": {
-        "summary": "Logs de auditoria",
-        "tags": ["Admin"],
+        "summary": "Lista backups",
+        "tags": ["Monitoring"],
         "security": [{ "bearerAuth": [] }],
-        "parameters": [
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } },
-          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
-        ],
         "responses": {
           "200": {
-            "description": "Lista de logs de auditoria",
+            "description": "Lista de backups",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "success": { "type": "boolean" },
-                    "logs": { "type": "array" }
+                    "backups": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Backup" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: backups.visualizar" }
+        }
+      },
+      "post": {
+        "summary": "Cria backup manual",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": {
+            "description": "Backup criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "backup": { "$ref": "#/components/schemas/Backup" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: backups.criar" }
+        }
+      }
+    },
+    "/api/v1/system/config": {
+      "get": {
+        "summary": "Obtém configuração do sistema",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Configuração do sistema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "config": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: sistema.config" }
+        }
+      },
+      "post": {
+        "summary": "Atualiza configuração do sistema",
+        "tags": ["Monitoring"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": { "type": "string" },
+                  "value": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Configuração atualizada", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: sistema.config" }
+        }
+      }
+    },
+    "/api/v1/reports/auditoria.csv": {
+      "get": {
+        "summary": "Exporta logs de auditoria em CSV",
+        "tags": ["Reports"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV de auditoria",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: relatorios.auditoria" }
+        }
+      }
+    },
+    "/api/v1/reports/materiais.csv": {
+      "get": {
+        "summary": "Exporta materiais em CSV",
+        "tags": ["Reports"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV de materiais",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: relatorios.materiais" }
+        }
+      }
+    },
+    "/api/v1/reports/conformidade-lbi.html": {
+      "get": {
+        "summary": "Relatório HTML de conformidade LBI",
+        "tags": ["Reports"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "HTML de conformidade",
+            "content": {
+              "text/html": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: relatorios.lbi" }
+        }
+      }
+    },
+    "/api/v1/admin/institutions": {
+      "get": {
+        "summary": "Lista instituições (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de instituições",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "institutions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Institution" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.instituicoes" }
+        }
+      },
+      "post": {
+        "summary": "Cria instituição (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "code"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "code": { "type": "string" },
+                  "description": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Instituição criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.instituicoes" }
+        }
+      }
+    },
+    "/api/v1/admin/campuses": {
+      "get": {
+        "summary": "Lista campi (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de campi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "campuses": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Campus" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.campi" }
+        }
+      },
+      "post": {
+        "summary": "Cria campus (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["institutionId", "name", "code"],
+                "properties": {
+                  "institutionId": { "type": "integer" },
+                  "name": { "type": "string" },
+                  "code": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Campus criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.campi" }
+        }
+      }
+    },
+    "/api/v1/admin/departments": {
+      "get": {
+        "summary": "Lista departamentos (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de departamentos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "departments": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Department" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.departamentos" }
+        }
+      },
+      "post": {
+        "summary": "Cria departamento (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["campusId", "name", "code"],
+                "properties": {
+                  "campusId": { "type": "integer" },
+                  "name": { "type": "string" },
+                  "code": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Departamento criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.departamentos" }
+        }
+      }
+    },
+    "/api/v1/admin/roles": {
+      "get": {
+        "summary": "Lista roles (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de roles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "roles": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Role" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.roles" }
+        }
+      },
+      "post": {
+        "summary": "Cria role (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code", "name", "permissions"],
+                "properties": {
+                  "code": { "type": "string" },
+                  "name": { "type": "string" },
+                  "permissions": {
+                    "type": "array",
+                    "items": { "type": "string" }
                   }
                 }
               }
             }
           }
+        },
+        "responses": {
+          "201": {
+            "description": "Role criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.roles" }
+        }
+      }
+    },
+    "/api/v1/admin/permissions": {
+      "get": {
+        "summary": "Lista todas as permissões disponíveis (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de permissões",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "permissions": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.permissoes" }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "summary": "Lista usuários (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "role", "in": "query", "schema": { "type": "string" } },
+          { "name": "institutionId", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de usuários",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "users": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/User" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.usuarios" }
+        }
+      },
+      "post": {
+        "summary": "Cria usuário (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "name", "roleCode"],
+                "properties": {
+                  "email": { "type": "string" },
+                  "password": { "type": "string" },
+                  "name": { "type": "string" },
+                  "roleCode": { "type": "string" },
+                  "institutionId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuário criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "userId": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.usuarios" }
+        }
+      }
+    },
+    "/api/v1/admin/user-roles": {
+      "get": {
+        "summary": "Lista associações usuário-role (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lista de associações",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "userRoles": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/UserRole" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.user-roles" }
+        }
+      },
+      "post": {
+        "summary": "Associa usuário a role (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userId", "roleId"],
+                "properties": {
+                  "userId": { "type": "integer" },
+                  "roleId": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Associação criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "id": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.user-roles" }
+        }
+      }
+    },
+    "/api/v1/admin/user-roles/{id}": {
+      "delete": {
+        "summary": "Remove associação usuário-role (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Associação removida", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.user-roles" },
+          "404": { "description": "Associação não encontrada" }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Lista logs de auditoria (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "userId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "action", "in": "query", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logs de auditoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "logs": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AuditLog" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.audit-logs" }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs/csv": {
+      "get": {
+        "summary": "Exporta logs de auditoria em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV de auditoria",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.audit-logs" }
+        }
+      }
+    },
+    "/api/v1/admin/users/csv": {
+      "get": {
+        "summary": "Exporta usuários em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "CSV de usuários",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.usuarios" }
+        }
+      }
+    },
+    "/api/v1/admin/institutions/csv": {
+      "get": {
+        "summary": "Exporta instituições em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "CSV de instituições",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.instituicoes" }
+        }
+      }
+    },
+    "/api/v1/admin/campuses/csv": {
+      "get": {
+        "summary": "Exporta campi em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "CSV de campi",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.campi" }
+        }
+      }
+    },
+    "/api/v1/admin/departments/csv": {
+      "get": {
+        "summary": "Exporta departamentos em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "CSV de departamentos",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.departamentos" }
+        }
+      }
+    },
+    "/api/v1/admin/roles/csv": {
+      "get": {
+        "summary": "Exporta roles em CSV (Admin)",
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "CSV de roles",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" },
+          "403": { "description": "Permissão negada: admin.roles" }
         }
       }
     },
     "/api/v1/notifications/stream": {
       "get": {
-        "summary": "Stream de notificações SSE (heartbeat 30s)",
+        "summary": "Stream SSE de notificações em tempo real",
         "tags": ["Notifications"],
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "200": {
-            "description": "Stream SSE",
-            "content": { "text/event-stream": { "schema": { "type": "object" } } }
-          }
+            "description": "Event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "summary": "Lista notificações do usuário",
+        "tags": ["Notifications"],
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "unreadOnly", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de notificações",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "notifications": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Notification" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Não autorizado" }
         }
       }
     },
     "/api/v1/webhooks/bot-acess": {
       "post": {
-        "summary": "Webhook de conclusão de job (bot-acess)",
+        "summary": "Webhook de conclusão de job do bot-acess (idempotente)",
         "tags": ["Webhook"],
         "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["jobId", "status"],
+                "properties": {
+                  "jobId": { "type": "string" },
+                  "status": { "type": "string" },
+                  "result": { "type": "object" },
+                  "error": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "Job processado com sucesso" }
+          "200": { "description": "Webhook processado", "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" } } } } } },
+          "400": { "description": "Dados inválidos" },
+          "401": { "description": "Não autorizado (SDUI_WEBHOOK_TOKEN)" },
+          "409": { "description": "Job já processado (idempotente)" }
         }
       }
     }
@@ -730,45 +3711,345 @@
       }
     },
     "schemas": {
-      "Material": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded"] },
+          "service": { "type": "string" },
+          "uptimeSeconds": { "type": "integer" },
+          "database": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string" },
+              "driver": { "type": "string" },
+              "path": { "type": "string" }
+            }
+          },
+          "core": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string" },
+              "url": { "type": "string", "nullable": true }
+            }
+          },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RfwScreenPayload": {
+        "type": "object",
+        "required": ["screenId", "title", "rfwtxt", "initialData"],
+        "properties": {
+          "screenId": { "type": "string" },
+          "title": { "type": "string" },
+          "rfwtxt": { "type": "string" },
+          "initialData": { "type": "object" }
+        }
+      },
+      "SubmitResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "message": { "type": "string" },
+          "data": { "type": "object" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "default": false },
+          "error": { "type": "string" },
+          "code": { "type": "string" }
+        }
+      },
+      "User": {
         "type": "object",
         "properties": {
           "id": { "type": "integer" },
-          "subjectId": { "type": "integer" },
-          "classId": { "type": "integer" },
-          "teacherUserId": { "type": "integer" },
-          "title": { "type": "string" },
-          "description": { "type": "string" },
-          "category": { "type": "string" },
-          "currentStatus": { "type": "string" },
-          "publishAt": { "type": "string", "format": "date-time" },
+          "email": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "roleCode": { "type": "string" },
+          "institutionId": { "type": "integer" },
+          "campusId": { "type": "integer" },
+          "departmentId": { "type": "integer" },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
         }
       },
-      "MaterialCreate": {
+      "LoginRequest": {
         "type": "object",
-        "required": ["subjectId", "teacherUserId", "title", "category"],
+        "required": ["email", "password"],
         "properties": {
+          "email": { "type": "string" },
+          "password": { "type": "string" }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "token": { "type": "string" },
+          "user": { "$ref": "#/components/schemas/User" }
+        }
+      },
+      "Preferences": {
+        "type": "object",
+        "properties": {
+          "highContrast": { "type": "boolean", "default": false },
+          "fontSize": { "type": "integer", "default": 16, "minimum": 12, "maximum": 28 },
+          "dyslexiaFont": { "type": "boolean", "default": false },
+          "readingRuler": { "type": "boolean", "default": false },
+          "reducedMotion": { "type": "boolean", "default": false },
+          "screenReaderOptimized": { "type": "boolean", "default": false },
+          "ttsVoice": { "type": "string", "default": "pt_BR-cadu-medium" },
+          "ttsRate": { "type": "number", "default": 1.0, "minimum": 0.5, "maximum": 2.0 }
+        }
+      },
+      "Course": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "institutionId": { "type": "integer" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "modality": { "type": "string" },
+          "durationSemesters": { "type": "integer" },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Subject": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "departmentId": { "type": "integer" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "workloadHours": { "type": "integer" },
+          "isElective": { "type": "boolean" },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Department": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "campusId": { "type": "integer" },
+          "name": { "type": "string" },
+          "code": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AcademicPeriod": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "year": { "type": "integer" },
+          "semester": { "type": "integer" },
+          "startDate": { "type": "string", "format": "date" },
+          "endDate": { "type": "string", "format": "date" },
+          "enrollmentStart": { "type": "string", "format": "date" },
+          "enrollmentEnd": { "type": "string", "format": "date" },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Class": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
           "subjectId": { "type": "integer" },
+          "periodId": { "type": "integer" },
+          "teacherId": { "type": "integer" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "schedule": { "type": "string" },
+          "room": { "type": "string" },
+          "capacity": { "type": "integer" },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Enrollment": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "studentId": { "type": "integer" },
           "classId": { "type": "integer" },
-          "teacherUserId": { "type": "integer" },
+          "status": { "type": "string" },
+          "enrolledAt": { "type": "string", "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TeacherProfile": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "lattesUrl": { "type": "string" },
+          "specialties": { "type": "array", "items": { "type": "string" } },
+          "bio": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "StudentProfile": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "enrollmentNumber": { "type": "string" },
+          "courseId": { "type": "integer" },
+          "semester": { "type": "integer" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AccessibilityPreferences": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "integer" },
+          "highContrast": { "type": "boolean" },
+          "fontSize": { "type": "integer" },
+          "dyslexiaFont": { "type": "boolean" },
+          "readingRuler": { "type": "boolean" },
+          "reducedMotion": { "type": "boolean" },
+          "screenReaderOptimized": { "type": "boolean" },
+          "ttsVoice": { "type": "string" },
+          "ttsRate": { "type": "number" },
+          "authorizedObservations": { "type": "string" }
+        }
+      },
+      "Institution": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "code": { "type": "string" },
+          "description": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Campus": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "institutionId": { "type": "integer" },
+          "name": { "type": "string" },
+          "code": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Role": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "permissions": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UserRole": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "roleId": { "type": "integer" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "action": { "type": "string" },
+          "entity": { "type": "string" },
+          "entityId": { "type": "integer" },
+          "details": { "type": "object" },
+          "ip": { "type": "string" },
+          "userAgent": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Material": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
           "title": { "type": "string" },
           "description": { "type": "string" },
           "category": { "type": "string" },
-          "publishAt": { "type": "string", "format": "date-time" }
+          "status": { "type": "string" },
+          "subjectId": { "type": "integer" },
+          "classId": { "type": "integer" },
+          "teacherId": { "type": "integer" },
+          "originalFilename": { "type": "string" },
+          "originalPath": { "type": "string" },
+          "mimeType": { "type": "string" },
+          "fileSize": { "type": "integer" },
+          "checksum": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MaterialVersion": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "materialId": { "type": "integer" },
+          "versionNumber": { "type": "integer" },
+          "versionType": { "type": "string" },
+          "status": { "type": "string" },
+          "htmlPath": { "type": "string" },
+          "txtPath": { "type": "string" },
+          "pdfPath": { "type": "string" },
+          "pdfUaPath": { "type": "string" },
+          "mp3Path": { "type": "string" },
+          "altTextsPath": { "type": "string" },
+          "meta": { "type": "object" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AccessibilityRequest": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "materialId": { "type": "integer" },
+          "tipo": { "type": "string" },
+          "descricao": { "type": "string" },
+          "status": { "type": "string" },
+          "resposta": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
         }
       },
       "Review": {
         "type": "object",
         "properties": {
           "id": { "type": "integer" },
-          "materialVersionId": { "type": "integer" },
-          "reviewerUserId": { "type": "integer" },
-          "status": { "type": "string", "enum": ["EM_ANDAMENTO", "APROVADO", "REPROVADO", "CORRECAO_SOLICITADA"] },
-          "generalNotes": { "type": "string" },
+          "materialId": { "type": "integer" },
+          "versionId": { "type": "integer" },
+          "revisorId": { "type": "integer" },
+          "status": { "type": "string" },
+          "decision": { "type": "string" },
+          "observations": { "type": "string" },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true },
           "createdAt": { "type": "string", "format": "date-time" },
-          "finishedAt": { "type": "string", "format": "date-time" }
+          "updatedAt": { "type": "string", "format": "date-time" }
         }
       },
       "Certificate": {
@@ -776,30 +4057,74 @@
         "properties": {
           "id": { "type": "integer" },
           "materialId": { "type": "integer" },
-          "materialVersionId": { "type": "integer" },
-          "reviewId": { "type": "integer" },
-          "certificateHash": { "type": "string" },
-          "qrCodeUrl": { "type": "string" },
+          "versionId": { "type": "integer" },
+          "token": { "type": "string" },
           "status": { "type": "string" },
           "issuedAt": { "type": "string", "format": "date-time" },
-          "expiresAt": { "type": "string", "format": "date-time" },
-          "complianceMetadata": { "type": "object" },
-          "reviewerName": { "type": "string" },
-          "materialTitle": { "type": "string" }
+          "expiresAt": { "type": "string", "format": "date-time", "nullable": true },
+          "revokedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "revokeReason": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ProcessingJob": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "materialId": { "type": "integer" },
+          "versionId": { "type": "integer" },
+          "type": { "type": "string" },
+          "status": { "type": "string" },
+          "progress": { "type": "integer" },
+          "error": { "type": "string" },
+          "result": { "type": "object" },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Backup": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "filename": { "type": "string" },
+          "size": { "type": "integer" },
+          "status": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "message": { "type": "string" },
+          "data": { "type": "object" },
+          "read": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" }
         }
       }
     }
   },
   "tags": [
-    { "name": "Health", "description": "Health check" },
+    { "name": "Health", "description": "Health checks" },
     { "name": "SDUI / RFW", "description": "Templates de tela Server-Driven UI" },
     { "name": "Auth", "description": "Autenticação" },
+    { "name": "Users", "description": "Usuários e preferências" },
+    { "name": "Academic", "description": "Entidades acadêmicas (cursos, disciplinas, turmas, matrículas)" },
     { "name": "Materials", "description": "Materiais de acessibilidade" },
-    { "name": "Reviews", "description": "Revisões humanas" },
+    { "name": "Accessibility Requests", "description": "Solicitações de acessibilidade" },
+    { "name": "Reviews", "description": "Revisões humanas de materiais" },
     { "name": "Certificates", "description": "Certificados de conformidade de acessibilidade" },
-    { "name": "Monitoring", "description": "Monitoramento e backup" },
-    { "name": "Admin", "description": "Administração (RBAC)" },
-    { "name": "Notifications", "description": "Notificações SSE" },
-    { "name": "Webhook", "description": "Webhooks" }
+    { "name": "Monitoring", "description": "Monitoramento, jobs, backups, configuração" },
+    { "name": "Reports", "description": "Relatórios e exportações (CSV, HTML)" },
+    { "name": "Admin", "description": "Administração (RBAC, instituições, campi, departamentos, usuários, auditoria)" },
+    { "name": "Notifications", "description": "Notificações SSE e webhooks" },
+    { "name": "Webhook", "description": "Webhooks externos (bot-acess)" }
   ]
 }
