@@ -145,7 +145,7 @@ jobs:
         run: flutter pub get
       - name: Build Windows
         run: |
-          flutter build windows --release `
+          flutter build windows --release --no-tree-shake-icons `
             --build-name=${{ needs.version.outputs.version_name }} `
             --build-number=${{ needs.version.outputs.version_code }} `
             --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
