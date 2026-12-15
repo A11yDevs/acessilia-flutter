@@ -153,7 +153,8 @@ jobs:
       - name: Zip Windows build with version
         run: |
           $VERSION = "${{ needs.version.outputs.full_version }}"
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "acessilia-windows-v${VERSION}.zip"
+          cd build/windows/x64/runner/Release
+          Compress-Archive -Path * -DestinationPath "../../../../../acessilia-windows-v${VERSION}.zip"
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
