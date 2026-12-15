@@ -154,7 +154,7 @@ jobs:
         run: |
           $VERSION = "${{ needs.version.outputs.full_version }}"
           cd build/windows/x64/runner/Release
-          Compress-Archive -Path * -DestinationPath "../../../../../acessilia-windows-v${VERSION}.zip"
+          Compress-Archive -Path * -DestinationPath "../../../../acessilia-windows-v${VERSION}.zip"
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
