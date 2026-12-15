@@ -115,7 +115,8 @@ class RfwRepository {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:8080';
     }
-    return 'http://localhost:8080';
+    // Default to production URL for desktop (Windows, macOS, Linux) and iOS/web
+    return 'https://www.acessilia3.inf.ufg.br/app';
   }
 
   Future<RfwFetchResult> fetchScreen(
