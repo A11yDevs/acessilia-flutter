@@ -65,6 +65,7 @@ jobs:
     outputs:
       version_name: ${{ steps.set_version.outputs.version_name }}
       version_code: ${{ steps.set_version.outputs.version_code }}
+      full_version: ${{ steps.set_version.outputs.full_version }}
       tag_name: ${{ steps.set_version.outputs.tag_name }}
     steps:
       - uses: actions/checkout@v4
