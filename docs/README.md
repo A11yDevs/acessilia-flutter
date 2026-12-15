@@ -100,3 +100,18 @@ cd ..\app
 flutter analyze
 flutter test
 ```
+
+## Credenciais de Demonstração
+
+O sistema cria automaticamente 4 usuários de demonstração na primeira execução do servidor (seed idempotente). Todos usam a mesma senha:
+
+| Perfil | Nome | E-mail | Matrícula | Role |
+|--------|------|--------|-----------|------|
+| **Administrador** | Administrador Central | `admin@acessilia.ufg.br` | `ADM-001` | `ADMINISTRADOR` |
+| **Professor** | Prof. Carlos Eduardo Mendonça | `carlos.professor@acessilia.ufg.br` | `DOC-1020` | `PROFESSOR` |
+| **Revisor** | Ana Beatriz Souza (Revisora) | `ana.revisora@acessilia.ufg.br` | `REV-3040` | `REVISOR` |
+| **Aluno** | Lucas Gabriel Silveira (Estudante) | `lucas.aluno@acessilia.ufg.br` | `ALU-202601` | `ALUNO` |
+
+**Senha para todos:** `Temp@123456`
+
+> ⚠️ **Importante:** Estas credenciais são apenas para desenvolvimento e testes. Em produção, altere as senhas imediatamente ou desative os usuários demo via painel administrativo.
