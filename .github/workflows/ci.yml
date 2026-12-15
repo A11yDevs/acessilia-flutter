@@ -99,34 +99,24 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - name: Check for app changes
-        id: app_changes
-        run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'app/' | wc -l)
-          echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Set up Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Get dependencies
+      - name: Get dependencies
         run: flutter pub get
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Build APK
+      - name: Build APK
         run: |
           flutter build apk --release --no-tree-shake-icons \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Rename APK with version
+      - name: Rename APK with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
           cp build/app/outputs/flutter-apk/app-release.apk "acessilia-v${VERSION}.apk"
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Upload APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
@@ -143,41 +133,29 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - name: Check for app changes
-        id: app_changes
-        run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'app/' | wc -l)
-          echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Install Windows build dependencies
+      - name: Install Windows build dependencies
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libblkid-dev liblzma-dev
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Set up Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Enable Windows desktop
+      - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Get dependencies
+      - name: Get dependencies
         run: flutter pub get
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Build Windows
+      - name: Build Windows
         run: |
           flutter build windows --release \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Zip Windows build with version
+      - name: Zip Windows build with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
           cd build/windows/x64/release
           zip -r "../../../acessilia-windows-v${VERSION}.zip" Bundle
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Upload Windows artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
@@ -194,39 +172,28 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - name: Check for app changes
-        id: app_changes
-        run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD -- 'app/' | wc -l)
-          echo "app_changed=$CHANGED" >> $GITHUB_OUTPUT
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Set up Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Get dependencies
+      - name: Get dependencies
         run: flutter pub get
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Enable Web
+      - name: Enable Web
         run: flutter config --enable-web
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Build Web
+      - name: Build Web
         run: |
           flutter build web --release \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app \
             --base-href=/app/
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Zip Web build with version
+      - name: Zip Web build with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
           cd build/web
           zip -r "../../acessilia-web-v${VERSION}.zip" .
-      - if: steps.app_changes.outputs.app_changed != '0'
-        name: Upload Web artifact
+      - name: Upload Web artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
