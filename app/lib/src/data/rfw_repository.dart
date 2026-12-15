@@ -112,10 +112,8 @@ class RfwRepository {
     if (defined.isNotEmpty) {
       return defined;
     }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8080';
-    }
-    // Default to production URL for desktop (Windows, macOS, Linux) and iOS/web
+    // Default to production URL for all platforms (Android, iOS, Desktop, Web)
+    // Use --dart-define=SDUI_BASE_URL=http://10.0.2.2:8080 for Android emulator development
     return 'https://www.acessilia3.inf.ufg.br/app';
   }
 
