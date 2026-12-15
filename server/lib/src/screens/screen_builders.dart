@@ -65,18 +65,30 @@ class ScreenBuilders {
         return _buildNotificationsScreen(queryParams);
       case 'admin_institutions':
         return _buildAdminInstitutionsScreen(queryParams);
+      case 'admin_institutions_form':
+        return _buildAdminInstitutionFormScreen(queryParams);
       case 'admin_campuses':
         return _buildAdminCampusesScreen(queryParams);
+      case 'admin_campuses_form':
+        return _buildAdminCampusFormScreen(queryParams);
       case 'admin_departments':
         return _buildAdminDepartmentsScreen(queryParams);
+      case 'admin_departments_form':
+        return _buildAdminDepartmentFormScreen(queryParams);
       case 'admin_academic_periods':
         return _buildAdminAcademicPeriodsScreen(queryParams);
+      case 'admin_academic_periods_form':
+        return _buildAdminAcademicPeriodFormScreen(queryParams);
       case 'admin_roles':
         return _buildAdminRolesScreen(queryParams);
+      case 'admin_roles_form':
+        return _buildAdminRoleFormScreen(queryParams);
       case 'admin_permissions':
         return _buildAdminPermissionsScreen(queryParams);
       case 'admin_users':
         return _buildAdminUsersScreen(queryParams);
+      case 'admin_users_form':
+        return _buildAdminUserFormScreen(queryParams);
       case 'admin_user_roles':
         return _buildAdminUserRolesScreen(queryParams);
       case 'admin_audit_logs':
@@ -1573,9 +1585,9 @@ widget root = FutureBuilder(
           child: ListTile(
             title: Text(text: inst['name'] as String? ?? ''),
             subtitle: Text(text: "Código: ${inst['code'] ?? ''} - ${inst['status'] ?? ''}"),
-            trailing: IconButton(
-              icon: Icon(Icons.edit),
-              onPressed: () => print('Edit institution: ${inst['id']}'),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "admin_institutions_form" id: inst['id'].toString() },
+              child: Text(text: "Editar"),
             ),
           ),
         );
@@ -1649,9 +1661,9 @@ widget root = FutureBuilder(
           child: ListTile(
             title: Text(text: campus['name'] as String? ?? ''),
             subtitle: Text(text: "Código: ${campus['code'] ?? ''} - ${campus['city'] ?? ''}/${campus['state'] ?? ''}"),
-            trailing: IconButton(
-              icon: Icon(Icons.edit),
-              onPressed: () => print('Edit campus: ${campus['id']}'),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "admin_campuses_form" id: campus['id'].toString() institutionId: data.institutionId },
+              child: Text(text: "Editar"),
             ),
           ),
         );
@@ -1725,9 +1737,9 @@ widget root = FutureBuilder(
           child: ListTile(
             title: Text(text: dept['name'] as String? ?? ''),
             subtitle: Text(text: "Código: ${dept['code'] ?? ''}"),
-            trailing: IconButton(
-              icon: Icon(Icons.edit),
-              onPressed: () => print('Edit department: ${dept['id']}'),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "admin_departments_form" id: dept['id'].toString() campusId: data.campusId },
+              child: Text(text: "Editar"),
             ),
           ),
         );
@@ -1988,9 +2000,9 @@ widget root = FutureBuilder(
           child: ListTile(
             title: Text(text: user['name'] as String? ?? ''),
             subtitle: Text(text: "${user['email'] ?? ''} - ${user['status'] ?? ''}"),
-            trailing: IconButton(
-              icon: Icon(Icons.edit),
-              onPressed: () => print('Edit user: ${user['id']}'),
+            trailing: ElevatedButton(
+              onPressed: event "navigate" { screenId: "admin_users_form" id: user['id'].toString() },
+              child: Text(text: "Editar"),
             ),
           ),
         );
@@ -2368,6 +2380,922 @@ widget root = FutureBuilder(
               ),
             ],
           ),
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  // ==================== ADMIN FORM SCREEN BUILDERS ====================
+
+  static RfwScreenPayload _buildAdminInstitutionFormScreen(Map<String, String> queryParams) {
+    final institutionId = queryParams['id'] ?? '';
+    final isEditing = institutionId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': institutionId,
+        'code': '',
+        'name': '',
+        'isActive': true,
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_institutions_form',
+      title: isEditing ? 'Editar Instituição' : 'Nova Instituição',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/institutions')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar instituição"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    // Pre-populate form if editing
+    if (data.isEditing == true && snapshot.hasData) {
+      final institutions = (snapshot.data as Map<String, dynamic>)['institutions'] as List<dynamic>;
+      final inst = institutions.firstWhere((i) => i['id'].toString() == data.form.id, orElse: () => null);
+      if (inst != null) {
+        data.form.code = inst['code'] ?? '';
+        data.form.name = inst['name'] ?? '';
+        data.form.isActive = inst['isActive'] == true;
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Instituição" : "Nova Instituição",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados da instituição."
+              : "Preencha os campos para criar uma nova instituição.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados da Instituição"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Código",
+                hint: "Ex.: UFG",
+                initialValue: data.form.code,
+                onChanged: event "fieldChanged" { key: "code" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Nome",
+                hint: "Ex.: Universidade Federal de Goiás",
+                initialValue: data.form.name,
+                onChanged: event "fieldChanged" { key: "name" },
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Ativa",
+                subtitle: "Instituição ativa no sistema",
+                value: data.form.isActive,
+                onChanged: event "fieldChanged" { key: "isActive" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/institutions" + "?id=" + data.form.id : "/api/v1/admin/institutions" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_institutions" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminCampusFormScreen(Map<String, String> queryParams) {
+    final campusId = queryParams['id'] ?? '';
+    final institutionId = queryParams['institutionId'] ?? '';
+    final isEditing = campusId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': campusId,
+        'institutionId': institutionId,
+        'code': '',
+        'name': '',
+        'city': '',
+        'state': '',
+        'isActive': true,
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_campuses_form',
+      title: isEditing ? 'Editar Campus' : 'Novo Campus',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/campuses?institutionId=\${data.form.institutionId}')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar campus"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    if (data.isEditing == true && snapshot.hasData) {
+      final campuses = (snapshot.data as Map<String, dynamic>)['campuses'] as List<dynamic>;
+      final campus = campuses.firstWhere((c) => c['id'].toString() == data.form.id, orElse: () => null);
+      if (campus != null) {
+        data.form.code = campus['code'] ?? '';
+        data.form.name = campus['name'] ?? '';
+        data.form.city = campus['city'] ?? '';
+        data.form.state = campus['state'] ?? '';
+        data.form.isActive = campus['isActive'] == true;
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Campus" : "Novo Campus",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados do campus."
+              : "Preencha os campos para criar um novo campus.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados do Campus"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Instituição (ID)",
+                hint: "ID da instituição",
+                initialValue: data.form.institutionId,
+                onChanged: event "fieldChanged" { key: "institutionId" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Código",
+                hint: "Ex.: GOI",
+                initialValue: data.form.code,
+                onChanged: event "fieldChanged" { key: "code" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Nome",
+                hint: "Ex.: Campus Goiânia",
+                initialValue: data.form.name,
+                onChanged: event "fieldChanged" { key: "name" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Cidade",
+                hint: "Ex.: Goiânia",
+                initialValue: data.form.city,
+                onChanged: event "fieldChanged" { key: "city" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Estado (UF)",
+                hint: "Ex.: GO",
+                initialValue: data.form.state,
+                onChanged: event "fieldChanged" { key: "state" },
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Ativo",
+                subtitle: "Campus ativo no sistema",
+                value: data.form.isActive,
+                onChanged: event "fieldChanged" { key: "isActive" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/campuses" + "?id=" + data.form.id : "/api/v1/admin/campuses" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_campuses" institutionId: data.form.institutionId },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminDepartmentFormScreen(Map<String, String> queryParams) {
+    final departmentId = queryParams['id'] ?? '';
+    final campusId = queryParams['campusId'] ?? '';
+    final isEditing = departmentId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': departmentId,
+        'campusId': campusId,
+        'code': '',
+        'name': '',
+        'isActive': true,
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_departments_form',
+      title: isEditing ? 'Editar Departamento' : 'Novo Departamento',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/departments?campusId=\${data.form.campusId}')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar departamento"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    if (data.isEditing == true && snapshot.hasData) {
+      final departments = (snapshot.data as Map<String, dynamic>)['departments'] as List<dynamic>;
+      final dept = departments.firstWhere((d) => d['id'].toString() == data.form.id, orElse: () => null);
+      if (dept != null) {
+        data.form.code = dept['code'] ?? '';
+        data.form.name = dept['name'] ?? '';
+        data.form.isActive = dept['isActive'] == true;
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Departamento" : "Novo Departamento",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados do departamento."
+              : "Preencha os campos para criar um novo departamento.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados do Departamento"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Campus (ID)",
+                hint: "ID do campus",
+                initialValue: data.form.campusId,
+                onChanged: event "fieldChanged" { key: "campusId" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Código",
+                hint: "Ex.: INF",
+                initialValue: data.form.code,
+                onChanged: event "fieldChanged" { key: "code" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Nome",
+                hint: "Ex.: Instituto de Informática",
+                initialValue: data.form.name,
+                onChanged: event "fieldChanged" { key: "name" },
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Ativo",
+                subtitle: "Departamento ativo no sistema",
+                value: data.form.isActive,
+                onChanged: event "fieldChanged" { key: "isActive" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/departments" + "?id=" + data.form.id : "/api/v1/admin/departments" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_departments" campusId: data.form.campusId },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminAcademicPeriodFormScreen(Map<String, String> queryParams) {
+    final periodId = queryParams['id'] ?? '';
+    final institutionId = queryParams['institutionId'] ?? '';
+    final isEditing = periodId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': periodId,
+        'institutionId': institutionId,
+        'code': '',
+        'startDate': '',
+        'endDate': '',
+        'isActive': false,
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_academic_periods_form',
+      title: isEditing ? 'Editar Período Acadêmico' : 'Novo Período Acadêmico',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/academic-periods?institutionId=\${data.form.institutionId}')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar período acadêmico"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    if (data.isEditing == true && snapshot.hasData) {
+      final periods = (snapshot.data as Map<String, dynamic>)['academicPeriods'] as List<dynamic>;
+      final period = periods.firstWhere((p) => p['id'].toString() == data.form.id, orElse: () => null);
+      if (period != null) {
+        data.form.code = period['code'] ?? '';
+        data.form.startDate = period['startDate'] ?? '';
+        data.form.endDate = period['endDate'] ?? '';
+        data.form.isActive = period['isActive'] == 1;
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Período Acadêmico" : "Novo Período Acadêmico",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados do período acadêmico."
+              : "Preencha os campos para criar um novo período acadêmico.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados do Período"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Instituição (ID)",
+                hint: "ID da instituição",
+                initialValue: data.form.institutionId,
+                onChanged: event "fieldChanged" { key: "institutionId" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Código",
+                hint: "Ex.: 2024.1",
+                initialValue: data.form.code,
+                onChanged: event "fieldChanged" { key: "code" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Data Início (YYYY-MM-DD)",
+                hint: "Ex.: 2024-02-01",
+                initialValue: data.form.startDate,
+                onChanged: event "fieldChanged" { key: "startDate" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Data Fim (YYYY-MM-DD)",
+                hint: "Ex.: 2024-07-31",
+                initialValue: data.form.endDate,
+                onChanged: event "fieldChanged" { key: "endDate" },
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Período Ativo",
+                subtitle: "Marca este período como o atual",
+                value: data.form.isActive,
+                onChanged: event "fieldChanged" { key: "isActive" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/academic-periods" + "?id=" + data.form.id : "/api/v1/admin/academic-periods" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_academic_periods" institutionId: data.form.institutionId },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminRoleFormScreen(Map<String, String> queryParams) {
+    final roleId = queryParams['id'] ?? '';
+    final isEditing = roleId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': roleId,
+        'code': '',
+        'name': '',
+        'description': '',
+        'isSystem': false,
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_roles_form',
+      title: isEditing ? 'Editar Role' : 'Nova Role',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/roles')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar role"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    if (data.isEditing == true && snapshot.hasData) {
+      final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>;
+      final role = roles.firstWhere((r) => r['id'].toString() == data.form.id, orElse: () => null);
+      if (role != null) {
+        data.form.code = role['code'] ?? '';
+        data.form.name = role['name'] ?? '';
+        data.form.description = role['description'] ?? '';
+        data.form.isSystem = role['isSystem'] == 1;
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Role" : "Nova Role",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados da role."
+              : "Preencha os campos para criar uma nova role.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados da Role"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Código",
+                hint: "Ex.: ADMIN",
+                initialValue: data.form.code,
+                onChanged: event "fieldChanged" { key: "code" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Nome",
+                hint: "Ex.: Administrador",
+                initialValue: data.form.name,
+                onChanged: event "fieldChanged" { key: "name" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Descrição",
+                hint: "Descrição da role",
+                maxLines: 3,
+                initialValue: data.form.description,
+                onChanged: event "fieldChanged" { key: "description" },
+              ),
+              SizedBox(height: 16.0),
+              AccessibleSwitchTile(
+                title: "Role do Sistema",
+                subtitle: "Roles do sistema não podem ser removidas",
+                value: data.form.isSystem,
+                onChanged: event "fieldChanged" { key: "isSystem" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/roles" + "?id=" + data.form.id : "/api/v1/admin/roles" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_roles" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  },
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminUserFormScreen(Map<String, String> queryParams) {
+    final userId = queryParams['id'] ?? '';
+    final isEditing = userId.isNotEmpty;
+    final initialData = <String, Object>{
+      'form': <String, Object>{
+        'id': userId,
+        'name': '',
+        'email': '',
+        'password': '',
+        'status': 'ATIVO',
+        'institutionId': '',
+        'campusId': '',
+        'departmentId': '',
+        'roleCodes': <String>[],
+      },
+      'isEditing': isEditing,
+    };
+
+    return RfwScreenPayload(
+      screenId: 'admin_users_form',
+      title: isEditing ? 'Editar Usuário' : 'Novo Usuário',
+      initialData: initialData,
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = FutureBuilder(
+  future: data.isEditing == true
+      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/users')
+      : Future.value(null),
+  builder: (context, snapshot) {
+    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
+      return Center(child: CircularProgressIndicator());
+    }
+    if (data.isEditing == true && snapshot.hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SemanticHeader(text: "Erro ao carregar usuário"),
+            SizedBox(height: 16.0),
+            Text(text: "[snapshot.error]"),
+            SizedBox(height: 24.0),
+            ElevatedButton(
+              onPressed: event "refresh" {},
+              child: Text(text: "Tentar Novamente"),
+            ),
+          ],
+        ),
+      );
+    }
+    if (data.isEditing == true && snapshot.hasData) {
+      final users = (snapshot.data as Map<String, dynamic>)['users'] as List<dynamic>;
+      final user = users.firstWhere((u) => u['id'].toString() == data.form.id, orElse: () => null);
+      if (user != null) {
+        data.form.name = user['name'] ?? '';
+        data.form.email = user['email'] ?? '';
+        data.form.status = user['status'] ?? 'ATIVO';
+        data.form.institutionId = user['institutionId']?.toString() ?? '';
+        data.form.campusId = user['campusId']?.toString() ?? '';
+        data.form.departmentId = user['departmentId']?.toString() ?? '';
+        data.form.roleCodes = (user['roles'] as List<dynamic>? ?? []).cast<String>();
+      }
+    }
+    return ListView(
+      padding: [24.0],
+      children: [
+        SemanticHeader(
+          text: data.isEditing == true ? "Editar Usuário" : "Novo Usuário",
+        ),
+        SizedBox(height: 8.0),
+        Text(
+          text: data.isEditing == true
+              ? "Atualize os dados do usuário."
+              : "Preencha os campos para criar um novo usuário.",
+        ),
+        SizedBox(height: 24.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Dados Pessoais"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Nome",
+                hint: "Ex.: João Silva",
+                initialValue: data.form.name,
+                onChanged: event "fieldChanged" { key: "name" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "E-mail",
+                hint: "Ex.: joao@ufg.br",
+                initialValue: data.form.email,
+                onChanged: event "fieldChanged" { key: "email" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: data.isEditing == true ? "Nova Senha (opcional)" : "Senha",
+                hint: data.isEditing == true ? "Deixe em branco para não alterar" : "Ex.: Temp@123456",
+                obscureText: true,
+                initialValue: '',
+                onChanged: event "fieldChanged" { key: "password" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Status",
+                hint: "ATIVO, INATIVO, BLOQUEADO",
+                initialValue: data.form.status,
+                onChanged: event "fieldChanged" { key: "status" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 16.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Vínculo Institucional (opcional)"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Instituição (ID)",
+                hint: "ID da instituição",
+                initialValue: data.form.institutionId,
+                onChanged: event "fieldChanged" { key: "institutionId" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Campus (ID)",
+                hint: "ID do campus",
+                initialValue: data.form.campusId,
+                onChanged: event "fieldChanged" { key: "campusId" },
+              ),
+              SizedBox(height: 12.0),
+              AccessibleTextField(
+                label: "Departamento (ID)",
+                hint: "ID do departamento",
+                initialValue: data.form.departmentId,
+                onChanged: event "fieldChanged" { key: "departmentId" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 16.0),
+        AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Roles (códigos separados por vírgula)"),
+              SizedBox(height: 16.0),
+              AccessibleTextField(
+                label: "Roles",
+                hint: "Ex.: ADMIN, DOCENTE, DISCENTE",
+                initialValue: (data.form.roleCodes as List).join(','),
+                onChanged: event "fieldChanged" { key: "roleCodes" },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.0),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/users" + "?id=" + data.form.id : "/api/v1/admin/users" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.0),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: event "navigate" { screenId: "admin_users" },
+                child: Padding(
+                  padding: [16.0, 12.0],
+                  child: Text(text: "Cancelar"),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
