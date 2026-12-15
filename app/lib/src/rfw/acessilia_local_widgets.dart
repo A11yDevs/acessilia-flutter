@@ -6,18 +6,52 @@ import 'package:rfw/rfw.dart';
 LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
   return LocalWidgetLibrary(<String, LocalWidgetBuilder>{
     'AccessibleSemantics': (BuildContext context, DataSource source) {
+      final label = source.v<String>(<Object>['label']);
+      final hint = source.v<String>(<Object>['hint']);
+      final isHeader = source.v<bool>(<Object>['isHeader']) ?? false;
+      final isButton = source.v<bool>(<Object>['isButton']) ?? false;
+      final child = source.child(<Object>['child']);
+
+      // On desktop, make static content focusable for screen readers (NVDA/Tab navigation)
+      final isDesktop = Theme.of(context).platform == TargetPlatform.windows ||
+          Theme.of(context).platform == TargetPlatform.macOS ||
+          Theme.of(context).platform == TargetPlatform.linux;
+
+      if (isDesktop && (label != null || hint != null || isHeader)) {
+        return FocusableActionDetector(
+          autofocus: false,
+          enabled: true,
+          onFocusChange: (_) {},
+          actions: <Type, Action<Intent>>{},
+          child: Semantics(
+            label: label,
+            hint: hint,
+            header: isHeader,
+            button: isButton,
+            container: true,
+            child: child,
+          ),
+        );
+      }
+
       return Semantics(
-        label: source.v<String>(<Object>['label']),
-        hint: source.v<String>(<Object>['hint']),
-        header: source.v<bool>(<Object>['isHeader']) ?? false,
-        button: source.v<bool>(<Object>['isButton']) ?? false,
+        label: label,
+        hint: hint,
+        header: isHeader,
+        button: isButton,
         container: true,
-        child: source.child(<Object>['child']),
+        child: child,
       );
     },
     'SemanticHeader': (BuildContext context, DataSource source) {
       final text = source.v<String>(<Object>['text']) ?? '';
-      return Semantics(
+
+      // On desktop, make headers focusable for screen reader navigation
+      final isDesktop = Theme.of(context).platform == TargetPlatform.windows ||
+          Theme.of(context).platform == TargetPlatform.macOS ||
+          Theme.of(context).platform == TargetPlatform.linux;
+
+      final headerWidget = Semantics(
         header: true,
         child: Text(
           text,
@@ -26,6 +60,18 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
               ),
         ),
       );
+
+      if (isDesktop) {
+        return FocusableActionDetector(
+          autofocus: false,
+          enabled: true,
+          onFocusChange: (_) {},
+          actions: <Type, Action<Intent>>{},
+          child: headerWidget,
+        );
+      }
+
+      return headerWidget;
     },
     'AccessibleCard': (BuildContext context, DataSource source) {
       final label = source.v<String>(<Object>['label']);
@@ -36,19 +82,38 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         child: source.child(<Object>['child']),
       );
 
-      return Semantics(
+      final cardWidget = Card(
+        elevation: source.v<double>(<Object>['elevation']) ?? 2,
+        clipBehavior: Clip.antiAlias,
+        child: onTap != null
+            ? InkWell(onTap: onTap, child: child)
+            : child,
+      );
+
+      final semantics = Semantics(
         label: label,
         hint: hint,
         button: onTap != null,
         container: true,
-        child: Card(
-          elevation: source.v<double>(<Object>['elevation']) ?? 2,
-          clipBehavior: Clip.antiAlias,
-          child: onTap != null
-              ? InkWell(onTap: onTap, child: child)
-              : child,
-        ),
+        child: cardWidget,
       );
+
+      // On desktop, make cards focusable for screen reader navigation
+      final isDesktop = Theme.of(context).platform == TargetPlatform.windows ||
+          Theme.of(context).platform == TargetPlatform.macOS ||
+          Theme.of(context).platform == TargetPlatform.linux;
+
+      if (isDesktop) {
+        return FocusableActionDetector(
+          autofocus: false,
+          enabled: true,
+          onFocusChange: (_) {},
+          actions: <Type, Action<Intent>>{},
+          child: semantics,
+        );
+      }
+
+      return semantics;
     },
   });
 }
