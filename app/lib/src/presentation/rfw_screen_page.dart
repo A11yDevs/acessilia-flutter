@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
@@ -52,6 +51,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   bool _isSubmitting = false;
   Uint8List? _lastAudioBytes;
   bool _isPlaying = false;
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
@@ -73,7 +73,16 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   void dispose() {
     _audioPlayer.dispose();
     _runtime.dispose();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.f5) {
+      _loadScreen();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Future<void> _loadScreen() async {
@@ -456,11 +465,16 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   Widget build(BuildContext context) {
     final screen = _result?.screen;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(screen?.title ?? 'Carregando...'),
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      autofocus: true,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(screen?.title ?? 'Carregando...'),
+        ),
+        body: _buildBody(screen),
       ),
-      body: _buildBody(screen),
     );
   }
 
