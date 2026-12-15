@@ -153,13 +153,14 @@ jobs:
       - name: Zip Windows build with version
         run: |
           $VERSION = "${{ needs.version.outputs.full_version }}"
+          $DEST = "${{ github.workspace }}/app/acessilia-windows-v${VERSION}.zip"
           cd build/windows/x64/runner/Release
-          Compress-Archive -Path * -DestinationPath "../../../../../acessilia-windows-v${VERSION}.zip"
+          Compress-Archive -Path * -DestinationPath $DEST
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
-          path: acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
+          path: ${{ github.workspace }}/app/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
           retention-days: 90
 
   build-web:
