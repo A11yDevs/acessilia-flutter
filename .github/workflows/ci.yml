@@ -158,7 +158,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
-          path: app/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
+          path: acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
           retention-days: 90
 
   build-web:
