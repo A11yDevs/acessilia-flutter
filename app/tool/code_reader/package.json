@@ -1,0 +1,14 @@
+{
+  "name": "acessilia-code-reader-tools",
+  "private": true,
+  "type": "module",
+  "description": "Implementação de referência e geração de fixtures do Acessilia Code Reader",
+  "scripts": {
+    "fixtures": "for f in exemplo construcoes quebrado; do node semantic_reference.mjs ../../test/code_reader/fixtures/$f.js --cst ../../test/code_reader/fixtures/$f.cst.json --semantic ../../test/code_reader/fixtures/$f.semantic.json; done && node semantic_reference.mjs ../../test/code_reader/fixtures/exemplo.js --mode literal --semantic ../../test/code_reader/fixtures/exemplo.literal.json && cp ../../test/code_reader/fixtures/exemplo.cst.json ../../assets/code_reader/samples/",
+    "web-assets": "cp node_modules/web-tree-sitter/tree-sitter.js node_modules/web-tree-sitter/tree-sitter.wasm node_modules/tree-sitter-javascript/tree-sitter-javascript.wasm ../../web/code_reader/"
+  },
+  "dependencies": {
+    "tree-sitter-javascript": "0.25.0",
+    "web-tree-sitter": "0.25.10"
+  }
+}

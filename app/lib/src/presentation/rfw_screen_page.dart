@@ -6,6 +6,7 @@ import 'package:rfw/rfw.dart';
 
 import '../data/api_service.dart';
 import '../data/rfw_repository.dart';
+import '../code_reader/code_reader_widgets.dart';
 import '../rfw/acessilia_local_widgets.dart';
 
 /// Page that fetches, caches, and renders a Remote Flutter Widgets screen.
@@ -38,6 +39,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       LibraryName(<String>['acessilia', 'accessibility']);
   static const LibraryName _formWidgetsName =
       LibraryName(<String>['acessilia', 'forms']);
+  static const LibraryName _codeWidgetsName =
+      LibraryName(<String>['acessilia', 'code']);
   static const LibraryName _mainName = LibraryName(<String>['main']);
 
   late final Runtime _runtime;
@@ -60,7 +63,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       ..update(_coreWidgetsName, createCoreWidgets())
       ..update(_materialWidgetsName, createMaterialWidgets())
       ..update(_accessibilityWidgetsName, createAcessiliaAccessibilityWidgets())
-      ..update(_formWidgetsName, createAcessiliaFormWidgets());
+      ..update(_formWidgetsName, createAcessiliaFormWidgets())
+      ..update(_codeWidgetsName, createAcessiliaCodeWidgets());
     _audioPlayer.playerStateStream.listen((state) {
       if (mounted) {
         setState(() => _isPlaying = state.playing);

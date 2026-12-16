@@ -1,0 +1,2012 @@
+{
+  "version": "1.0",
+  "language": "javascript",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-javascript"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "programa, 11 instruções",
+    "rawCode": "// comentário\nclass Pedido extends Base {\n  total(itens) { return itens.reduce((s, i) => s + i.preco, 0); }\n}\nfor (let i = 0; i < n; i++) { soma += lista[i]; }\nfor (const item of itens) { console.log(item); }\nwhile (!pronto) { pronto = verificar(); }\ndo { x--; } while (x > 0);\nconst r = ok ? \"sim\" : `não ${x}`;\ntry { f(); } catch (e) { throw new Erro(e); } finally { fechar(); }\nswitch (cor) { case \"azul\": pintar(); break; default: nada(); }\nasync function carregar() { const d = await buscar({ id: 1, nome }); return [...d, null, true]; }\nlet a = typeof b === \"string\";\nx = obj?.campo ?? 3;\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 14,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 595
+    },
+    "children": [
+      {
+        "id": "program/comment:0",
+        "type": "comment",
+        "speechSummary": "comentário: comentário",
+        "rawCode": "// comentário",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 13
+          },
+          "startOffset": 0,
+          "endOffset": 13
+        },
+        "children": []
+      },
+      {
+        "id": "program/class_declaration:0",
+        "type": "class_declaration",
+        "speechSummary": "classe Pedido, 1 membro",
+        "rawCode": "class Pedido extends Base {\n  total(itens) { return itens.reduce((s, i) => s + i.preco, 0); }\n}",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 3,
+            "column": 1
+          },
+          "startOffset": 14,
+          "endOffset": 109
+        },
+        "children": [
+          {
+            "id": "program/class_declaration:0/class_heritage:0",
+            "type": "class_heritage",
+            "speechSummary": "herda de Base",
+            "rawCode": "extends Base",
+            "range": {
+              "start": {
+                "line": 1,
+                "column": 13
+              },
+              "end": {
+                "line": 1,
+                "column": 25
+              },
+              "startOffset": 27,
+              "endOffset": 39
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/class_heritage:0/identifier:0",
+                "type": "identifier",
+                "speechSummary": "Base",
+                "rawCode": "Base",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 21
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 25
+                  },
+                  "startOffset": 35,
+                  "endOffset": 39
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/member:0",
+            "type": "method_definition",
+            "role": "member",
+            "speechSummary": "método total, 1 parâmetro: itens, corpo com 1 instrução",
+            "rawCode": "total(itens) { return itens.reduce((s, i) => s + i.preco, 0); }",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 2
+              },
+              "end": {
+                "line": 2,
+                "column": 65
+              },
+              "startOffset": 44,
+              "endOffset": 107
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/member:0/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "1 parâmetro: itens",
+                "rawCode": "(itens)",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 7
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 14
+                  },
+                  "startOffset": 49,
+                  "endOffset": 56
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/member:0/parameters:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "parâmetro itens",
+                    "rawCode": "itens",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 13
+                      },
+                      "startOffset": 50,
+                      "endOffset": 55
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/member:0/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "retorna chamada de itens ponto reduce com função anônima, 2 parâmetros: s, i, 0",
+                "rawCode": "return itens.reduce((s, i) => s + i.preco, 0);",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 17
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 63
+                  },
+                  "startOffset": 59,
+                  "endOffset": 105
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0",
+                    "type": "call_expression",
+                    "speechSummary": "chamada de itens ponto reduce, 2 argumentos: função anônima, 2 parâmetros: s, i, 0",
+                    "rawCode": "itens.reduce((s, i) => s + i.preco, 0)",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 24
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 62
+                      },
+                      "startOffset": 66,
+                      "endOffset": 104
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0",
+                        "type": "arrow_function",
+                        "role": "argument",
+                        "speechSummary": "função anônima, 2 parâmetros: s, i, retorna s mais i ponto preco",
+                        "rawCode": "(s, i) => s + i.preco",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 37
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 58
+                          },
+                          "startOffset": 79,
+                          "endOffset": 100
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/parameters:0",
+                            "type": "formal_parameters",
+                            "role": "parameters",
+                            "speechSummary": "2 parâmetros: s, i",
+                            "rawCode": "(s, i)",
+                            "range": {
+                              "start": {
+                                "line": 2,
+                                "column": 37
+                              },
+                              "end": {
+                                "line": 2,
+                                "column": 43
+                              },
+                              "startOffset": 79,
+                              "endOffset": 85
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/parameters:0/identifier:0",
+                                "type": "identifier",
+                                "speechSummary": "parâmetro s",
+                                "rawCode": "s",
+                                "range": {
+                                  "start": {
+                                    "line": 2,
+                                    "column": 38
+                                  },
+                                  "end": {
+                                    "line": 2,
+                                    "column": 39
+                                  },
+                                  "startOffset": 80,
+                                  "endOffset": 81
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/parameters:0/identifier:1",
+                                "type": "identifier",
+                                "speechSummary": "parâmetro i",
+                                "rawCode": "i",
+                                "range": {
+                                  "start": {
+                                    "line": 2,
+                                    "column": 41
+                                  },
+                                  "end": {
+                                    "line": 2,
+                                    "column": 42
+                                  },
+                                  "startOffset": 83,
+                                  "endOffset": 84
+                                },
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/body:0",
+                            "type": "binary_expression",
+                            "role": "body",
+                            "speechSummary": "resultado: s mais i ponto preco",
+                            "rawCode": "s + i.preco",
+                            "range": {
+                              "start": {
+                                "line": 2,
+                                "column": 47
+                              },
+                              "end": {
+                                "line": 2,
+                                "column": 58
+                              },
+                              "startOffset": 89,
+                              "endOffset": 100
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/body:0/left:0",
+                                "type": "identifier",
+                                "role": "left",
+                                "speechSummary": "lado esquerdo: s",
+                                "rawCode": "s",
+                                "range": {
+                                  "start": {
+                                    "line": 2,
+                                    "column": 47
+                                  },
+                                  "end": {
+                                    "line": 2,
+                                    "column": 48
+                                  },
+                                  "startOffset": 89,
+                                  "endOffset": 90
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/body:0/right:0",
+                                "type": "member_expression",
+                                "role": "right",
+                                "speechSummary": "lado direito: i ponto preco",
+                                "rawCode": "i.preco",
+                                "range": {
+                                  "start": {
+                                    "line": 2,
+                                    "column": 51
+                                  },
+                                  "end": {
+                                    "line": 2,
+                                    "column": 58
+                                  },
+                                  "startOffset": 93,
+                                  "endOffset": 100
+                                },
+                                "children": [
+                                  {
+                                    "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/body:0/right:0/object:0",
+                                    "type": "identifier",
+                                    "role": "object",
+                                    "speechSummary": "objeto: i",
+                                    "rawCode": "i",
+                                    "range": {
+                                      "start": {
+                                        "line": 2,
+                                        "column": 51
+                                      },
+                                      "end": {
+                                        "line": 2,
+                                        "column": 52
+                                      },
+                                      "startOffset": 93,
+                                      "endOffset": 94
+                                    },
+                                    "children": []
+                                  },
+                                  {
+                                    "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:0/body:0/right:0/property:0",
+                                    "type": "property_identifier",
+                                    "role": "property",
+                                    "speechSummary": "preco",
+                                    "rawCode": "preco",
+                                    "range": {
+                                      "start": {
+                                        "line": 2,
+                                        "column": 53
+                                      },
+                                      "end": {
+                                        "line": 2,
+                                        "column": 58
+                                      },
+                                      "startOffset": 95,
+                                      "endOffset": 100
+                                    },
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/member:0/return_statement:0/call_expression:0/argument:1",
+                        "type": "number",
+                        "role": "argument",
+                        "speechSummary": "argumento: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 60
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 61
+                          },
+                          "startOffset": 102,
+                          "endOffset": 103
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/for_statement:0",
+        "type": "for_statement",
+        "speechSummary": "laço para, início variável i recebe 0, enquanto i menor que n, passo i incrementado, corpo com 1 instrução",
+        "rawCode": "for (let i = 0; i < n; i++) { soma += lista[i]; }",
+        "range": {
+          "start": {
+            "line": 4,
+            "column": 0
+          },
+          "end": {
+            "line": 4,
+            "column": 49
+          },
+          "startOffset": 110,
+          "endOffset": 159
+        },
+        "children": [
+          {
+            "id": "program/for_statement:0/initializer:0",
+            "type": "lexical_declaration",
+            "role": "initializer",
+            "speechSummary": "variável i recebe 0",
+            "rawCode": "let i = 0;",
+            "range": {
+              "start": {
+                "line": 4,
+                "column": 5
+              },
+              "end": {
+                "line": 4,
+                "column": 15
+              },
+              "startOffset": 115,
+              "endOffset": 125
+            },
+            "children": [
+              {
+                "id": "program/for_statement:0/initializer:0/value:0",
+                "type": "number",
+                "role": "value",
+                "speechSummary": "valor: 0",
+                "rawCode": "0",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 14
+                  },
+                  "startOffset": 123,
+                  "endOffset": 124
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/for_statement:0/condition:0",
+            "type": "binary_expression",
+            "role": "condition",
+            "speechSummary": "condição: i menor que n",
+            "rawCode": "i < n",
+            "range": {
+              "start": {
+                "line": 4,
+                "column": 16
+              },
+              "end": {
+                "line": 4,
+                "column": 21
+              },
+              "startOffset": 126,
+              "endOffset": 131
+            },
+            "children": [
+              {
+                "id": "program/for_statement:0/condition:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: i",
+                "rawCode": "i",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 16
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 17
+                  },
+                  "startOffset": 126,
+                  "endOffset": 127
+                },
+                "children": []
+              },
+              {
+                "id": "program/for_statement:0/condition:0/right:0",
+                "type": "identifier",
+                "role": "right",
+                "speechSummary": "lado direito: n",
+                "rawCode": "n",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 21
+                  },
+                  "startOffset": 130,
+                  "endOffset": 131
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/for_statement:0/increment:0",
+            "type": "update_expression",
+            "role": "increment",
+            "speechSummary": "passo: i incrementado",
+            "rawCode": "i++",
+            "range": {
+              "start": {
+                "line": 4,
+                "column": 23
+              },
+              "end": {
+                "line": 4,
+                "column": 26
+              },
+              "startOffset": 133,
+              "endOffset": 136
+            },
+            "children": [
+              {
+                "id": "program/for_statement:0/increment:0/argument:0",
+                "type": "identifier",
+                "role": "argument",
+                "speechSummary": "argumento: i",
+                "rawCode": "i",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 24
+                  },
+                  "startOffset": 133,
+                  "endOffset": 134
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/for_statement:0/augmented_assignment_expression:0",
+            "type": "augmented_assignment_expression",
+            "speechSummary": "soma recebe ele mesmo mais lista índice i",
+            "rawCode": "soma += lista[i]",
+            "range": {
+              "start": {
+                "line": 4,
+                "column": 30
+              },
+              "end": {
+                "line": 4,
+                "column": 46
+              },
+              "startOffset": 140,
+              "endOffset": 156
+            },
+            "children": [
+              {
+                "id": "program/for_statement:0/augmented_assignment_expression:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: soma",
+                "rawCode": "soma",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 30
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 34
+                  },
+                  "startOffset": 140,
+                  "endOffset": 144
+                },
+                "children": []
+              },
+              {
+                "id": "program/for_statement:0/augmented_assignment_expression:0/right:0",
+                "type": "subscript_expression",
+                "role": "right",
+                "speechSummary": "lado direito: lista índice i",
+                "rawCode": "lista[i]",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 38
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 46
+                  },
+                  "startOffset": 148,
+                  "endOffset": 156
+                },
+                "children": [
+                  {
+                    "id": "program/for_statement:0/augmented_assignment_expression:0/right:0/object:0",
+                    "type": "identifier",
+                    "role": "object",
+                    "speechSummary": "objeto: lista",
+                    "rawCode": "lista",
+                    "range": {
+                      "start": {
+                        "line": 4,
+                        "column": 38
+                      },
+                      "end": {
+                        "line": 4,
+                        "column": 43
+                      },
+                      "startOffset": 148,
+                      "endOffset": 153
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/for_statement:0/augmented_assignment_expression:0/right:0/index:0",
+                    "type": "identifier",
+                    "role": "index",
+                    "speechSummary": "índice: i",
+                    "rawCode": "i",
+                    "range": {
+                      "start": {
+                        "line": 4,
+                        "column": 44
+                      },
+                      "end": {
+                        "line": 4,
+                        "column": 45
+                      },
+                      "startOffset": 154,
+                      "endOffset": 155
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/for_in_statement:0",
+        "type": "for_in_statement",
+        "speechSummary": "laço para cada item em itens, corpo com 1 instrução",
+        "rawCode": "for (const item of itens) { console.log(item); }",
+        "range": {
+          "start": {
+            "line": 5,
+            "column": 0
+          },
+          "end": {
+            "line": 5,
+            "column": 48
+          },
+          "startOffset": 160,
+          "endOffset": 208
+        },
+        "children": [
+          {
+            "id": "program/for_in_statement:0/left:0",
+            "type": "identifier",
+            "role": "left",
+            "speechSummary": "lado esquerdo: item",
+            "rawCode": "item",
+            "range": {
+              "start": {
+                "line": 5,
+                "column": 11
+              },
+              "end": {
+                "line": 5,
+                "column": 15
+              },
+              "startOffset": 171,
+              "endOffset": 175
+            },
+            "children": []
+          },
+          {
+            "id": "program/for_in_statement:0/right:0",
+            "type": "identifier",
+            "role": "right",
+            "speechSummary": "lado direito: itens",
+            "rawCode": "itens",
+            "range": {
+              "start": {
+                "line": 5,
+                "column": 19
+              },
+              "end": {
+                "line": 5,
+                "column": 24
+              },
+              "startOffset": 179,
+              "endOffset": 184
+            },
+            "children": []
+          },
+          {
+            "id": "program/for_in_statement:0/call_expression:0",
+            "type": "call_expression",
+            "speechSummary": "chamada de console ponto log, 1 argumento: item",
+            "rawCode": "console.log(item)",
+            "range": {
+              "start": {
+                "line": 5,
+                "column": 28
+              },
+              "end": {
+                "line": 5,
+                "column": 45
+              },
+              "startOffset": 188,
+              "endOffset": 205
+            },
+            "children": [
+              {
+                "id": "program/for_in_statement:0/call_expression:0/argument:0",
+                "type": "identifier",
+                "role": "argument",
+                "speechSummary": "argumento: item",
+                "rawCode": "item",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "column": 40
+                  },
+                  "end": {
+                    "line": 5,
+                    "column": 44
+                  },
+                  "startOffset": 200,
+                  "endOffset": 204
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/while_statement:0",
+        "type": "while_statement",
+        "speechSummary": "laço enquanto não pronto, corpo com 1 instrução",
+        "rawCode": "while (!pronto) { pronto = verificar(); }",
+        "range": {
+          "start": {
+            "line": 6,
+            "column": 0
+          },
+          "end": {
+            "line": 6,
+            "column": 41
+          },
+          "startOffset": 209,
+          "endOffset": 250
+        },
+        "children": [
+          {
+            "id": "program/while_statement:0/condition:0",
+            "type": "unary_expression",
+            "role": "condition",
+            "speechSummary": "condição: não pronto",
+            "rawCode": "!pronto",
+            "range": {
+              "start": {
+                "line": 6,
+                "column": 7
+              },
+              "end": {
+                "line": 6,
+                "column": 14
+              },
+              "startOffset": 216,
+              "endOffset": 223
+            },
+            "children": [
+              {
+                "id": "program/while_statement:0/condition:0/argument:0",
+                "type": "identifier",
+                "role": "argument",
+                "speechSummary": "argumento: pronto",
+                "rawCode": "pronto",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 14
+                  },
+                  "startOffset": 217,
+                  "endOffset": 223
+                },
+                "children": []
+              }
+            ],
+            "flags": {
+              "grouped": true
+            }
+          },
+          {
+            "id": "program/while_statement:0/assignment_expression:0",
+            "type": "assignment_expression",
+            "speechSummary": "pronto recebe chamada de verificar",
+            "rawCode": "pronto = verificar()",
+            "range": {
+              "start": {
+                "line": 6,
+                "column": 18
+              },
+              "end": {
+                "line": 6,
+                "column": 38
+              },
+              "startOffset": 227,
+              "endOffset": 247
+            },
+            "children": [
+              {
+                "id": "program/while_statement:0/assignment_expression:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: pronto",
+                "rawCode": "pronto",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 18
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 24
+                  },
+                  "startOffset": 227,
+                  "endOffset": 233
+                },
+                "children": []
+              },
+              {
+                "id": "program/while_statement:0/assignment_expression:0/right:0",
+                "type": "call_expression",
+                "role": "right",
+                "speechSummary": "chamada de verificar, sem argumentos",
+                "rawCode": "verificar()",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 27
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 38
+                  },
+                  "startOffset": 236,
+                  "endOffset": 247
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/do_statement:0",
+        "type": "do_statement",
+        "speechSummary": "laço faça, corpo com 1 instrução, enquanto x maior que 0",
+        "rawCode": "do { x--; } while (x > 0);",
+        "range": {
+          "start": {
+            "line": 7,
+            "column": 0
+          },
+          "end": {
+            "line": 7,
+            "column": 26
+          },
+          "startOffset": 251,
+          "endOffset": 277
+        },
+        "children": [
+          {
+            "id": "program/do_statement:0/update_expression:0",
+            "type": "update_expression",
+            "speechSummary": "x decrementado",
+            "rawCode": "x--",
+            "range": {
+              "start": {
+                "line": 7,
+                "column": 5
+              },
+              "end": {
+                "line": 7,
+                "column": 8
+              },
+              "startOffset": 256,
+              "endOffset": 259
+            },
+            "children": [
+              {
+                "id": "program/do_statement:0/update_expression:0/argument:0",
+                "type": "identifier",
+                "role": "argument",
+                "speechSummary": "argumento: x",
+                "rawCode": "x",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 5
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 6
+                  },
+                  "startOffset": 256,
+                  "endOffset": 257
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/do_statement:0/condition:0",
+            "type": "binary_expression",
+            "role": "condition",
+            "speechSummary": "condição: x maior que 0",
+            "rawCode": "x > 0",
+            "range": {
+              "start": {
+                "line": 7,
+                "column": 19
+              },
+              "end": {
+                "line": 7,
+                "column": 24
+              },
+              "startOffset": 270,
+              "endOffset": 275
+            },
+            "children": [
+              {
+                "id": "program/do_statement:0/condition:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: x",
+                "rawCode": "x",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 19
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 20
+                  },
+                  "startOffset": 270,
+                  "endOffset": 271
+                },
+                "children": []
+              },
+              {
+                "id": "program/do_statement:0/condition:0/right:0",
+                "type": "number",
+                "role": "right",
+                "speechSummary": "lado direito: 0",
+                "rawCode": "0",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 24
+                  },
+                  "startOffset": 274,
+                  "endOffset": 275
+                },
+                "children": []
+              }
+            ],
+            "flags": {
+              "grouped": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "program/lexical_declaration:0",
+        "type": "lexical_declaration",
+        "speechSummary": "constante r recebe se ok então texto sim senão texto modelo não ${x}",
+        "rawCode": "const r = ok ? \"sim\" : `não ${x}`;",
+        "range": {
+          "start": {
+            "line": 8,
+            "column": 0
+          },
+          "end": {
+            "line": 8,
+            "column": 34
+          },
+          "startOffset": 278,
+          "endOffset": 312
+        },
+        "children": [
+          {
+            "id": "program/lexical_declaration:0/value:0",
+            "type": "ternary_expression",
+            "role": "value",
+            "speechSummary": "valor: se ok então texto sim senão texto modelo não ${x}",
+            "rawCode": "ok ? \"sim\" : `não ${x}`",
+            "range": {
+              "start": {
+                "line": 8,
+                "column": 10
+              },
+              "end": {
+                "line": 8,
+                "column": 33
+              },
+              "startOffset": 288,
+              "endOffset": 311
+            },
+            "children": [
+              {
+                "id": "program/lexical_declaration:0/value:0/condition:0",
+                "type": "identifier",
+                "role": "condition",
+                "speechSummary": "condição: ok",
+                "rawCode": "ok",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 10
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 12
+                  },
+                  "startOffset": 288,
+                  "endOffset": 290
+                },
+                "children": []
+              },
+              {
+                "id": "program/lexical_declaration:0/value:0/consequence:0",
+                "type": "string",
+                "role": "consequence",
+                "speechSummary": "então: texto sim",
+                "rawCode": "\"sim\"",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 20
+                  },
+                  "startOffset": 293,
+                  "endOffset": 298
+                },
+                "children": []
+              },
+              {
+                "id": "program/lexical_declaration:0/value:0/alternative:0",
+                "type": "template_string",
+                "role": "alternative",
+                "speechSummary": "senão: texto modelo não ${x}",
+                "rawCode": "`não ${x}`",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 33
+                  },
+                  "startOffset": 301,
+                  "endOffset": 311
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/try_statement:0",
+        "type": "try_statement",
+        "speechSummary": "bloco tentar, 1 instrução, com captura, com finalmente",
+        "rawCode": "try { f(); } catch (e) { throw new Erro(e); } finally { fechar(); }",
+        "range": {
+          "start": {
+            "line": 9,
+            "column": 0
+          },
+          "end": {
+            "line": 9,
+            "column": 67
+          },
+          "startOffset": 313,
+          "endOffset": 380
+        },
+        "children": [
+          {
+            "id": "program/try_statement:0/call_expression:0",
+            "type": "call_expression",
+            "speechSummary": "chamada de f, sem argumentos",
+            "rawCode": "f()",
+            "range": {
+              "start": {
+                "line": 9,
+                "column": 6
+              },
+              "end": {
+                "line": 9,
+                "column": 9
+              },
+              "startOffset": 319,
+              "endOffset": 322
+            },
+            "children": []
+          },
+          {
+            "id": "program/try_statement:0/handler:0",
+            "type": "catch_clause",
+            "role": "handler",
+            "speechSummary": "captura e, 1 instrução",
+            "rawCode": "catch (e) { throw new Erro(e); }",
+            "range": {
+              "start": {
+                "line": 9,
+                "column": 13
+              },
+              "end": {
+                "line": 9,
+                "column": 45
+              },
+              "startOffset": 326,
+              "endOffset": 358
+            },
+            "children": [
+              {
+                "id": "program/try_statement:0/handler:0/parameter:0",
+                "type": "identifier",
+                "role": "parameter",
+                "speechSummary": "e",
+                "rawCode": "e",
+                "range": {
+                  "start": {
+                    "line": 9,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 21
+                  },
+                  "startOffset": 333,
+                  "endOffset": 334
+                },
+                "children": []
+              },
+              {
+                "id": "program/try_statement:0/handler:0/throw_statement:0",
+                "type": "throw_statement",
+                "speechSummary": "lança novo Erro com e",
+                "rawCode": "throw new Erro(e);",
+                "range": {
+                  "start": {
+                    "line": 9,
+                    "column": 25
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 43
+                  },
+                  "startOffset": 338,
+                  "endOffset": 356
+                },
+                "children": [
+                  {
+                    "id": "program/try_statement:0/handler:0/throw_statement:0/new_expression:0",
+                    "type": "new_expression",
+                    "speechSummary": "novo Erro com e",
+                    "rawCode": "new Erro(e)",
+                    "range": {
+                      "start": {
+                        "line": 9,
+                        "column": 31
+                      },
+                      "end": {
+                        "line": 9,
+                        "column": 42
+                      },
+                      "startOffset": 344,
+                      "endOffset": 355
+                    },
+                    "children": [
+                      {
+                        "id": "program/try_statement:0/handler:0/throw_statement:0/new_expression:0/argument:0",
+                        "type": "identifier",
+                        "role": "argument",
+                        "speechSummary": "argumento: e",
+                        "rawCode": "e",
+                        "range": {
+                          "start": {
+                            "line": 9,
+                            "column": 40
+                          },
+                          "end": {
+                            "line": 9,
+                            "column": 41
+                          },
+                          "startOffset": 353,
+                          "endOffset": 354
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/try_statement:0/finalizer:0",
+            "type": "finally_clause",
+            "role": "finalizer",
+            "speechSummary": "finalmente, 1 instrução",
+            "rawCode": "finally { fechar(); }",
+            "range": {
+              "start": {
+                "line": 9,
+                "column": 46
+              },
+              "end": {
+                "line": 9,
+                "column": 67
+              },
+              "startOffset": 359,
+              "endOffset": 380
+            },
+            "children": [
+              {
+                "id": "program/try_statement:0/finalizer:0/call_expression:0",
+                "type": "call_expression",
+                "speechSummary": "chamada de fechar, sem argumentos",
+                "rawCode": "fechar()",
+                "range": {
+                  "start": {
+                    "line": 9,
+                    "column": 56
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 64
+                  },
+                  "startOffset": 369,
+                  "endOffset": 377
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/switch_statement:0",
+        "type": "switch_statement",
+        "speechSummary": "escolha cor, 2 casos",
+        "rawCode": "switch (cor) { case \"azul\": pintar(); break; default: nada(); }",
+        "range": {
+          "start": {
+            "line": 10,
+            "column": 0
+          },
+          "end": {
+            "line": 10,
+            "column": 63
+          },
+          "startOffset": 381,
+          "endOffset": 444
+        },
+        "children": [
+          {
+            "id": "program/switch_statement:0/value:0",
+            "type": "identifier",
+            "role": "value",
+            "speechSummary": "valor: cor",
+            "rawCode": "cor",
+            "range": {
+              "start": {
+                "line": 10,
+                "column": 8
+              },
+              "end": {
+                "line": 10,
+                "column": 11
+              },
+              "startOffset": 389,
+              "endOffset": 392
+            },
+            "children": [],
+            "flags": {
+              "grouped": true
+            }
+          },
+          {
+            "id": "program/switch_statement:0/body:0",
+            "type": "switch_case",
+            "role": "body",
+            "speechSummary": "caso texto azul, 2 instruções",
+            "rawCode": "case \"azul\": pintar(); break;",
+            "range": {
+              "start": {
+                "line": 10,
+                "column": 15
+              },
+              "end": {
+                "line": 10,
+                "column": 44
+              },
+              "startOffset": 396,
+              "endOffset": 425
+            },
+            "children": [
+              {
+                "id": "program/switch_statement:0/body:0/value:0",
+                "type": "string",
+                "role": "value",
+                "speechSummary": "valor: texto azul",
+                "rawCode": "\"azul\"",
+                "range": {
+                  "start": {
+                    "line": 10,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 10,
+                    "column": 26
+                  },
+                  "startOffset": 401,
+                  "endOffset": 407
+                },
+                "children": []
+              },
+              {
+                "id": "program/switch_statement:0/body:0/body:0",
+                "type": "call_expression",
+                "role": "body",
+                "speechSummary": "chamada de pintar, sem argumentos",
+                "rawCode": "pintar()",
+                "range": {
+                  "start": {
+                    "line": 10,
+                    "column": 28
+                  },
+                  "end": {
+                    "line": 10,
+                    "column": 36
+                  },
+                  "startOffset": 409,
+                  "endOffset": 417
+                },
+                "children": []
+              },
+              {
+                "id": "program/switch_statement:0/body:0/body:1",
+                "type": "break_statement",
+                "role": "body",
+                "speechSummary": "interrompe",
+                "rawCode": "break;",
+                "range": {
+                  "start": {
+                    "line": 10,
+                    "column": 38
+                  },
+                  "end": {
+                    "line": 10,
+                    "column": 44
+                  },
+                  "startOffset": 419,
+                  "endOffset": 425
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/switch_statement:0/body:1",
+            "type": "switch_default",
+            "role": "body",
+            "speechSummary": "caso padrão, 1 instrução",
+            "rawCode": "default: nada();",
+            "range": {
+              "start": {
+                "line": 10,
+                "column": 45
+              },
+              "end": {
+                "line": 10,
+                "column": 61
+              },
+              "startOffset": 426,
+              "endOffset": 442
+            },
+            "children": [
+              {
+                "id": "program/switch_statement:0/body:1/body:0",
+                "type": "call_expression",
+                "role": "body",
+                "speechSummary": "chamada de nada, sem argumentos",
+                "rawCode": "nada()",
+                "range": {
+                  "start": {
+                    "line": 10,
+                    "column": 54
+                  },
+                  "end": {
+                    "line": 10,
+                    "column": 60
+                  },
+                  "startOffset": 435,
+                  "endOffset": 441
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/function_declaration:0",
+        "type": "function_declaration",
+        "speechSummary": "função assíncrona carregar, sem parâmetros, corpo com 2 instruções",
+        "rawCode": "async function carregar() { const d = await buscar({ id: 1, nome }); return [...d, null, true]; }",
+        "range": {
+          "start": {
+            "line": 11,
+            "column": 0
+          },
+          "end": {
+            "line": 11,
+            "column": 97
+          },
+          "startOffset": 445,
+          "endOffset": 542
+        },
+        "children": [
+          {
+            "id": "program/function_declaration:0/lexical_declaration:0",
+            "type": "lexical_declaration",
+            "speechSummary": "constante d recebe aguarda chamada de buscar com objeto com 2 propriedades",
+            "rawCode": "const d = await buscar({ id: 1, nome });",
+            "range": {
+              "start": {
+                "line": 11,
+                "column": 28
+              },
+              "end": {
+                "line": 11,
+                "column": 68
+              },
+              "startOffset": 473,
+              "endOffset": 513
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/lexical_declaration:0/value:0",
+                "type": "await_expression",
+                "role": "value",
+                "speechSummary": "valor: aguarda chamada de buscar com objeto com 2 propriedades",
+                "rawCode": "await buscar({ id: 1, nome })",
+                "range": {
+                  "start": {
+                    "line": 11,
+                    "column": 38
+                  },
+                  "end": {
+                    "line": 11,
+                    "column": 67
+                  },
+                  "startOffset": 483,
+                  "endOffset": 512
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0",
+                    "type": "call_expression",
+                    "speechSummary": "chamada de buscar, 1 argumento: objeto com 2 propriedades",
+                    "rawCode": "buscar({ id: 1, nome })",
+                    "range": {
+                      "start": {
+                        "line": 11,
+                        "column": 44
+                      },
+                      "end": {
+                        "line": 11,
+                        "column": 67
+                      },
+                      "startOffset": 489,
+                      "endOffset": 512
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0/argument:0",
+                        "type": "object",
+                        "role": "argument",
+                        "speechSummary": "objeto com 2 propriedades",
+                        "rawCode": "{ id: 1, nome }",
+                        "range": {
+                          "start": {
+                            "line": 11,
+                            "column": 51
+                          },
+                          "end": {
+                            "line": 11,
+                            "column": 66
+                          },
+                          "startOffset": 496,
+                          "endOffset": 511
+                        },
+                        "children": [
+                          {
+                            "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0/argument:0/pair:0",
+                            "type": "pair",
+                            "speechSummary": "id: 1",
+                            "rawCode": "id: 1",
+                            "range": {
+                              "start": {
+                                "line": 11,
+                                "column": 53
+                              },
+                              "end": {
+                                "line": 11,
+                                "column": 58
+                              },
+                              "startOffset": 498,
+                              "endOffset": 503
+                            },
+                            "children": [
+                              {
+                                "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0/argument:0/pair:0/key:0",
+                                "type": "property_identifier",
+                                "role": "key",
+                                "speechSummary": "chave: id",
+                                "rawCode": "id",
+                                "range": {
+                                  "start": {
+                                    "line": 11,
+                                    "column": 53
+                                  },
+                                  "end": {
+                                    "line": 11,
+                                    "column": 55
+                                  },
+                                  "startOffset": 498,
+                                  "endOffset": 500
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0/argument:0/pair:0/value:0",
+                                "type": "number",
+                                "role": "value",
+                                "speechSummary": "valor: 1",
+                                "rawCode": "1",
+                                "range": {
+                                  "start": {
+                                    "line": 11,
+                                    "column": 57
+                                  },
+                                  "end": {
+                                    "line": 11,
+                                    "column": 58
+                                  },
+                                  "startOffset": 502,
+                                  "endOffset": 503
+                                },
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "id": "program/function_declaration:0/lexical_declaration:0/value:0/call_expression:0/argument:0/shorthand_property_identifier:0",
+                            "type": "shorthand_property_identifier",
+                            "speechSummary": "nome",
+                            "rawCode": "nome",
+                            "range": {
+                              "start": {
+                                "line": 11,
+                                "column": 60
+                              },
+                              "end": {
+                                "line": 11,
+                                "column": 64
+                              },
+                              "startOffset": 505,
+                              "endOffset": 509
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/function_declaration:0/return_statement:0",
+            "type": "return_statement",
+            "speechSummary": "retorna lista com 3 itens",
+            "rawCode": "return [...d, null, true];",
+            "range": {
+              "start": {
+                "line": 11,
+                "column": 69
+              },
+              "end": {
+                "line": 11,
+                "column": 95
+              },
+              "startOffset": 514,
+              "endOffset": 540
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/return_statement:0/array:0",
+                "type": "array",
+                "speechSummary": "lista com 3 itens",
+                "rawCode": "[...d, null, true]",
+                "range": {
+                  "start": {
+                    "line": 11,
+                    "column": 76
+                  },
+                  "end": {
+                    "line": 11,
+                    "column": 94
+                  },
+                  "startOffset": 521,
+                  "endOffset": 539
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/return_statement:0/array:0/spread_element:0",
+                    "type": "spread_element",
+                    "speechSummary": "espalha d",
+                    "rawCode": "...d",
+                    "range": {
+                      "start": {
+                        "line": 11,
+                        "column": 77
+                      },
+                      "end": {
+                        "line": 11,
+                        "column": 81
+                      },
+                      "startOffset": 522,
+                      "endOffset": 526
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/return_statement:0/array:0/spread_element:0/identifier:0",
+                        "type": "identifier",
+                        "speechSummary": "d",
+                        "rawCode": "d",
+                        "range": {
+                          "start": {
+                            "line": 11,
+                            "column": 80
+                          },
+                          "end": {
+                            "line": 11,
+                            "column": 81
+                          },
+                          "startOffset": 525,
+                          "endOffset": 526
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/function_declaration:0/return_statement:0/array:0/null:0",
+                    "type": "null",
+                    "speechSummary": "nulo",
+                    "rawCode": "null",
+                    "range": {
+                      "start": {
+                        "line": 11,
+                        "column": 83
+                      },
+                      "end": {
+                        "line": 11,
+                        "column": 87
+                      },
+                      "startOffset": 528,
+                      "endOffset": 532
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/function_declaration:0/return_statement:0/array:0/true:0",
+                    "type": "true",
+                    "speechSummary": "verdadeiro",
+                    "rawCode": "true",
+                    "range": {
+                      "start": {
+                        "line": 11,
+                        "column": 89
+                      },
+                      "end": {
+                        "line": 11,
+                        "column": 93
+                      },
+                      "startOffset": 534,
+                      "endOffset": 538
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/lexical_declaration:1",
+        "type": "lexical_declaration",
+        "speechSummary": "variável a recebe tipo de b estritamente igual a texto string",
+        "rawCode": "let a = typeof b === \"string\";",
+        "range": {
+          "start": {
+            "line": 12,
+            "column": 0
+          },
+          "end": {
+            "line": 12,
+            "column": 30
+          },
+          "startOffset": 543,
+          "endOffset": 573
+        },
+        "children": [
+          {
+            "id": "program/lexical_declaration:1/value:0",
+            "type": "binary_expression",
+            "role": "value",
+            "speechSummary": "valor: tipo de b estritamente igual a texto string",
+            "rawCode": "typeof b === \"string\"",
+            "range": {
+              "start": {
+                "line": 12,
+                "column": 8
+              },
+              "end": {
+                "line": 12,
+                "column": 29
+              },
+              "startOffset": 551,
+              "endOffset": 572
+            },
+            "children": [
+              {
+                "id": "program/lexical_declaration:1/value:0/left:0",
+                "type": "unary_expression",
+                "role": "left",
+                "speechSummary": "lado esquerdo: tipo de b",
+                "rawCode": "typeof b",
+                "range": {
+                  "start": {
+                    "line": 12,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 12,
+                    "column": 16
+                  },
+                  "startOffset": 551,
+                  "endOffset": 559
+                },
+                "children": [
+                  {
+                    "id": "program/lexical_declaration:1/value:0/left:0/argument:0",
+                    "type": "identifier",
+                    "role": "argument",
+                    "speechSummary": "argumento: b",
+                    "rawCode": "b",
+                    "range": {
+                      "start": {
+                        "line": 12,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 12,
+                        "column": 16
+                      },
+                      "startOffset": 558,
+                      "endOffset": 559
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/lexical_declaration:1/value:0/right:0",
+                "type": "string",
+                "role": "right",
+                "speechSummary": "lado direito: texto string",
+                "rawCode": "\"string\"",
+                "range": {
+                  "start": {
+                    "line": 12,
+                    "column": 21
+                  },
+                  "end": {
+                    "line": 12,
+                    "column": 29
+                  },
+                  "startOffset": 564,
+                  "endOffset": 572
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "program/assignment_expression:0",
+        "type": "assignment_expression",
+        "speechSummary": "x recebe obj ponto opcional campo ou, se nulo, 3",
+        "rawCode": "x = obj?.campo ?? 3",
+        "range": {
+          "start": {
+            "line": 13,
+            "column": 0
+          },
+          "end": {
+            "line": 13,
+            "column": 19
+          },
+          "startOffset": 574,
+          "endOffset": 593
+        },
+        "children": [
+          {
+            "id": "program/assignment_expression:0/left:0",
+            "type": "identifier",
+            "role": "left",
+            "speechSummary": "lado esquerdo: x",
+            "rawCode": "x",
+            "range": {
+              "start": {
+                "line": 13,
+                "column": 0
+              },
+              "end": {
+                "line": 13,
+                "column": 1
+              },
+              "startOffset": 574,
+              "endOffset": 575
+            },
+            "children": []
+          },
+          {
+            "id": "program/assignment_expression:0/right:0",
+            "type": "binary_expression",
+            "role": "right",
+            "speechSummary": "lado direito: obj ponto opcional campo ou, se nulo, 3",
+            "rawCode": "obj?.campo ?? 3",
+            "range": {
+              "start": {
+                "line": 13,
+                "column": 4
+              },
+              "end": {
+                "line": 13,
+                "column": 19
+              },
+              "startOffset": 578,
+              "endOffset": 593
+            },
+            "children": [
+              {
+                "id": "program/assignment_expression:0/right:0/left:0",
+                "type": "member_expression",
+                "role": "left",
+                "speechSummary": "lado esquerdo: obj ponto opcional campo",
+                "rawCode": "obj?.campo",
+                "range": {
+                  "start": {
+                    "line": 13,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 13,
+                    "column": 14
+                  },
+                  "startOffset": 578,
+                  "endOffset": 588
+                },
+                "children": [
+                  {
+                    "id": "program/assignment_expression:0/right:0/left:0/object:0",
+                    "type": "identifier",
+                    "role": "object",
+                    "speechSummary": "objeto: obj",
+                    "rawCode": "obj",
+                    "range": {
+                      "start": {
+                        "line": 13,
+                        "column": 4
+                      },
+                      "end": {
+                        "line": 13,
+                        "column": 7
+                      },
+                      "startOffset": 578,
+                      "endOffset": 581
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/assignment_expression:0/right:0/left:0/property:0",
+                    "type": "property_identifier",
+                    "role": "property",
+                    "speechSummary": "campo",
+                    "rawCode": "campo",
+                    "range": {
+                      "start": {
+                        "line": 13,
+                        "column": 9
+                      },
+                      "end": {
+                        "line": 13,
+                        "column": 14
+                      },
+                      "startOffset": 583,
+                      "endOffset": 588
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/assignment_expression:0/right:0/right:0",
+                "type": "number",
+                "role": "right",
+                "speechSummary": "lado direito: 3",
+                "rawCode": "3",
+                "range": {
+                  "start": {
+                    "line": 13,
+                    "column": 18
+                  },
+                  "end": {
+                    "line": 13,
+                    "column": 19
+                  },
+                  "startOffset": 592,
+                  "endOffset": 593
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

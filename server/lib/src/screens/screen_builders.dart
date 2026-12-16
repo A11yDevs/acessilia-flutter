@@ -99,6 +99,8 @@ class ScreenBuilders {
         return _buildAdminBackupsScreen(queryParams);
       case 'admin_system_config':
         return _buildAdminSystemConfigScreen(queryParams);
+      case 'code_reader':
+        return _buildCodeReaderScreen(queryParams);
       default:
         return null;
     }
@@ -136,9 +138,68 @@ widget root = Center(
             child: Text(text: "Entrar na sua conta"),
           ),
         ),
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "code_reader" },
+          child: Padding(
+            padding: [16.0, 12.0],
+            child: Text(text: "Leitor de código acessível"),
+          ),
+        ),
       ],
     ),
   ),
+);
+''',
+    );
+  }
+
+  /// Exemplo do Acessilia Code Reader. É o mesmo código da CST embutida no
+  /// app (assets/code_reader/samples), então a tela funciona em modo somente
+  /// leitura mesmo sem a biblioteca nativa do Tree-sitter.
+  static const String codeReaderSample = '''function calcularFrete(peso, destino) {
+  const taxaBase = 10;
+  if (peso > 30 && destino !== "local") {
+    return taxaBase + peso * 1.5;
+  } else if (peso === 0) {
+    return 0;
+  }
+  const ajustar = (valor) => valor * 1.1;
+  return ajustar(taxaBase);
+}
+''';
+
+  static RfwScreenPayload _buildCodeReaderScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'code_reader',
+      title: 'Leitor de código',
+      initialData: <String, Object>{
+        'code': <String, Object>{
+          'source': codeReaderSample,
+          'title': queryParams['title'] ?? 'calcular-frete.js',
+        },
+      },
+      rfwtxt: r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.code;
+
+widget root = Column(
+  crossAxisAlignment: "stretch",
+  children: [
+    Padding(
+      padding: [16.0, 16.0, 16.0, 0.0],
+      child: SemanticHeader(text: "Leitor de código"),
+    ),
+    Expanded(
+      child: CodeNavigator(
+        source: data.code.source,
+        title: data.code.title,
+        locale: "pt-BR",
+      ),
+    ),
+  ],
 );
 ''',
     );
