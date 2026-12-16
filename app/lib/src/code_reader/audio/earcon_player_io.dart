@@ -1,3 +1,7 @@
+// StreamAudioSource é marcada como experimental pelo just_audio, mas é a forma
+// documentada de tocar bytes em memória.
+// ignore_for_file: experimental_member_use
+
 import 'dart:typed_data';
 
 import 'package:just_audio/just_audio.dart';
