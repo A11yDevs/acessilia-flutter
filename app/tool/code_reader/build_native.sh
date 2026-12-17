@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Compila o núcleo do Tree-sitter + a gramática JavaScript numa única
-# biblioteca dinâmica para o adaptador FFI (TreeSitterFfiParser).
+# Compila o núcleo do Tree-sitter + as gramáticas (JavaScript e Python) numa
+# única biblioteca dinâmica para o adaptador FFI (TreeSitterFfiParser). O
+# adaptador procura o símbolo `tree_sitter_<linguagem>`; para incluir outra
+# linguagem, clone a gramática, acrescente-a a GRAMMARS e rode de novo.
 #
 # Uso (a partir de app/):
 #   tool/code_reader/build_native.sh            # Linux/macOS -> build/native/
@@ -12,6 +14,7 @@ set -euo pipefail
 
 TS_VERSION="${TS_VERSION:-v0.25.10}"
 JS_VERSION="${JS_VERSION:-v0.25.0}"
+PY_VERSION="${PY_VERSION:-v0.25.0}"
 OUT="${OUT:-build/native}"
 CC="${CC:-cc}"
 OS="${OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
@@ -21,9 +24,14 @@ mkdir -p "$OUT" "$SRC"
 if [ ! -d "$SRC/tree-sitter" ]; then
   git clone --depth 1 --branch "$TS_VERSION" https://github.com/tree-sitter/tree-sitter "$SRC/tree-sitter"
 fi
-if [ ! -d "$SRC/tree-sitter-javascript" ]; then
-  git clone --depth 1 --branch "$JS_VERSION" https://github.com/tree-sitter/tree-sitter-javascript "$SRC/tree-sitter-javascript"
-fi
+# nome:versão de cada gramática (repositório tree-sitter/tree-sitter-<nome>).
+GRAMMARS="javascript:$JS_VERSION python:$PY_VERSION"
+for g in $GRAMMARS; do
+  name="${g%%:*}"; version="${g#*:}"
+  if [ ! -d "$SRC/tree-sitter-$name" ]; then
+    git clone --depth 1 --branch "$version" "https://github.com/tree-sitter/tree-sitter-$name" "$SRC/tree-sitter-$name"
+  fi
+done
 
 case "$OS" in
   darwin) NAME=libtree_sitter_acessilia.dylib; FLAGS="-dynamiclib" ;;
@@ -32,11 +40,19 @@ case "$OS" in
 esac
 
 TS="$SRC/tree-sitter/lib"
-JS="$SRC/tree-sitter-javascript/src"
+INCLUDES=(-I"$TS/include" -I"$TS/src")
+SOURCES=("$TS/src/lib.c")
+for g in $GRAMMARS; do
+  name="${g%%:*}"
+  dir="$SRC/tree-sitter-$name/src"
+  INCLUDES+=(-I"$dir")
+  SOURCES+=("$dir/parser.c")
+  # Nem toda gramática tem scanner externo.
+  if [ -f "$dir/scanner.c" ]; then SOURCES+=("$dir/scanner.c"); fi
+done
 # shellcheck disable=SC2086
 "$CC" -O2 $FLAGS -std=c11 -D_POSIX_C_SOURCE=200112L -D_DEFAULT_SOURCE \
-  -I"$TS/include" -I"$TS/src" -I"$JS" \
-  "$TS/src/lib.c" "$JS/parser.c" "$JS/scanner.c" \
+  "${INCLUDES[@]}" "${SOURCES[@]}" \
   -o "$OUT/$NAME"
 
 echo "OK: $OUT/$NAME"

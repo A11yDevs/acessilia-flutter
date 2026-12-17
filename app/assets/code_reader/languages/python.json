@@ -1,0 +1,144 @@
+{
+ "id": "python",
+ "name": "Python",
+ "extensions": [
+  ".py",
+  ".pyw",
+  ".pyi"
+ ],
+ "grammar": "tree-sitter-python",
+ "policy": {
+  "transparent": [
+   "expression_statement",
+   "parenthesized_expression",
+   "argument_list",
+   "with_clause",
+   "decorated_definition"
+  ],
+  "flattenBody": [
+   "block"
+  ],
+  "flattenParents": [
+   "except_clause",
+   "finally_clause",
+   "case_clause"
+  ],
+  "leaf": [
+   "identifier",
+   "integer",
+   "float",
+   "string",
+   "concatenated_string",
+   "comment",
+   "true",
+   "false",
+   "none",
+   "ellipsis",
+   "dotted_name",
+   "aliased_import",
+   "wildcard_import",
+   "relative_import",
+   "type",
+   "decorator",
+   "default_parameter",
+   "typed_parameter",
+   "typed_default_parameter",
+   "list_splat_pattern",
+   "dictionary_splat_pattern",
+   "keyword_separator",
+   "positional_separator",
+   "as_pattern",
+   "as_pattern_target",
+   "pass_statement",
+   "break_statement",
+   "continue_statement",
+   "global_statement",
+   "nonlocal_statement",
+   "import_statement",
+   "import_from_statement",
+   "future_import_statement",
+   "case_pattern",
+   "with_item"
+  ],
+  "hiddenTypes": [],
+  "hiddenFields": {
+   "*": [
+    "name"
+   ],
+   "call": [
+    "function"
+   ],
+   "keyword_argument": [
+    "value"
+   ],
+   "except_clause": [
+    "value"
+   ]
+  },
+  "alwaysHiddenFields": {
+   "class_definition": [
+    "superclasses"
+   ],
+   "function_definition": [
+    "return_type"
+   ],
+   "assignment": [
+    "type"
+   ]
+  },
+  "skipIfEmpty": [
+   "parameters"
+  ],
+  "singleDelegate": [],
+  "listLike": [
+   "module",
+   "block",
+   "argument_list",
+   "parameters",
+   "lambda_parameters",
+   "list",
+   "tuple",
+   "set",
+   "dictionary",
+   "pattern_list",
+   "expression_list",
+   "tuple_pattern",
+   "list_pattern",
+   "with_clause"
+  ],
+  "expressionTypes": [
+   "binary_operator",
+   "boolean_operator",
+   "comparison_operator",
+   "unary_operator",
+   "not_operator",
+   "attribute",
+   "subscript",
+   "call",
+   "conditional_expression",
+   "assignment",
+   "augmented_assignment",
+   "await",
+   "lambda",
+   "list_splat",
+   "dictionary_splat",
+   "named_expression",
+   "yield",
+   "list_comprehension",
+   "dictionary_comprehension",
+   "set_comprehension",
+   "generator_expression"
+  ],
+  "argumentLists": [
+   "argument_list"
+  ],
+  "paramLists": [
+   "parameters",
+   "lambda_parameters"
+  ],
+  "passthrough": [],
+  "hiddenSimple": [
+   "attribute"
+  ]
+ }
+}

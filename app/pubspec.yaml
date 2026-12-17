@@ -72,6 +72,7 @@ flutter:
   assets:
     - assets/images/logo.png
     - assets/code_reader/rules/
+    - assets/code_reader/languages/
     - assets/code_reader/samples/
 
   # To add assets to your application, add an assets section, like this:

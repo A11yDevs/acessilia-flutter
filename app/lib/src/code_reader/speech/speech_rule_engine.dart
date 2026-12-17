@@ -110,9 +110,17 @@ class SpeechRuleEngine {
 
   List<CstNode> _namedNoComments(CstNode n) => n.namedChildren.where((c) => !c.isComment).toList();
 
-  /// Filho por campo (`condition`) ou por índice (`0`). Declarações com um só
-  /// declarador delegam ao declarador (`{name}` de `const x = 1`).
+  /// Filho por campo (`condition`), por índice (`0`) ou por tipo (`~block`, o
+  /// primeiro filho nomeado desse tipo). Declarações com um só declarador
+  /// delegam ao declarador (`{name}` de `const x = 1`).
   CstNode? field(CstNode n, String name) {
+    if (name.startsWith('~')) {
+      final type = name.substring(1);
+      for (final c in n.children) {
+        if (c.isNamed && c.type == type) return c;
+      }
+      return null;
+    }
     final index = int.tryParse(name);
     if (index != null) {
       final kids = _namedNoComments(n);
@@ -134,6 +142,15 @@ class SpeechRuleEngine {
       if (c.fieldName == fieldName) return text(c);
     }
     return null;
+  }
+
+  /// Operador de [n]: o token do campo `operator` ou, quando há vários
+  /// (`a < b < c`, `x is not y`), os do campo `operators` separados por espaço.
+  String? opText(CstNode n) {
+    final single = token(n, 'operator');
+    if (single != null) return single;
+    final many = n.children.where((c) => c.fieldName == 'operators').map(text).toList();
+    return many.isEmpty ? null : many.join(' ');
   }
 
   int count(CstNode n, String fieldName) {
@@ -158,7 +175,10 @@ class SpeechRuleEngine {
     final w = rule.when;
     if (w.isEmpty) return true;
     if (w.containsKey('role') && ctx.role != w['role']) return false;
-    if (w.containsKey('parentType') && ctx.parentType != w['parentType']) return false;
+    if (w.containsKey('parentType')) {
+      final pt = w['parentType'];
+      if (pt is List ? !pt.contains(ctx.parentType) : ctx.parentType != pt) return false;
+    }
     if (w.containsKey('kind') && token(n, 'kind') != w['kind']) return false;
     if (w.containsKey('operator') && token(n, 'operator') != w['operator']) return false;
     if (w.containsKey('hasToken') && !n.children.any((c) => !c.isNamed && text(c) == w['hasToken'])) return false;
@@ -223,11 +243,11 @@ class SpeechRuleEngine {
       }
       return s;
     }
-    if (n.type == 'else_clause') {
+    if (policy.passthrough.contains(n.type)) {
       final kids = n.namedChildren.toList();
       return kids.isEmpty ? '' : inline(kids.first, depth, false, ctx);
     }
-    if (depth > pack.maxInlineDepth) {
+    if (depth > pack.maxInlineDepth && !policy.leaf.contains(n.type)) {
       return pack.labels[n.type] ?? pack.labels['expression'] ?? n.type;
     }
     final rule = findRule(n, RuleContext.inline, ctx) ?? findRule(n, RuleContext.summary, ctx);
@@ -271,14 +291,11 @@ class SpeechRuleEngine {
       case 'num':
         return text(n).replaceFirst('.', pack.decimalSeparator);
       case 'str':
-        final t = text(n);
-        if (t.length < 2) return t;
-        final inner = t.substring(1, t.length - 1);
-        return inner.isEmpty ? 'vazio' : inner;
+        return _strValue(text(n));
       case 'comment':
-        return text(n).replaceAll(RegExp(r'^//\s?|^/\*+\s?|\s?\*+/$'), '').trim();
+        return text(n).replaceAll(RegExp(r'^//\s?|^/\*+\s?|\s?\*+/$|^#+\s?'), '').trim();
       case 'op':
-        final op = token(n, 'operator');
+        final op = opText(n);
         return op == null ? '' : (pack.operators[op] ?? op);
       case 'count':
         final parts = splitTop(rest, '|');
@@ -289,6 +306,20 @@ class SpeechRuleEngine {
         final zero = parts.length > 3 ? parts[3] : many;
         final form = c == 0 ? zero : (c == 1 ? one : many);
         return _sub(form.replaceAll('#', '$c'), n, depth, ctx);
+      case 'ctype':
+        final parts = splitTop(rest, '|');
+        final c = n.namedChildren.where((x) => x.type == parts.first).length;
+        if (parts.length == 1) return '$c';
+        final one = parts[1];
+        final many = parts.length > 2 ? parts[2] : one;
+        final zero = parts.length > 3 ? parts[3] : many;
+        final form = c == 0 ? zero : (c == 1 ? one : many);
+        return _sub(form.replaceAll('#', '$c'), n, depth, ctx);
+      case 'fields':
+        return n.children
+            .where((c) => c.fieldName == rest && c.isNamed && !c.isComment)
+            .map((c) => inline(c, depth + 1, false, SpeechContext(parentType: n.type)))
+            .join(', ');
       case 'list':
         return listItems(n, rest)
             .map((c) => inline(c, depth + 1, false, SpeechContext(parentType: n.type)))
@@ -305,8 +336,8 @@ class SpeechRuleEngine {
       case 'params':
         final p = field(n, 'parameters') ?? field(n, 'parameter');
         var items = <CstNode>[];
-        if (p != null) items = p.type == 'formal_parameters' ? _namedNoComments(p) : <CstNode>[p];
-        if (n.type == 'formal_parameters') items = _namedNoComments(n);
+        if (p != null) items = policy.paramLists.contains(p.type) ? _namedNoComments(p) : <CstNode>[p];
+        if (policy.paramLists.contains(n.type)) items = _namedNoComments(n);
         if (items.isEmpty) return pack.word('paramNone');
         final list = items.map((c) => inline(c, depth + 1, false)).join(', ');
         return (items.length == 1 ? pack.word('paramOne') : pack.word('paramMany'))
@@ -315,12 +346,40 @@ class SpeechRuleEngine {
       case 'elseKind':
         final alt = field(n, 'alternative');
         final inner = alt == null || alt.namedChildren.isEmpty ? null : alt.namedChildren.first;
-        return inner?.type == 'if_statement' ? pack.word('elseIf') : pack.word('else');
+        final isElseIf = alt?.type == 'elif_clause' || inner?.type == 'if_statement';
+        return isElseIf ? pack.word('elseIf') : pack.word('else');
+      case 'comparison':
+        // Operandos e operadores intercalados: `a < b < c` -> "a menor que b menor que c".
+        final parts = <String>[];
+        for (final c in n.children) {
+          if (c.isComment) continue;
+          if (c.isNamed) {
+            parts.add(inline(c, depth + 1, true, SpeechContext(parentType: n.type)));
+          } else if (c.fieldName == 'operators') {
+            parts.add(pack.operators[text(c)] ?? text(c));
+          }
+        }
+        return parts.join(' ');
       case 'literalHead':
         final firstLine = text(n).split('\n').first;
         return _literal.verbalize(firstLine.length > 40 ? firstLine.substring(0, 40) : firstLine);
       default:
         return '';
     }
+  }
+
+  static final RegExp _quoted = RegExp(r'''^[rRbBuUfF]{0,2}("""|\'\'\'|"|\')([\s\S]*?)\1$''');
+  static final RegExp _manySpaces = RegExp(r'\s+');
+
+  /// Conteúdo de um literal de texto, sem prefixo (`f`, `r`, `b`...) nem aspas
+  /// (simples, duplas ou triplas), com espaços colapsados e limitado a 80
+  /// caracteres. Vazio vira "vazio".
+  String _strValue(String t) {
+    if (t.length < 2) return t;
+    final m = _quoted.firstMatch(t);
+    var inner = (m != null ? m.group(2)! : t.substring(1, t.length - 1)).replaceAll(_manySpaces, ' ').trim();
+    if (inner.isEmpty) return 'vazio';
+    if (inner.length > 80) inner = '${inner.substring(0, 80).trimRight()}…';
+    return inner;
   }
 }

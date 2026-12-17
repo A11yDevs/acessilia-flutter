@@ -14,8 +14,9 @@ class SemanticSerializer {
   SemanticSerializer({
     required this.pack,
     this.policy = NavigationPolicy.javascript,
-    this.language = 'javascript',
-  })  : engine = SpeechRuleEngine(pack, policy: policy),
+    String? language,
+  })  : language = language ?? pack.language ?? 'javascript',
+        engine = SpeechRuleEngine(pack, policy: policy),
         literal = LiteralVerbalizer(pack);
 
   final RulePack pack;

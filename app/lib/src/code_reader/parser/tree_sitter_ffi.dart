@@ -152,7 +152,15 @@ class TreeSitterFfiParser implements SyntaxParser {
   @override
   Future<void> ensureReady() async {
     if (_ts != null) return;
-    final bindings = _TreeSitterBindings(_open(), language);
+    final _TreeSitterBindings bindings;
+    try {
+      bindings = _TreeSitterBindings(_open(), language);
+    } on ArgumentError {
+      // Símbolo `tree_sitter_<linguagem>` ausente: biblioteca compilada sem esta gramática.
+      throw ParserUnavailableException(
+          'A biblioteca nativa do Tree-sitter não inclui a gramática "$language". '
+          'Recompile com tool/code_reader/build_native.sh.');
+    }
     final parser = bindings.parserNew();
     if (!bindings.parserSetLanguage(parser, bindings.languageFn())) {
       bindings.parserDelete(parser);

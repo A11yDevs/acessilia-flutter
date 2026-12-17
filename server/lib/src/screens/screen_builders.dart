@@ -146,6 +146,14 @@ widget root = Center(
             child: Text(text: "Leitor de código acessível"),
           ),
         ),
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "code_reader", language: "python" },
+          child: Padding(
+            padding: [16.0, 12.0],
+            child: Text(text: "Leitor de código em Python"),
+          ),
+        ),
       ],
     ),
   ),
@@ -169,14 +177,27 @@ widget root = Center(
 }
 ''';
 
+  /// Exemplo em Python, o mesmo da CST embutida (samples/exemplo.python.cst.json).
+  static const String codeReaderSamplePython = '''def calcular_frete(peso, destino):
+    taxa_base = 10
+    if peso > 30 and destino != "local":
+        return taxa_base + peso * 1.5
+    elif peso == 0:
+        return 0
+    ajustar = lambda valor: valor * 1.1
+    return ajustar(taxa_base)
+''';
+
   static RfwScreenPayload _buildCodeReaderScreen(Map<String, String> queryParams) {
+    final python = queryParams['language'] == 'python';
     return RfwScreenPayload(
       screenId: 'code_reader',
       title: 'Leitor de código',
       initialData: <String, Object>{
         'code': <String, Object>{
-          'source': codeReaderSample,
-          'title': queryParams['title'] ?? 'calcular-frete.js',
+          'source': python ? codeReaderSamplePython : codeReaderSample,
+          'title': queryParams['title'] ?? (python ? 'calcular_frete.py' : 'calcular-frete.js'),
+          'language': python ? 'python' : 'javascript',
         },
       },
       rfwtxt: r'''
@@ -196,6 +217,7 @@ widget root = Column(
       child: CodeNavigator(
         source: data.code.source,
         title: data.code.title,
+        language: data.code.language,
         locale: "pt-BR",
       ),
     ),

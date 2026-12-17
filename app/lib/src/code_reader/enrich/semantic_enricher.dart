@@ -43,6 +43,21 @@ class LocalScopeEnricher implements SemanticEnricher {
     'generator_function_declaration',
     'class_declaration',
     'method_definition',
+    // Python
+    'function_definition',
+    'class_definition',
+    'default_parameter',
+    'typed_default_parameter',
+  };
+
+  /// Pais cujos filhos identificadores diretos são parâmetros (JavaScript e Python).
+  static const Set<String> _parameterLists = <String>{
+    'formal_parameters',
+    'parameters',
+    'lambda_parameters',
+    'typed_parameter',
+    'list_splat_pattern',
+    'dictionary_splat_pattern',
   };
 
   @override
@@ -54,9 +69,16 @@ class LocalScopeEnricher implements SemanticEnricher {
       if (n.type == 'identifier' || n.type == 'property_identifier' && parent?.type == 'method_definition') {
         final name = source.substring(n.range.startOffset, n.range.endOffset);
         final declares = (parent != null && _declaringParents.contains(parent.type) && n.fieldName == 'name') ||
-            parent?.type == 'formal_parameters' ||
-            (parent?.type == 'arrow_function' && n.fieldName == 'parameter');
-        if (declares) {
+            _parameterLists.contains(parent?.type) ||
+            (parent?.type == 'arrow_function' && n.fieldName == 'parameter') ||
+            // Python: `x = 1` e `for x in ...` declaram o nome.
+            ((parent?.type == 'assignment' || parent?.type == 'for_statement') && n.fieldName == 'left');
+        // Python: `obj.campo` e `f(nome=1)` não são referências a variáveis.
+        final notAVariable = (parent?.type == 'attribute' && n.fieldName == 'attribute') ||
+            (parent?.type == 'keyword_argument' && n.fieldName == 'name');
+        if (notAVariable) {
+          // ignora
+        } else if (declares) {
           declarations.putIfAbsent(name, () => n.range);
         } else if (n.type == 'identifier') {
           references[name] = (references[name] ?? 0) + 1;
@@ -71,7 +93,7 @@ class LocalScopeEnricher implements SemanticEnricher {
 
     String? declaredName(SemanticNode node) {
       if (node.type == 'identifier') return node.rawCode;
-      final m = RegExp(r'^(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+      final m = RegExp(r'^(?:async\s+)?(?:function\*?|class|const|let|var|def)\s+([A-Za-z_$][\w$]*)')
           .firstMatch(node.rawCode);
       return m?.group(1);
     }

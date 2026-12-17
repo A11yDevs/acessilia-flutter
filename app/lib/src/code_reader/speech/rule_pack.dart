@@ -1,8 +1,13 @@
 import 'dart:convert';
 
-/// Pacote de regras de fala de um idioma (`assets/code_reader/rules/<locale>.json`).
+/// Pacote de regras de fala de um idioma e uma linguagem de programação.
 ///
-/// O mesmo arquivo é lido pela implementação de referência em Node.js
+/// É a união de dois arquivos em `assets/code_reader/rules/`:
+/// `<locale>.common.json` (palavras, papéis, operadores e pontuação, valem para
+/// qualquer linguagem) e `<locale>.<linguagem>.json` (as regras por tipo de nó,
+/// que dependem da gramática, e rótulos/operadores próprios da linguagem).
+///
+/// Os mesmos arquivos são lidos pela implementação de referência em Node.js
 /// (`tool/code_reader/semantic_reference.mjs`), o que mantém Dart e referência
 /// em sincronia. O servidor pode publicar pacotes novos por SDUI.
 class RulePack {
@@ -16,6 +21,7 @@ class RulePack {
     required this.rules,
     this.decimalSeparator = '.',
     this.maxInlineDepth = 4,
+    this.language,
   });
 
   factory RulePack.fromJson(Map<String, dynamic> json) {
@@ -29,6 +35,7 @@ class RulePack {
     }
     return RulePack(
       locale: json['locale'] as String,
+      language: json['language'] as String?,
       decimalSeparator: (json['decimalSeparator'] as String?) ?? '.',
       maxInlineDepth: (json['maxInlineDepth'] as int?) ?? 4,
       words: strMap('words'),
@@ -42,11 +49,34 @@ class RulePack {
 
   static RulePack parse(String jsonText) => RulePack.fromJson(jsonDecode(jsonText) as Map<String, dynamic>);
 
-  /// Caminho do pacote embutido no app. A leitura do asset fica na camada de
-  /// UI (`CodeNavigator`), para que este arquivo continue em Dart puro.
-  static String assetPath(String locale) => 'assets/code_reader/rules/$locale.json';
+  /// Junta o arquivo comum do idioma com o das regras de uma linguagem. As
+  /// tabelas (`words`, `roles`, `labels`, `operators`, `punctuation`) da
+  /// linguagem completam ou sobrescrevem as do arquivo comum.
+  static RulePack parseMerged(String commonJson, String languageJson) {
+    final common = jsonDecode(commonJson) as Map<String, dynamic>;
+    final lang = jsonDecode(languageJson) as Map<String, dynamic>;
+    final merged = <String, dynamic>{...common, 'language': lang['language'], 'rules': lang['rules']};
+    for (final key in const <String>['words', 'roles', 'labels', 'operators', 'punctuation']) {
+      merged[key] = <String, dynamic>{
+        ...(common[key] as Map<String, dynamic>? ?? const <String, dynamic>{}),
+        ...(lang[key] as Map<String, dynamic>? ?? const <String, dynamic>{}),
+      };
+    }
+    return RulePack.fromJson(merged);
+  }
+
+  /// Caminhos dos dois arquivos embutidos no app (comum, da linguagem). A
+  /// leitura fica na camada de UI (`CodeNavigator`), para que este arquivo
+  /// continue em Dart puro.
+  static (String common, String language) assetPaths(String locale, String language) => (
+        'assets/code_reader/rules/$locale.common.json',
+        'assets/code_reader/rules/$locale.$language.json',
+      );
 
   final String locale;
+
+  /// Linguagem de programação das regras (`null` em pacote de arquivo único).
+  final String? language;
   final String decimalSeparator;
   final int maxInlineDepth;
   final Map<String, String> words;

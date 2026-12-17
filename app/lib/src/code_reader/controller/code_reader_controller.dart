@@ -11,6 +11,8 @@ import '../model/source_range.dart';
 import '../navigation/tree_navigator.dart';
 import '../parser/json_cst_parser.dart';
 import '../parser/syntax_parser.dart';
+import '../semantic/code_language.dart';
+import '../semantic/navigation_policy.dart';
 import '../semantic/semantic_serializer.dart';
 import '../speech/literal_verbalizer.dart';
 import '../speech/rule_pack.dart';
@@ -49,6 +51,7 @@ class CodeReaderController extends ChangeNotifier {
     this.fallbackParser,
     this.enrichers = const <SemanticEnricher>[],
     this.title = 'código',
+    this.language,
     VerticalMode verticalMode = VerticalMode.visible,
     this.reparseDelay = const Duration(milliseconds: 250),
     this.caretSyncDelay = const Duration(milliseconds: 150),
@@ -56,7 +59,11 @@ class CodeReaderController extends ChangeNotifier {
         _parser = parser,
         earcons = earcons ?? EarconPlayer(),
         _verticalMode = verticalMode,
-        serializer = SemanticSerializer(pack: pack),
+        serializer = SemanticSerializer(
+          pack: pack,
+          policy: language?.policy ?? NavigationPolicy.javascript,
+          language: language?.id,
+        ),
         literal = LiteralVerbalizer(pack);
 
   final RulePack pack;
@@ -65,6 +72,9 @@ class CodeReaderController extends ChangeNotifier {
   final EarconPlayer earcons;
   final List<SemanticEnricher> enrichers;
   final String title;
+
+  /// Linguagem lida (política de navegação e nome falado). Sem ela, JavaScript.
+  final CodeLanguage? language;
   final Duration reparseDelay;
   final Duration caretSyncDelay;
 

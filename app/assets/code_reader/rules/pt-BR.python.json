@@ -1,0 +1,1029 @@
+{
+ "locale": "pt-BR",
+ "language": "python",
+ "labels": {
+  "module": "módulo",
+  "block": "bloco",
+  "function_definition": "função",
+  "class_definition": "classe",
+  "lambda": "função anônima",
+  "call": "chamada",
+  "list": "lista",
+  "dictionary": "dicionário",
+  "tuple": "tupla",
+  "set": "conjunto",
+  "if_statement": "condicional",
+  "for_statement": "laço para cada",
+  "while_statement": "laço enquanto",
+  "binary_operator": "expressão",
+  "boolean_operator": "expressão",
+  "comparison_operator": "comparação",
+  "attribute": "atributo",
+  "subscript": "índice",
+  "try_statement": "bloco tentar",
+  "with_statement": "gerenciador de contexto"
+ },
+ "operators": {
+  "and": "e",
+  "or": "ou",
+  "not": "não",
+  "is": "é",
+  "is not": "não é",
+  "not in": "não está em",
+  "//": "dividido, arredondando para baixo, por",
+  "@": "multiplicado, como matriz, por",
+  "~": "inverso bit a bit de",
+  "//=": "recebe ele mesmo dividido, arredondando para baixo, por",
+  "%=": "recebe ele mesmo, resto da divisão por",
+  "**=": "recebe ele mesmo elevado a",
+  "&=": "recebe ele mesmo e bit a bit",
+  "|=": "recebe ele mesmo ou bit a bit",
+  "^=": "recebe ele mesmo ou exclusivo",
+  "<<=": "recebe ele mesmo deslocado à esquerda por",
+  ">>=": "recebe ele mesmo deslocado à direita por",
+  "@=": "recebe ele mesmo multiplicado, como matriz, por",
+  "=": "recebe"
+ },
+ "rules": [
+  {
+   "id": "module",
+   "types": [
+    "module"
+   ],
+   "context": "summary",
+   "template": "módulo, {count:.|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "function.async.method",
+   "types": [
+    "function_definition"
+   ],
+   "context": "summary",
+   "template": "método assíncrono {name}, {fn:params}{?return_type:, devolve tipo {@return_type}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}",
+   "when": {
+    "hasToken": "async",
+    "parentType": "class_definition"
+   }
+  },
+  {
+   "id": "function.async",
+   "types": [
+    "function_definition"
+   ],
+   "context": "summary",
+   "template": "função assíncrona {name}, {fn:params}{?return_type:, devolve tipo {@return_type}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}",
+   "when": {
+    "hasToken": "async"
+   }
+  },
+  {
+   "id": "function.method",
+   "types": [
+    "function_definition"
+   ],
+   "context": "summary",
+   "template": "método {name}, {fn:params}{?return_type:, devolve tipo {@return_type}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}",
+   "when": {
+    "parentType": "class_definition"
+   }
+  },
+  {
+   "id": "function",
+   "types": [
+    "function_definition"
+   ],
+   "context": "summary",
+   "template": "função {name}, {fn:params}{?return_type:, devolve tipo {@return_type}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "function.inline",
+   "types": [
+    "function_definition"
+   ],
+   "context": "inline",
+   "template": "função {name}"
+  },
+  {
+   "id": "function.method.inline",
+   "types": [
+    "function_definition"
+   ],
+   "context": "inline",
+   "template": "método {name}",
+   "when": {
+    "parentType": "class_definition"
+   }
+  },
+  {
+   "id": "lambda",
+   "types": [
+    "lambda"
+   ],
+   "context": "summary",
+   "template": "função anônima, {fn:params}, retorna {@body}"
+  },
+  {
+   "id": "lambda.inline",
+   "types": [
+    "lambda"
+   ],
+   "context": "inline",
+   "template": "função anônima, {fn:params}"
+  },
+  {
+   "id": "class",
+   "types": [
+    "class_definition"
+   ],
+   "context": "summary",
+   "template": "classe {name}{?superclasses:, herda de {list:superclasses}}, {count:body|1 membro|# membros|sem membros}"
+  },
+  {
+   "id": "class.inline",
+   "types": [
+    "class_definition"
+   ],
+   "context": "inline",
+   "template": "classe {name}"
+  },
+  {
+   "id": "params",
+   "types": [
+    "parameters",
+    "lambda_parameters"
+   ],
+   "context": "inline",
+   "template": "{fn:params}"
+  },
+  {
+   "id": "param.leaf",
+   "types": [
+    "identifier"
+   ],
+   "context": "summary",
+   "template": "parâmetro {text}",
+   "when": {
+    "parentType": [
+     "parameters",
+     "lambda_parameters"
+    ]
+   }
+  },
+  {
+   "id": "param.default",
+   "types": [
+    "default_parameter"
+   ],
+   "context": "summary",
+   "template": "parâmetro {name} com padrão {@value}"
+  },
+  {
+   "id": "param.default.inline",
+   "types": [
+    "default_parameter"
+   ],
+   "context": "inline",
+   "template": "{name} com padrão {@value}"
+  },
+  {
+   "id": "param.typed",
+   "types": [
+    "typed_parameter"
+   ],
+   "context": "summary",
+   "template": "parâmetro {@0} do tipo {@type}"
+  },
+  {
+   "id": "param.typed.inline",
+   "types": [
+    "typed_parameter"
+   ],
+   "context": "inline",
+   "template": "{@0} do tipo {@type}"
+  },
+  {
+   "id": "param.typed.default",
+   "types": [
+    "typed_default_parameter"
+   ],
+   "context": "summary",
+   "template": "parâmetro {name} do tipo {@type} com padrão {@value}"
+  },
+  {
+   "id": "param.typed.default.inline",
+   "types": [
+    "typed_default_parameter"
+   ],
+   "context": "inline",
+   "template": "{name} do tipo {@type} com padrão {@value}"
+  },
+  {
+   "id": "param.args",
+   "types": [
+    "list_splat_pattern"
+   ],
+   "context": "summary",
+   "template": "parâmetro com posicionais restantes {@0}"
+  },
+  {
+   "id": "param.args.inline",
+   "types": [
+    "list_splat_pattern"
+   ],
+   "context": "inline",
+   "template": "posicionais restantes {@0}"
+  },
+  {
+   "id": "param.kwargs",
+   "types": [
+    "dictionary_splat_pattern"
+   ],
+   "context": "summary",
+   "template": "parâmetro com nomeados restantes {@0}"
+  },
+  {
+   "id": "param.kwargs.inline",
+   "types": [
+    "dictionary_splat_pattern"
+   ],
+   "context": "inline",
+   "template": "nomeados restantes {@0}"
+  },
+  {
+   "id": "param.kwonly",
+   "types": [
+    "keyword_separator"
+   ],
+   "context": "inline",
+   "template": "daqui em diante só nomeados"
+  },
+  {
+   "id": "param.posonly",
+   "types": [
+    "positional_separator"
+   ],
+   "context": "inline",
+   "template": "até aqui só posicionais"
+  },
+  {
+   "id": "type",
+   "types": [
+    "type"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "decorator",
+   "types": [
+    "decorator"
+   ],
+   "context": "inline",
+   "template": "decorador {@0}"
+  },
+  {
+   "id": "block.then",
+   "types": [
+    "block"
+   ],
+   "context": "summary",
+   "template": "então: {count:.|bloco com 1 instrução|bloco com # instruções|bloco vazio}",
+   "when": {
+    "role": "consequence"
+   }
+  },
+  {
+   "id": "block",
+   "types": [
+    "block"
+   ],
+   "context": "summary",
+   "template": "bloco, {count:.|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "block.inline",
+   "types": [
+    "block"
+   ],
+   "context": "inline",
+   "template": "{count:.|bloco com 1 instrução|bloco com # instruções|bloco vazio}"
+  },
+  {
+   "id": "if",
+   "types": [
+    "if_statement"
+   ],
+   "context": "summary",
+   "template": "condicional se: {@condition}, {count:consequence|bloco com 1 instrução|bloco com # instruções|bloco vazio}{?alternative:, {fn:elseKind}}"
+  },
+  {
+   "id": "if.inline",
+   "types": [
+    "if_statement"
+   ],
+   "context": "inline",
+   "template": "condicional se {@condition}"
+  },
+  {
+   "id": "elif",
+   "types": [
+    "elif_clause"
+   ],
+   "context": "summary",
+   "template": "senão se: {@condition}, {count:consequence|bloco com 1 instrução|bloco com # instruções|bloco vazio}"
+  },
+  {
+   "id": "else",
+   "types": [
+    "else_clause"
+   ],
+   "context": "summary",
+   "template": "senão, {count:body|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "for.async",
+   "types": [
+    "for_statement"
+   ],
+   "context": "summary",
+   "template": "laço assíncrono para cada {@left} em {@right}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}{?alternative:, com senão}",
+   "when": {
+    "hasToken": "async"
+   }
+  },
+  {
+   "id": "for",
+   "types": [
+    "for_statement"
+   ],
+   "context": "summary",
+   "template": "laço para cada {@left} em {@right}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}{?alternative:, com senão}"
+  },
+  {
+   "id": "for.inline",
+   "types": [
+    "for_statement"
+   ],
+   "context": "inline",
+   "template": "laço para cada {@left} em {@right}"
+  },
+  {
+   "id": "while",
+   "types": [
+    "while_statement"
+   ],
+   "context": "summary",
+   "template": "laço enquanto {@condition}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}{?alternative:, com senão}"
+  },
+  {
+   "id": "while.inline",
+   "types": [
+    "while_statement"
+   ],
+   "context": "inline",
+   "template": "laço enquanto {@condition}"
+  },
+  {
+   "id": "try",
+   "types": [
+    "try_statement"
+   ],
+   "context": "summary",
+   "template": "bloco tentar, {count:body|1 instrução|# instruções|vazio}{ctype:except_clause|, com captura|, com # capturas|}{ctype:else_clause|, com senão||}{ctype:finally_clause|, com finalmente||}"
+  },
+  {
+   "id": "try.inline",
+   "types": [
+    "try_statement"
+   ],
+   "context": "inline",
+   "template": "bloco tentar"
+  },
+  {
+   "id": "except",
+   "types": [
+    "except_clause"
+   ],
+   "context": "summary",
+   "template": "captura{?value: {@value}}, {count:~block|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "finally",
+   "types": [
+    "finally_clause"
+   ],
+   "context": "summary",
+   "template": "finalmente, {count:~block|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "with.async",
+   "types": [
+    "with_statement"
+   ],
+   "context": "summary",
+   "template": "gerenciador de contexto assíncrono {list:~with_clause}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}",
+   "when": {
+    "hasToken": "async"
+   }
+  },
+  {
+   "id": "with",
+   "types": [
+    "with_statement"
+   ],
+   "context": "summary",
+   "template": "gerenciador de contexto {list:~with_clause}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "with.inline",
+   "types": [
+    "with_statement"
+   ],
+   "context": "inline",
+   "template": "gerenciador de contexto"
+  },
+  {
+   "id": "with.item",
+   "types": [
+    "with_item"
+   ],
+   "context": "inline",
+   "template": "{@value}"
+  },
+  {
+   "id": "as",
+   "types": [
+    "as_pattern"
+   ],
+   "context": "inline",
+   "template": "{@0} como {@alias}"
+  },
+  {
+   "id": "as.target",
+   "types": [
+    "as_pattern_target"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "match",
+   "types": [
+    "match_statement"
+   ],
+   "context": "summary",
+   "template": "escolha {@subject}, {count:body|1 caso|# casos|sem casos}"
+  },
+  {
+   "id": "match.inline",
+   "types": [
+    "match_statement"
+   ],
+   "context": "inline",
+   "template": "escolha {@subject}"
+  },
+  {
+   "id": "case",
+   "types": [
+    "case_clause"
+   ],
+   "context": "summary",
+   "template": "caso {@0}{?guard:, se {@guard}}, {count:consequence|1 instrução|# instruções|sem instruções}"
+  },
+  {
+   "id": "case.pattern.string",
+   "types": [
+    "case_pattern"
+   ],
+   "context": "inline",
+   "template": "{@0}",
+   "when": {
+    "fieldType": {
+     "0": "string"
+    }
+   }
+  },
+  {
+   "id": "case.pattern",
+   "types": [
+    "case_pattern"
+   ],
+   "context": "inline",
+   "template": "{?0:padrão {text}}{!0:qualquer valor}"
+  },
+  {
+   "id": "return",
+   "types": [
+    "return_statement"
+   ],
+   "context": "inline",
+   "template": "retorna{?0: {@0}}"
+  },
+  {
+   "id": "raise",
+   "types": [
+    "raise_statement"
+   ],
+   "context": "inline",
+   "template": "lança{?0: {@0}}{?cause:, causado por {@cause}}"
+  },
+  {
+   "id": "assert",
+   "types": [
+    "assert_statement"
+   ],
+   "context": "inline",
+   "template": "afirma {@0}{?1:, com mensagem {@1}}"
+  },
+  {
+   "id": "delete",
+   "types": [
+    "delete_statement"
+   ],
+   "context": "inline",
+   "template": "apaga {@0}"
+  },
+  {
+   "id": "pass",
+   "types": [
+    "pass_statement"
+   ],
+   "context": "inline",
+   "template": "não faz nada"
+  },
+  {
+   "id": "break",
+   "types": [
+    "break_statement"
+   ],
+   "context": "inline",
+   "template": "interrompe"
+  },
+  {
+   "id": "continue",
+   "types": [
+    "continue_statement"
+   ],
+   "context": "inline",
+   "template": "continua"
+  },
+  {
+   "id": "global",
+   "types": [
+    "global_statement"
+   ],
+   "context": "inline",
+   "template": "declara global {list:.}"
+  },
+  {
+   "id": "nonlocal",
+   "types": [
+    "nonlocal_statement"
+   ],
+   "context": "inline",
+   "template": "declara não local {list:.}"
+  },
+  {
+   "id": "import",
+   "types": [
+    "import_statement"
+   ],
+   "context": "inline",
+   "template": "importa {list:.}"
+  },
+  {
+   "id": "import.from",
+   "types": [
+    "import_from_statement"
+   ],
+   "context": "inline",
+   "template": "importa de {@module_name}{?name:: {fields:name}}{ctype:wildcard_import|: tudo|: tudo|}"
+  },
+  {
+   "id": "import.alias",
+   "types": [
+    "aliased_import"
+   ],
+   "context": "inline",
+   "template": "{@name} como {@alias}"
+  },
+  {
+   "id": "dotted",
+   "types": [
+    "dotted_name"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "import.relative",
+   "types": [
+    "relative_import"
+   ],
+   "context": "inline",
+   "template": "módulo relativo {text}"
+  },
+  {
+   "id": "import.wildcard",
+   "types": [
+    "wildcard_import"
+   ],
+   "context": "inline",
+   "template": "tudo"
+  },
+  {
+   "id": "assign",
+   "types": [
+    "assignment"
+   ],
+   "context": "inline",
+   "template": "{@left}{?type: do tipo {@type}}{?right: recebe {@right}}"
+  },
+  {
+   "id": "assign.aug",
+   "types": [
+    "augmented_assignment"
+   ],
+   "context": "inline",
+   "template": "{@left} {op} {@right}"
+  },
+  {
+   "id": "walrus",
+   "types": [
+    "named_expression"
+   ],
+   "context": "inline",
+   "template": "{@name} recebe, e usa, {@value}"
+  },
+  {
+   "id": "binary_operator",
+   "types": [
+    "binary_operator"
+   ],
+   "context": "inline",
+   "template": "{@left} {op} {@right}"
+  },
+  {
+   "id": "boolean_operator",
+   "types": [
+    "boolean_operator"
+   ],
+   "context": "inline",
+   "template": "{@left} {op} {@right}"
+  },
+  {
+   "id": "comparison",
+   "types": [
+    "comparison_operator"
+   ],
+   "context": "inline",
+   "template": "{fn:comparison}"
+  },
+  {
+   "id": "unary",
+   "types": [
+    "unary_operator"
+   ],
+   "context": "inline",
+   "template": "{op} {@argument}"
+  },
+  {
+   "id": "not",
+   "types": [
+    "not_operator"
+   ],
+   "context": "inline",
+   "template": "não {@argument}"
+  },
+  {
+   "id": "conditional",
+   "types": [
+    "conditional_expression"
+   ],
+   "context": "inline",
+   "template": "se {@1} então {@0} senão {@2}"
+  },
+  {
+   "id": "call.genexp",
+   "types": [
+    "call"
+   ],
+   "context": "summary",
+   "template": "chamada de {@function} com {@arguments}",
+   "when": {
+    "fieldType": {
+     "arguments": "generator_expression"
+    }
+   }
+  },
+  {
+   "id": "call.genexp.inline",
+   "types": [
+    "call"
+   ],
+   "context": "inline",
+   "template": "chamada de {@function} com {@arguments}",
+   "when": {
+    "fieldType": {
+     "arguments": "generator_expression"
+    }
+   }
+  },
+  {
+   "id": "call",
+   "types": [
+    "call"
+   ],
+   "context": "summary",
+   "template": "chamada de {@function}, {count:arguments|1 argumento: {list:arguments}|# argumentos: {list:arguments}|sem argumentos}"
+  },
+  {
+   "id": "call.inline",
+   "types": [
+    "call"
+   ],
+   "context": "inline",
+   "template": "chamada de {@function}{count:arguments| com {list:arguments}| com {list:arguments}|}"
+  },
+  {
+   "id": "kwarg",
+   "types": [
+    "keyword_argument"
+   ],
+   "context": "inline",
+   "template": "{name} recebe {@value}"
+  },
+  {
+   "id": "splat",
+   "types": [
+    "list_splat"
+   ],
+   "context": "inline",
+   "template": "espalha {@0}"
+  },
+  {
+   "id": "dsplat",
+   "types": [
+    "dictionary_splat"
+   ],
+   "context": "inline",
+   "template": "espalha nomeados {@0}"
+  },
+  {
+   "id": "await",
+   "types": [
+    "await"
+   ],
+   "context": "inline",
+   "template": "aguarda {@0}"
+  },
+  {
+   "id": "yield",
+   "types": [
+    "yield"
+   ],
+   "context": "inline",
+   "template": "produz{?0: {@0}}"
+  },
+  {
+   "id": "attribute",
+   "types": [
+    "attribute"
+   ],
+   "context": "inline",
+   "template": "{@object} ponto {@attribute}"
+  },
+  {
+   "id": "subscript",
+   "types": [
+    "subscript"
+   ],
+   "context": "inline",
+   "template": "{@value} índice {@subscript}"
+  },
+  {
+   "id": "slice",
+   "types": [
+    "slice"
+   ],
+   "context": "inline",
+   "template": "fatia {text}"
+  },
+  {
+   "id": "list",
+   "types": [
+    "list"
+   ],
+   "context": "inline",
+   "template": "{count:.|lista com 1 item|lista com # itens|lista vazia}"
+  },
+  {
+   "id": "tuple",
+   "types": [
+    "tuple"
+   ],
+   "context": "inline",
+   "template": "{count:.|tupla com 1 item|tupla com # itens|tupla vazia}"
+  },
+  {
+   "id": "set",
+   "types": [
+    "set"
+   ],
+   "context": "inline",
+   "template": "{count:.|conjunto com 1 item|conjunto com # itens|conjunto vazio}"
+  },
+  {
+   "id": "dict",
+   "types": [
+    "dictionary"
+   ],
+   "context": "inline",
+   "template": "{count:.|dicionário com 1 entrada|dicionário com # entradas|dicionário vazio}"
+  },
+  {
+   "id": "pair",
+   "types": [
+    "pair"
+   ],
+   "context": "inline",
+   "template": "{@key}: {@value}"
+  },
+  {
+   "id": "listcomp",
+   "types": [
+    "list_comprehension"
+   ],
+   "context": "inline",
+   "template": "lista por compreensão de {@body}"
+  },
+  {
+   "id": "dictcomp",
+   "types": [
+    "dictionary_comprehension"
+   ],
+   "context": "inline",
+   "template": "dicionário por compreensão de {@body}"
+  },
+  {
+   "id": "setcomp",
+   "types": [
+    "set_comprehension"
+   ],
+   "context": "inline",
+   "template": "conjunto por compreensão de {@body}"
+  },
+  {
+   "id": "genexp",
+   "types": [
+    "generator_expression"
+   ],
+   "context": "inline",
+   "template": "gerador de {@body}"
+  },
+  {
+   "id": "forin",
+   "types": [
+    "for_in_clause"
+   ],
+   "context": "inline",
+   "template": "para cada {@left} em {@right}"
+  },
+  {
+   "id": "ifclause",
+   "types": [
+    "if_clause"
+   ],
+   "context": "inline",
+   "template": "se {@0}"
+  },
+  {
+   "id": "patlist",
+   "types": [
+    "pattern_list",
+    "expression_list"
+   ],
+   "context": "inline",
+   "template": "{list:.}"
+  },
+  {
+   "id": "ident",
+   "types": [
+    "identifier"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "number",
+   "types": [
+    "integer",
+    "float"
+   ],
+   "context": "inline",
+   "template": "{num}"
+  },
+  {
+   "id": "docstring",
+   "types": [
+    "string"
+   ],
+   "context": "summary",
+   "template": "documentação: {str}",
+   "when": {
+    "parentType": [
+     "module",
+     "function_definition",
+     "class_definition"
+    ]
+   }
+  },
+  {
+   "id": "string.fmt",
+   "types": [
+    "string"
+   ],
+   "context": "inline",
+   "template": "texto modelo {str}",
+   "when": {
+    "hasChild": "interpolation"
+   }
+  },
+  {
+   "id": "string",
+   "types": [
+    "string"
+   ],
+   "context": "inline",
+   "template": "texto {str}"
+  },
+  {
+   "id": "concat",
+   "types": [
+    "concatenated_string"
+   ],
+   "context": "inline",
+   "template": "texto concatenado"
+  },
+  {
+   "id": "true",
+   "types": [
+    "true"
+   ],
+   "context": "inline",
+   "template": "verdadeiro"
+  },
+  {
+   "id": "false",
+   "types": [
+    "false"
+   ],
+   "context": "inline",
+   "template": "falso"
+  },
+  {
+   "id": "none",
+   "types": [
+    "none"
+   ],
+   "context": "inline",
+   "template": "nulo"
+  },
+  {
+   "id": "ellipsis",
+   "types": [
+    "ellipsis"
+   ],
+   "context": "inline",
+   "template": "reticências"
+  },
+  {
+   "id": "comment",
+   "types": [
+    "comment"
+   ],
+   "context": "inline",
+   "template": "comentário: {comment}"
+  },
+  {
+   "id": "error",
+   "types": [
+    "ERROR"
+   ],
+   "context": "summary",
+   "template": "trecho com erro de sintaxe: {fn:literalHead}"
+  },
+  {
+   "id": "error.inline",
+   "types": [
+    "ERROR"
+   ],
+   "context": "inline",
+   "template": "erro de sintaxe"
+  }
+ ],
+ "roles": {
+  "subject": "valor testado",
+  "guard": "condição extra"
+ }
+}

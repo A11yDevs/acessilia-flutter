@@ -1,18 +1,22 @@
 // Ponte entre o Flutter web e o web-tree-sitter (WASM).
 //
-// Expõe globalThis.acessiliaTreeSitter com duas funções:
-//   init(grammarUrl)                  -> Promise<void>
-//   parse(source, start, oldEnd, newEnd) -> string (CST em JSON, mesmo formato
-//                                          de tool/code_reader/semantic_reference.mjs --cst)
+// Expõe globalThis.acessiliaTreeSitter. Cada linguagem tem o seu analisador e a
+// sua última árvore, identificados por um número (handle):
+//   create(grammarUrl)                      -> Promise<number>  (handle)
+//   parse(handle, source, start, oldEnd, newEnd) -> string (CST em JSON, mesmo
+//                                          formato de tool/code_reader/semantic_reference.mjs --cst)
+//   dispose(handle)                         -> void
 // Passe start = -1 para um parse completo. Com uma edição, a árvore anterior é
 // editada (tree.edit) e reaproveitada: o reparse é incremental.
+// Pedir a mesma gramática duas vezes cria dois analisadores independentes.
 //
 // web-tree-sitter usa índices e colunas em unidades UTF-16, as mesmas do Dart.
 import { Parser, Language } from './tree-sitter.js';
 
-let parser = null;
-let oldTree = null;
-let oldSource = null;
+let runtimeReady = null;
+const languages = new Map(); // grammarUrl -> Language (carregada uma vez)
+const sessions = new Map(); // handle -> { parser, oldTree, oldSource }
+let nextHandle = 1;
 
 function pointAt(text, index) {
   let row = 0;
@@ -43,33 +47,49 @@ function toCst(node, field) {
 }
 
 const api = {
-  async init(grammarUrl) {
-    if (parser) return;
-    await Parser.init();
-    const language = await Language.load(grammarUrl);
-    parser = new Parser();
+  async create(grammarUrl) {
+    runtimeReady ??= Parser.init();
+    await runtimeReady;
+    let language = languages.get(grammarUrl);
+    if (!language) {
+      language = await Language.load(grammarUrl);
+      languages.set(grammarUrl, language);
+    }
+    const parser = new Parser();
     parser.setLanguage(language);
+    const handle = nextHandle++;
+    sessions.set(handle, { parser, oldTree: null, oldSource: null });
+    return handle;
   },
 
-  parse(source, start, oldEnd, newEnd) {
-    if (!parser) throw new Error('acessiliaTreeSitter.init() não foi chamado');
+  parse(handle, source, start, oldEnd, newEnd) {
+    const session = sessions.get(handle);
+    if (!session) throw new Error('acessiliaTreeSitter.create() não foi chamado para este handle');
     let previous = null;
-    if (start >= 0 && oldTree && oldSource !== null) {
-      oldTree.edit({
+    if (start >= 0 && session.oldTree && session.oldSource !== null) {
+      session.oldTree.edit({
         startIndex: start,
         oldEndIndex: oldEnd,
         newEndIndex: newEnd,
-        startPosition: pointAt(oldSource, start),
-        oldEndPosition: pointAt(oldSource, oldEnd),
+        startPosition: pointAt(session.oldSource, start),
+        oldEndPosition: pointAt(session.oldSource, oldEnd),
         newEndPosition: pointAt(source, newEnd),
       });
-      previous = oldTree;
+      previous = session.oldTree;
     }
-    const tree = parser.parse(source, previous);
-    if (oldTree && oldTree !== tree) oldTree.delete();
-    oldTree = tree;
-    oldSource = source;
+    const tree = session.parser.parse(source, previous);
+    if (session.oldTree && session.oldTree !== tree) session.oldTree.delete();
+    session.oldTree = tree;
+    session.oldSource = source;
     return JSON.stringify(toCst(tree.rootNode, null));
+  },
+
+  dispose(handle) {
+    const session = sessions.get(handle);
+    if (!session) return;
+    session.oldTree?.delete();
+    session.parser.delete();
+    sessions.delete(handle);
   },
 };
 

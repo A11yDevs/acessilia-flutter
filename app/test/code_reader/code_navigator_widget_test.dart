@@ -82,4 +82,31 @@ void main() {
     expect(earcons.played.last, Earcon.scopeExit);
     semantics.dispose();
   });
+
+  testWidgets('arquivo .py abre em Python, com regras e seletor de linguagem', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+
+    final fixture = loadCst('exemplo', language: 'python');
+    final parser = JsonCstParser(<String, CstNode>{fixture.source: fixture.root});
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CodeNavigator(
+          source: fixture.source,
+          title: 'calcular_frete.py',
+          parser: parser,
+          earcons: SilentEarconPlayer(),
+          pack: loadPack(language: 'python'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Linguagem: Python'), findsOneWidget);
+    expect(find.text('função calcular_frete, 2 parâmetros: peso, destino, corpo com 4 instruções'), findsOneWidget);
+    semantics.dispose();
+  });
 }

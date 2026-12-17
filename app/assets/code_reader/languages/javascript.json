@@ -1,0 +1,102 @@
+{
+ "id": "javascript",
+ "name": "JavaScript",
+ "extensions": [
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".jsx"
+ ],
+ "grammar": "tree-sitter-javascript",
+ "policy": {
+  "transparent": [
+   "expression_statement",
+   "parenthesized_expression",
+   "else_clause",
+   "arguments",
+   "switch_body"
+  ],
+  "flattenBody": [
+   "statement_block",
+   "class_body"
+  ],
+  "flattenParents": [],
+  "leaf": [
+   "identifier",
+   "property_identifier",
+   "shorthand_property_identifier",
+   "private_property_identifier",
+   "statement_identifier",
+   "number",
+   "string",
+   "template_string",
+   "regex",
+   "comment",
+   "true",
+   "false",
+   "null",
+   "undefined",
+   "this",
+   "super"
+  ],
+  "hiddenTypes": [
+   "optional_chain"
+  ],
+  "hiddenFields": {
+   "*": [
+    "name",
+    "kind"
+   ],
+   "call_expression": [
+    "function"
+   ],
+   "new_expression": [
+    "constructor"
+   ]
+  },
+  "alwaysHiddenFields": {},
+  "skipIfEmpty": [
+   "formal_parameters"
+  ],
+  "singleDelegate": [
+   "lexical_declaration",
+   "variable_declaration"
+  ],
+  "listLike": [
+   "program",
+   "statement_block",
+   "class_body",
+   "formal_parameters",
+   "arguments",
+   "object",
+   "array",
+   "switch_body"
+  ],
+  "expressionTypes": [
+   "binary_expression",
+   "unary_expression",
+   "update_expression",
+   "member_expression",
+   "subscript_expression",
+   "call_expression",
+   "ternary_expression",
+   "assignment_expression",
+   "augmented_assignment_expression",
+   "await_expression",
+   "new_expression",
+   "spread_element"
+  ],
+  "argumentLists": [
+   "arguments"
+  ],
+  "paramLists": [
+   "formal_parameters"
+  ],
+  "passthrough": [
+   "else_clause"
+  ],
+  "hiddenSimple": [
+   "member_expression"
+  ]
+ }
+}

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -9,6 +11,7 @@ import '../model/semantic_node.dart';
 import '../navigation/tree_navigator.dart';
 import '../parser/json_cst_parser.dart';
 import '../parser/syntax_parser.dart';
+import '../semantic/code_language.dart';
 import '../speech/rule_pack.dart';
 import 'code_editor_pane.dart';
 import 'code_tree.dart';
@@ -20,6 +23,7 @@ class CodeNavigator extends StatefulWidget {
     super.key,
     required this.source,
     this.title = 'código',
+    this.language,
     this.locale = 'pt-BR',
     this.parser,
     this.earcons,
@@ -28,7 +32,13 @@ class CodeNavigator extends StatefulWidget {
   });
 
   final String source;
+
+  /// Nome do arquivo ou rótulo; a extensão (`.py`) escolhe a linguagem quando
+  /// [language] não vem.
   final String title;
+
+  /// Linguagem (`javascript`, `python`). Sem ela: pela extensão de [title], senão JavaScript.
+  final String? language;
   final String locale;
 
   /// Para testes: injeta parser, earcons, pacote de regras e CST pré-gerada.
@@ -37,8 +47,9 @@ class CodeNavigator extends StatefulWidget {
   final RulePack? pack;
   final JsonCstParser? fallbackParser;
 
-  /// Exemplo embutido, usado quando nenhum parser real está disponível.
-  static const String sampleAsset = 'assets/code_reader/samples/exemplo.cst.json';
+  /// Exemplo embutido de cada linguagem (CST pré-gerada), usado quando nenhum
+  /// parser real está disponível.
+  static String sampleAssetFor(String languageId) => 'assets/code_reader/samples/exemplo.$languageId.cst.json';
 
   @override
   State<CodeNavigator> createState() => _CodeNavigatorState();
@@ -48,26 +59,53 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   CodeReaderController? _controller;
   Object? _error;
   final TreeFocusBridge _bridge = TreeFocusBridge();
+  Map<String, CodeLanguage> _languages = <String, CodeLanguage>{};
+  CodeLanguage? _language;
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _start(source: widget.source);
   }
 
-  Future<void> _start() async {
+  Future<Map<String, CodeLanguage>> _loadLanguages() async {
+    if (_languages.isNotEmpty) return _languages;
+    final out = <String, CodeLanguage>{};
+    for (final id in CodeLanguage.builtInIds) {
+      final json = jsonDecode(await rootBundle.loadString(CodeLanguage.assetPath(id))) as Map<String, dynamic>;
+      out[id] = CodeLanguage.fromJson(json);
+    }
+    return out;
+  }
+
+  Future<JsonCstParser?> _sampleFor(String languageId) async {
     try {
-      final pack = widget.pack ?? RulePack.parse(await rootBundle.loadString(RulePack.assetPath(widget.locale)));
-      var fallback = widget.fallbackParser;
-      if (fallback == null) {
-        try {
-          fallback = JsonCstParser.fromFixture(await rootBundle.loadString(CodeNavigator.sampleAsset));
-        } catch (_) {}
-      }
+      return JsonCstParser.fromFixture(await rootBundle.loadString(CodeNavigator.sampleAssetFor(languageId)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<RulePack> _loadPack(String languageId) async {
+    if (widget.pack != null) return widget.pack!;
+    final (common, lang) = RulePack.assetPaths(widget.locale, languageId);
+    return RulePack.parseMerged(await rootBundle.loadString(common), await rootBundle.loadString(lang));
+  }
+
+  Future<void> _start({required String source, String? languageId}) async {
+    try {
+      final languages = await _loadLanguages();
+      final language = languages[languageId] ??
+          languages[widget.language] ??
+          CodeLanguage.detect(languages.values, widget.title) ??
+          languages[CodeLanguage.defaultId]!;
+      final pack = await _loadPack(language.id);
+      final fallback = widget.fallbackParser ?? await _sampleFor(language.id);
       final controller = CodeReaderController(
-        source: widget.source,
+        source: source,
         pack: pack,
-        parser: widget.parser ?? createPlatformParser(),
+        language: language,
+        parser: widget.parser ?? createPlatformParser(language: language.id),
         earcons: widget.earcons,
         fallbackParser: fallback,
         enrichers: <SemanticEnricher>[LocalScopeEnricher()],
@@ -79,10 +117,34 @@ class _CodeNavigatorState extends State<CodeNavigator> {
         return;
       }
       controller.addListener(_onChange);
-      setState(() => _controller = controller);
+      setState(() {
+        _languages = languages;
+        _language = language;
+        _controller = controller;
+      });
+      if (languageId != null) controller.announce('Linguagem: ${language.name}');
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// Troca a linguagem. Se o texto ainda é o exemplo da linguagem anterior,
+  /// passa para o exemplo da nova; senão relê o mesmo texto com a nova gramática.
+  Future<void> _switchLanguage(String id) async {
+    final old = _controller;
+    final from = _language;
+    if (old == null || from == null || from.id == id) return;
+    var source = old.source;
+    final oldSample = await _sampleFor(from.id);
+    final newSample = await _sampleFor(id);
+    if (oldSample != null && newSample != null && oldSample.sources.contains(source) && newSample.sources.isNotEmpty) {
+      source = newSample.sources.first;
+    }
+    old.removeListener(_onChange);
+    old.dispose();
+    if (!mounted) return;
+    setState(() => _controller = null);
+    await _start(source: source, languageId: id);
   }
 
   void _onChange() {
@@ -107,7 +169,12 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _Toolbar(controller: c),
+        _Toolbar(
+          controller: c,
+          languages: _languages.values.toList(),
+          language: _language,
+          onLanguage: _switchLanguage,
+        ),
         if (c.status != null)
           Container(
             color: theme.colorScheme.tertiaryContainer,
@@ -157,8 +224,11 @@ class _Pane extends StatelessWidget {
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.controller});
+  const _Toolbar({required this.controller, required this.languages, required this.language, required this.onLanguage});
   final CodeReaderController controller;
+  final List<CodeLanguage> languages;
+  final CodeLanguage? language;
+  final ValueChanged<String> onLanguage;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +240,19 @@ class _Toolbar extends StatelessWidget {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
+          if (languages.length > 1 && language != null)
+            Semantics(
+              label: 'Linguagem do código',
+              child: DropdownButton<String>(
+                value: language!.id,
+                onChanged: (id) {
+                  if (id != null) onLanguage(id);
+                },
+                items: <DropdownMenuItem<String>>[
+                  for (final l in languages) DropdownMenuItem<String>(value: l.id, child: Text('Linguagem: ${l.name}')),
+                ],
+              ),
+            ),
           SegmentedButton<SpeechMode>(
             segments: const <ButtonSegment<SpeechMode>>[
               ButtonSegment<SpeechMode>(value: SpeechMode.structural, label: Text('Estrutural')),

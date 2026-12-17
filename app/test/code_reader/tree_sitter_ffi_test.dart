@@ -28,6 +28,27 @@ void main() {
     parser.dispose();
   }, skip: skip);
 
+  test('FFI com a gramática de Python produz a mesma CST que o web-tree-sitter', () async {
+    final parser = TreeSitterFfiParser(language: 'python', libraryPath: lib);
+    await parser.ensureReady();
+    for (final name in <String>['exemplo', 'construcoes', 'variacoes']) {
+      final fixture = loadCst(name, language: 'python');
+      expect(shape(parser.parse(fixture.source)), equals(shape(fixture.root)), reason: name);
+    }
+    parser.dispose();
+  }, skip: skip);
+
+  test('gramática ausente na biblioteca vira aviso, não exceção solta', () async {
+    final parser = TreeSitterFfiParser(language: 'cobol', libraryPath: lib);
+    Object? error;
+    try {
+      await parser.ensureReady();
+    } catch (e) {
+      error = e;
+    }
+    expect(error, isA<ParserUnavailableException>());
+  }, skip: skip);
+
   test('reparse incremental após edição, com acentos (UTF-16)', () async {
     final parser = TreeSitterFfiParser(libraryPath: lib);
     await parser.ensureReady();

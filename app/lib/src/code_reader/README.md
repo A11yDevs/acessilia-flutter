@@ -19,8 +19,8 @@ código ─▶ Tree-sitter (FFI | WASM) ─▶ CstNode ─▶ SemanticSerializer
 | --- | --- |
 | `model/` | `SourceRange`, `CstNode` (CST neutra), `SemanticNode`/`SemanticDocument` (JSON semântico) |
 | `parser/` | `SyntaxParser`; adaptadores `TreeSitterFfiParser`, `TreeSitterWasmParser`, `JsonCstParser` |
-| `semantic/` | `NavigationPolicy` (quais nós viram itens) e `SemanticSerializer` |
-| `speech/` | `RulePack` (JSON por idioma), `SpeechRuleEngine` (templates), `LiteralVerbalizer` |
+| `semantic/` | `CodeLanguage` (linguagens suportadas), `NavigationPolicy` (quais nós viram itens, por linguagem) e `SemanticSerializer` |
+| `speech/` | `RulePack` (JSON por idioma e linguagem), `SpeechRuleEngine` (templates), `LiteralVerbalizer` |
 | `navigation/` | `TreeNavigator`: teclado, atributos ARIA, foco estável entre reparses |
 | `audio/` | `EarconSpec` (dados acústicos), `EarconSynth` (PCM/WAV), players web e nativo |
 | `enrich/` | `LocalScopeEnricher`, `JsonRpcLspTransport`, `LspEnricher` |
@@ -30,9 +30,30 @@ código ─▶ Tree-sitter (FFI | WASM) ─▶ CstNode ─▶ SemanticSerializer
 | `code_reader_core.dart` | Exporta só o núcleo em Dart puro (modelo, serializador, regras de fala, navegação, earcons), sem Flutter |
 | `code_reader.dart` | Exporta o núcleo + UI, controlador e players de áudio |
 
-Pacotes de regras: `assets/code_reader/rules/pt-BR.json`. A tela SDUI é
-`code_reader` (servidor: `ScreenBuilders._buildCodeReaderScreen`), com botão na
-tela inicial.
+## Linguagens
+
+Suportadas: **JavaScript** e **Python**. Cada uma tem três peças, todas em JSON
+e lidas igualmente pelo Dart e pela referência em Node:
+
+| Peça | Arquivo | O que define |
+| --- | --- | --- |
+| Linguagem e política | `assets/code_reader/languages/<id>.json` | extensões, gramática e quais nós viram itens da árvore |
+| Regras de fala | `assets/code_reader/rules/pt-BR.<id>.json` | um template pt-BR por tipo de nó, mais operadores e rótulos próprios |
+| Vocabulário comum | `assets/code_reader/rules/pt-BR.common.json` | palavras, papéis, operadores e pontuação que valem para qualquer linguagem |
+
+A linguagem vem do parâmetro `language` do widget, senão da extensão do `title`
+(`.py` abre Python), senão JavaScript. A barra do leitor tem um seletor
+"Linguagem": se o texto ainda é o exemplo da linguagem anterior, passa para o
+exemplo da nova; senão relê o mesmo texto com a outra gramática.
+
+Para acrescentar uma linguagem (Java, C, C++): gramática Tree-sitter em
+`web/code_reader/` (`npm run web-assets`) e em `build_native.sh` (variável
+`GRAMMARS`), os dois JSON acima, o id em `CodeLanguage.builtInIds`, um exemplo
+em `test/code_reader/fixtures/<id>/` e `npm run fixtures`. O teste de paridade
+compara a saída do Dart com a da referência para cada fixture.
+
+A tela SDUI é `code_reader` (servidor: `ScreenBuilders._buildCodeReaderScreen`),
+com botões na tela inicial para JavaScript e para Python (`language=python`).
 
 ## Rodar
 
@@ -51,7 +72,7 @@ flutter pub get
 # Web: Tree-sitter em WASM já vem em web/code_reader/
 flutter run -d chrome --dart-define=SDUI_BASE_URL=http://localhost:8081
 
-# Desktop: compile a biblioteca nativa (núcleo + gramática JavaScript)
+# Desktop: compile a biblioteca nativa (núcleo + gramáticas JavaScript e Python)
 tool/code_reader/build_native.sh           # gera build/native/libtree_sitter_acessilia.*
 TREE_SITTER_LIB=$PWD/build/native/libtree_sitter_acessilia.so \
   flutter run -d linux --dart-define=SDUI_BASE_URL=http://localhost:8081
@@ -65,7 +86,9 @@ Ctrl, Alt ou Meta são ignoradas pela árvore, para não conflitar com atalhos d
 app (como Alt+R da régua de leitura e F5 para recarregar).
 
 Sem a biblioteca nativa, a tela abre o exemplo embutido em modo somente
-leitura (CST pré-gerada em `assets/code_reader/samples/`).
+leitura (CST pré-gerada em `assets/code_reader/samples/`). Uma biblioteca
+compilada antes do suporte a Python não tem a gramática dele: o leitor avisa e
+pede para recompilar com `build_native.sh`.
 
 ## Testes
 
@@ -78,6 +101,9 @@ flutter test test/code_reader/
 - `tree_navigator_test.dart`: setas, earcons, atributos ARIA, sincronização por offset.
 - `literal_and_earcon_test.dart`: modo literal, limites acústicos dos earcons, WAV, análise local.
 - `code_navigator_widget_test.dart`: teclado na árvore, rótulos semânticos, destaque e seleção no editor.
+- `python_language_test.dart`: Python contra a referência, construções (classe,
+  async, match, try, comprehensions), detecção por extensão, pacote de regras
+  e paridade entre `NavigationPolicy.javascript` e o JSON.
 - `tree_sitter_ffi_test.dart`: roda só com a biblioteca nativa compilada
   (em `build/native/`); sem ela, é ignorado, inclusive na CI.
 
@@ -89,6 +115,7 @@ Os testes de núcleo importam `code_reader_core.dart` e não dependem do Flutter
 cd tool/code_reader
 npm install
 npm run fixtures     # CSTs reais + JSON semântico de referência
-npm run web-assets   # tree-sitter.js/.wasm e a gramática para web/code_reader/
+npm run web-assets   # tree-sitter.js/.wasm e as gramáticas para web/code_reader/
+npm run bridge-test  # ponte WASM no Node: JavaScript e Python juntos, reparse incremental
 python3 ffi_layout_check.py ../../build/native/libtree_sitter_acessilia.so  # confere structs da FFI
 ```
