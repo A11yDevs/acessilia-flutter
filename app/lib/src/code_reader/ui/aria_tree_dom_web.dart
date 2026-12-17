@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../controller/code_reader_controller.dart';
 import '../navigation/tree_navigator.dart';
+import 'html_key_passthrough.dart';
 import 'tree_focus_bridge.dart';
 import 'tree_keymap.dart';
 
@@ -55,6 +56,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
   void initState() {
     super.initState();
     c.addListener(_render);
+    installHtmlKeyPassthrough();
     widget.bridge.focusTree = _focusCurrent;
   }
 
@@ -66,7 +68,9 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
 
   void _onCreated(Object element) {
     final host = element as web.HTMLDivElement;
-    host.className = 'acr-host';
+    host
+      ..className = 'acr-host'
+      ..setAttribute(htmlKeysAttribute, 'true');
     final style = web.document.createElement('style') as web.HTMLStyleElement;
     style.textContent = _css;
     final tree = web.document.createElement('ul') as web.HTMLUListElement

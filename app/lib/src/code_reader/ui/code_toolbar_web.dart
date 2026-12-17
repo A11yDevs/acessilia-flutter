@@ -7,6 +7,7 @@ import '../controller/code_reader_controller.dart';
 import '../model/semantic_node.dart';
 import '../navigation/tree_navigator.dart';
 import '../semantic/code_language.dart';
+import 'html_key_passthrough.dart';
 import 'tree_focus_bridge.dart';
 
 Widget? buildPlatformToolbar({
@@ -75,6 +76,7 @@ class _DomToolbarState extends State<DomToolbar> {
   void initState() {
     super.initState();
     c.addListener(_sync);
+    installHtmlKeyPassthrough();
     // F8 (no Flutter ou na árvore) coloca o foco aqui, no primeiro controle.
     widget.bridge.focusToolbar = _focusFirst;
     if (widget.bridge.refocusToolbar) {
@@ -121,7 +123,7 @@ class _DomToolbarState extends State<DomToolbar> {
   }
 
   void _onCreated(Object element) {
-    final host = element as web.HTMLDivElement;
+    final host = element as web.HTMLDivElement..setAttribute(htmlKeysAttribute, 'true');
     final style = web.document.createElement('style') as web.HTMLStyleElement;
     style.textContent = _css;
 
@@ -207,7 +209,7 @@ class _DomToolbarState extends State<DomToolbar> {
     shortcuts.addEventListener('click', ((web.Event _) => widget.onShortcuts()).toJS);
     bar.append(shortcuts);
 
-    // Os controles nativos tratam Tab e setas; o Flutter não deve ver essas teclas.
+    // Tab, setas e Espaço ficam com o navegador (ver installHtmlKeyPassthrough).
     bar.addEventListener('keydown', _onKeyDown.toJS);
 
     host
@@ -221,6 +223,11 @@ class _DomToolbarState extends State<DomToolbar> {
       e.preventDefault();
       e.stopPropagation();
       widget.bridge.focusTree?.call();
+      return;
+    }
+    if (e.key == 'F8') {
+      e.preventDefault();
+      _focusFirst();
       return;
     }
     e.stopPropagation();
