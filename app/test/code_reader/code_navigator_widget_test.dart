@@ -103,8 +103,19 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    // O leitor carrega assets (E/S real) antes de montar a árvore, e o indicador
+    // de carregamento anima sem parar: em vez de pumpAndSettle, alterna turnos
+    // reais do laço de eventos com quadros, por um tempo limitado.
+    for (var i = 0; i < 40 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
 
+    final failure = find.textContaining('Não foi possível abrir');
+    expect(failure, findsNothing,
+        reason: failure.evaluate().isEmpty ? '' : (failure.evaluate().first.widget as Text).data);
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'o leitor não terminou de carregar');
     expect(find.text('Linguagem: Python'), findsOneWidget);
     expect(find.text('função calcular_frete, 2 parâmetros: peso, destino, corpo com 4 instruções'), findsOneWidget);
     semantics.dispose();
