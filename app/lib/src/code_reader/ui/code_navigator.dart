@@ -140,10 +140,14 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     if (oldSample != null && newSample != null && oldSample.sources.contains(source) && newSample.sources.isNotEmpty) {
       source = newSample.sources.first;
     }
+    if (!mounted) return;
     old.removeListener(_onChange);
+    // Desmonta árvore e editor (que guardam o controlador antigo) antes de
+    // descartá-lo, e só então abre o novo.
+    setState(() => _controller = null);
+    await WidgetsBinding.instance.endOfFrame;
     old.dispose();
     if (!mounted) return;
-    setState(() => _controller = null);
     await _start(source: source, languageId: id);
   }
 
@@ -166,41 +170,46 @@ class _CodeNavigatorState extends State<CodeNavigator> {
       return const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando o leitor de código'));
     }
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _Toolbar(
-          controller: c,
-          languages: _languages.values.toList(),
-          language: _language,
-          onLanguage: _switchLanguage,
-        ),
-        if (c.status != null)
-          Container(
-            color: theme.colorScheme.tertiaryContainer,
-            padding: const EdgeInsets.all(8),
-            child: Text(c.status!, style: TextStyle(color: theme.colorScheme.onTertiaryContainer)),
+    // A chave por controlador recria árvore e editor ao trocar de linguagem:
+    // os dois guardam o controlador no estado e não o releem sozinhos.
+    return KeyedSubtree(
+      key: ObjectKey(c),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _Toolbar(
+            controller: c,
+            languages: _languages.values.toList(),
+            language: _language,
+            onLanguage: _switchLanguage,
           ),
-        Expanded(
-          child: LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            final tree = _Pane(title: 'Estrutura', child: buildCodeTree(c, _bridge));
-            final editor = _Pane(title: 'Código', child: CodeEditorPane(controller: c, bridge: _bridge));
-            return wide
-                ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-                    Expanded(flex: 2, child: tree),
-                    const VerticalDivider(width: 1),
-                    Expanded(flex: 3, child: editor),
-                  ])
-                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-                    Expanded(child: tree),
-                    const Divider(height: 1),
-                    Expanded(child: editor),
-                  ]);
-          }),
-        ),
-        _Announcements(controller: c),
-      ],
+          if (c.status != null)
+            Container(
+              color: theme.colorScheme.tertiaryContainer,
+              padding: const EdgeInsets.all(8),
+              child: Text(c.status!, style: TextStyle(color: theme.colorScheme.onTertiaryContainer)),
+            ),
+          Expanded(
+            child: LayoutBuilder(builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 900;
+              final tree = _Pane(title: 'Estrutura', child: buildCodeTree(c, _bridge));
+              final editor = _Pane(title: 'Código', child: CodeEditorPane(controller: c, bridge: _bridge));
+              return wide
+                  ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+                      Expanded(flex: 2, child: tree),
+                      const VerticalDivider(width: 1),
+                      Expanded(flex: 3, child: editor),
+                    ])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+                      Expanded(child: tree),
+                      const Divider(height: 1),
+                      Expanded(child: editor),
+                    ]);
+            }),
+          ),
+          _Announcements(controller: c),
+        ],
+      ),
     );
   }
 }
