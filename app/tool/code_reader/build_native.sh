@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila o núcleo do Tree-sitter + as gramáticas (JavaScript e Python) numa
+# Compila o núcleo do Tree-sitter + as gramáticas (JavaScript, Python e Java) numa
 # única biblioteca dinâmica para o adaptador FFI (TreeSitterFfiParser). O
 # adaptador procura o símbolo `tree_sitter_<linguagem>`; para incluir outra
 # linguagem, clone a gramática, acrescente-a a GRAMMARS e rode de novo.
@@ -15,6 +15,7 @@ set -euo pipefail
 TS_VERSION="${TS_VERSION:-v0.25.10}"
 JS_VERSION="${JS_VERSION:-v0.25.0}"
 PY_VERSION="${PY_VERSION:-v0.25.0}"
+JAVA_VERSION="${JAVA_VERSION:-v0.23.5}"
 OUT="${OUT:-build/native}"
 CC="${CC:-cc}"
 OS="${OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
@@ -25,7 +26,7 @@ if [ ! -d "$SRC/tree-sitter" ]; then
   git clone --depth 1 --branch "$TS_VERSION" https://github.com/tree-sitter/tree-sitter "$SRC/tree-sitter"
 fi
 # nome:versão de cada gramática (repositório tree-sitter/tree-sitter-<nome>).
-GRAMMARS="javascript:$JS_VERSION python:$PY_VERSION"
+GRAMMARS="javascript:$JS_VERSION python:$PY_VERSION java:$JAVA_VERSION"
 for g in $GRAMMARS; do
   name="${g%%:*}"; version="${g#*:}"
   if [ ! -d "$SRC/tree-sitter-$name" ]; then

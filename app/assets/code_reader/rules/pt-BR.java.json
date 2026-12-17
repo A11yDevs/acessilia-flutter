@@ -1,0 +1,1170 @@
+{
+ "locale": "pt-BR",
+ "language": "java",
+ "words": {
+  "mod.public": "público",
+  "mod.private": "privado",
+  "mod.protected": "protegido",
+  "mod.static": "estático",
+  "mod.final": "final",
+  "mod.abstract": "abstrato",
+  "mod.synchronized": "sincronizado",
+  "mod.native": "nativo",
+  "mod.default": "padrão",
+  "mod.transient": "transitório",
+  "mod.volatile": "volátil",
+  "mod.sealed": "selado",
+  "mod.non-sealed": "não selado",
+  "mod.strictfp": "strictfp",
+  "modF.public": "pública",
+  "modF.private": "privada",
+  "modF.protected": "protegida",
+  "modF.static": "estática",
+  "modF.abstract": "abstrata",
+  "modF.synchronized": "sincronizada",
+  "modF.sealed": "selada",
+  "modF.non-sealed": "não selada",
+  "annotationOne": "com anotação {list}",
+  "annotationMany": "com anotações {list}"
+ },
+ "roles": {
+  "init": "início",
+  "update": "passo",
+  "operand": "operando",
+  "resources": "recurso",
+  "array": "vetor",
+  "field": "campo"
+ },
+ "labels": {
+  "program": "arquivo",
+  "class_declaration": "classe",
+  "interface_declaration": "interface",
+  "enum_declaration": "enumeração",
+  "record_declaration": "registro",
+  "method_declaration": "método",
+  "constructor_declaration": "construtor",
+  "field_declaration": "campo",
+  "local_variable_declaration": "variável",
+  "block": "bloco",
+  "if_statement": "condicional",
+  "for_statement": "laço para",
+  "enhanced_for_statement": "laço para cada",
+  "while_statement": "laço enquanto",
+  "do_statement": "laço faça",
+  "switch_expression": "escolha",
+  "try_statement": "bloco tentar",
+  "try_with_resources_statement": "bloco tentar com recursos",
+  "method_invocation": "chamada",
+  "object_creation_expression": "criação de objeto",
+  "lambda_expression": "função anônima",
+  "binary_expression": "expressão",
+  "field_access": "acesso a campo",
+  "array_access": "índice"
+ },
+ "operators": {
+  ">>>": "deslocado à direita sem sinal por",
+  "~": "inverso bit a bit de",
+  "%=": "recebe ele mesmo, resto da divisão por",
+  "&=": "recebe ele mesmo e bit a bit",
+  "|=": "recebe ele mesmo ou bit a bit",
+  "^=": "recebe ele mesmo ou exclusivo",
+  "<<=": "recebe ele mesmo deslocado à esquerda por",
+  ">>=": "recebe ele mesmo deslocado à direita por",
+  ">>>=": "recebe ele mesmo deslocado à direita sem sinal por",
+  "=": "recebe"
+ },
+ "rules": [
+  {
+   "id": "program",
+   "types": [
+    "program"
+   ],
+   "context": "summary",
+   "template": "arquivo Java, {count:.|1 declaração|# declarações|vazio}"
+  },
+  {
+   "id": "package",
+   "types": [
+    "package_declaration"
+   ],
+   "context": "inline",
+   "template": "pacote {@0}"
+  },
+  {
+   "id": "import.static.all",
+   "types": [
+    "import_declaration"
+   ],
+   "context": "inline",
+   "template": "importação estática de tudo em {@0}",
+   "when": {
+    "hasToken": "static",
+    "hasChild": "asterisk"
+   }
+  },
+  {
+   "id": "import.static",
+   "types": [
+    "import_declaration"
+   ],
+   "context": "inline",
+   "template": "importação estática de {@0}",
+   "when": {
+    "hasToken": "static"
+   }
+  },
+  {
+   "id": "import.all",
+   "types": [
+    "import_declaration"
+   ],
+   "context": "inline",
+   "template": "importa tudo de {@0}",
+   "when": {
+    "hasChild": "asterisk"
+   }
+  },
+  {
+   "id": "import",
+   "types": [
+    "import_declaration"
+   ],
+   "context": "inline",
+   "template": "importa {@0}"
+  },
+  {
+   "id": "scoped",
+   "types": [
+    "scoped_identifier"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "class",
+   "types": [
+    "class_declaration"
+   ],
+   "context": "summary",
+   "template": "classe {fn:modifiersF}{name}{fn:annotations}{?superclass:, herda de {@superclass}}{?interfaces:, implementa {@interfaces}}, {count:body|1 membro|# membros|sem membros}"
+  },
+  {
+   "id": "class.inline",
+   "types": [
+    "class_declaration"
+   ],
+   "context": "inline",
+   "template": "classe {name}"
+  },
+  {
+   "id": "superclass",
+   "types": [
+    "superclass"
+   ],
+   "context": "inline",
+   "template": "{@0}"
+  },
+  {
+   "id": "interfaces",
+   "types": [
+    "super_interfaces",
+    "extends_interfaces"
+   ],
+   "context": "inline",
+   "template": "{list:~type_list}"
+  },
+  {
+   "id": "interface",
+   "types": [
+    "interface_declaration"
+   ],
+   "context": "summary",
+   "template": "interface {fn:modifiersF}{name}{fn:annotations}{?~extends_interfaces:, estende {@~extends_interfaces}}, {count:body|1 membro|# membros|sem membros}"
+  },
+  {
+   "id": "interface.inline",
+   "types": [
+    "interface_declaration"
+   ],
+   "context": "inline",
+   "template": "interface {name}"
+  },
+  {
+   "id": "enum",
+   "types": [
+    "enum_declaration"
+   ],
+   "context": "summary",
+   "template": "enumeração {fn:modifiersF}{name}{?interfaces:, implementa {@interfaces}}, {count:body|1 item|# itens|vazia}"
+  },
+  {
+   "id": "enum.inline",
+   "types": [
+    "enum_declaration"
+   ],
+   "context": "inline",
+   "template": "enumeração {name}"
+  },
+  {
+   "id": "enum.constant",
+   "types": [
+    "enum_constant"
+   ],
+   "context": "inline",
+   "template": "constante {name}{count:arguments| com {list:arguments}| com {list:arguments}|}"
+  },
+  {
+   "id": "record",
+   "types": [
+    "record_declaration"
+   ],
+   "context": "summary",
+   "template": "registro {fn:modifiers}{name}, {fn:params}{?interfaces:, implementa {@interfaces}}, {count:body|1 membro|# membros|sem membros}"
+  },
+  {
+   "id": "record.inline",
+   "types": [
+    "record_declaration"
+   ],
+   "context": "inline",
+   "template": "registro {name}"
+  },
+  {
+   "id": "method.void",
+   "types": [
+    "method_declaration"
+   ],
+   "context": "summary",
+   "template": "método {fn:modifiers}{name}{fn:annotations}, {fn:params}, não devolve valor{?~throws:, pode lançar {@~throws}}{?body:, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}}{!body:, sem corpo}",
+   "when": {
+    "fieldType": {
+     "type": "void_type"
+    }
+   }
+  },
+  {
+   "id": "method",
+   "types": [
+    "method_declaration"
+   ],
+   "context": "summary",
+   "template": "método {fn:modifiers}{name}{fn:annotations}, {fn:params}, devolve {@type}{?~throws:, pode lançar {@~throws}}{?body:, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}}{!body:, sem corpo}"
+  },
+  {
+   "id": "method.inline",
+   "types": [
+    "method_declaration"
+   ],
+   "context": "inline",
+   "template": "método {name}"
+  },
+  {
+   "id": "ctor",
+   "types": [
+    "constructor_declaration"
+   ],
+   "context": "summary",
+   "template": "construtor {fn:modifiers}{name}{fn:annotations}, {fn:params}{?~throws:, pode lançar {@~throws}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "ctor.inline",
+   "types": [
+    "constructor_declaration"
+   ],
+   "context": "inline",
+   "template": "construtor {name}"
+  },
+  {
+   "id": "throws",
+   "types": [
+    "throws"
+   ],
+   "context": "inline",
+   "template": "{list:.}"
+  },
+  {
+   "id": "field",
+   "types": [
+    "field_declaration"
+   ],
+   "context": "summary",
+   "template": "campo {fn:modifiers}{name} do tipo {@type}{?value: recebe {@value}}{fn:annotations}",
+   "when": {
+    "declarators": 1
+   }
+  },
+  {
+   "id": "field.many",
+   "types": [
+    "field_declaration"
+   ],
+   "context": "summary",
+   "template": "campos {fn:modifiers}do tipo {@type}: {fields:declarator}"
+  },
+  {
+   "id": "field.inline",
+   "types": [
+    "field_declaration"
+   ],
+   "context": "inline",
+   "template": "campo {name}",
+   "when": {
+    "declarators": 1
+   }
+  },
+  {
+   "id": "static.init",
+   "types": [
+    "static_initializer"
+   ],
+   "context": "summary",
+   "template": "bloco estático, {count:~block|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "params",
+   "types": [
+    "formal_parameters",
+    "inferred_parameters"
+   ],
+   "context": "inline",
+   "template": "{fn:params}"
+  },
+  {
+   "id": "param",
+   "types": [
+    "formal_parameter"
+   ],
+   "context": "summary",
+   "template": "parâmetro {fn:modifiers}{name} do tipo {@type}"
+  },
+  {
+   "id": "param.inline",
+   "types": [
+    "formal_parameter"
+   ],
+   "context": "inline",
+   "template": "{name}"
+  },
+  {
+   "id": "param.spread",
+   "types": [
+    "spread_parameter"
+   ],
+   "context": "summary",
+   "template": "parâmetro {name}, quantidade variável, do tipo {@0}"
+  },
+  {
+   "id": "param.spread.inline",
+   "types": [
+    "spread_parameter"
+   ],
+   "context": "inline",
+   "template": "{name}, quantidade variável"
+  },
+  {
+   "id": "param.leaf",
+   "types": [
+    "identifier"
+   ],
+   "context": "summary",
+   "template": "parâmetro {text}",
+   "when": {
+    "parentType": [
+     "inferred_parameters",
+     "lambda_expression"
+    ]
+   }
+  },
+  {
+   "id": "type.simple",
+   "types": [
+    "type_identifier",
+    "scoped_type_identifier",
+    "integral_type",
+    "floating_point_type",
+    "boolean_type"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "type.void",
+   "types": [
+    "void_type"
+   ],
+   "context": "inline",
+   "template": "nada"
+  },
+  {
+   "id": "type.generic",
+   "types": [
+    "generic_type"
+   ],
+   "context": "inline",
+   "template": "{@0}{count:~type_arguments| de {list:~type_arguments}| de {list:~type_arguments}|}"
+  },
+  {
+   "id": "type.array",
+   "types": [
+    "array_type"
+   ],
+   "context": "inline",
+   "template": "vetor de {@element}"
+  },
+  {
+   "id": "type.wildcard",
+   "types": [
+    "wildcard"
+   ],
+   "context": "inline",
+   "template": "qualquer tipo"
+  },
+  {
+   "id": "block.then",
+   "types": [
+    "block"
+   ],
+   "context": "summary",
+   "template": "então: {count:.|bloco com 1 instrução|bloco com # instruções|bloco vazio}",
+   "when": {
+    "role": "consequence"
+   }
+  },
+  {
+   "id": "block.else",
+   "types": [
+    "block"
+   ],
+   "context": "summary",
+   "template": "senão: {count:.|bloco com 1 instrução|bloco com # instruções|bloco vazio}",
+   "when": {
+    "role": "alternative"
+   }
+  },
+  {
+   "id": "block",
+   "types": [
+    "block"
+   ],
+   "context": "summary",
+   "template": "bloco, {count:.|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "block.inline",
+   "types": [
+    "block"
+   ],
+   "context": "inline",
+   "template": "{count:.|bloco com 1 instrução|bloco com # instruções|bloco vazio}"
+  },
+  {
+   "id": "if.elseif",
+   "types": [
+    "if_statement"
+   ],
+   "context": "summary",
+   "template": "senão se: {@condition}, {count:consequence|bloco com 1 instrução|bloco com # instruções|bloco vazio}{?alternative:, {fn:elseKind}}",
+   "when": {
+    "role": "alternative"
+   }
+  },
+  {
+   "id": "if",
+   "types": [
+    "if_statement"
+   ],
+   "context": "summary",
+   "template": "condicional se: {@condition}, {count:consequence|bloco com 1 instrução|bloco com # instruções|bloco vazio}{?alternative:, {fn:elseKind}}"
+  },
+  {
+   "id": "if.inline",
+   "types": [
+    "if_statement"
+   ],
+   "context": "inline",
+   "template": "condicional se {@condition}"
+  },
+  {
+   "id": "for",
+   "types": [
+    "for_statement"
+   ],
+   "context": "summary",
+   "template": "laço para, {?init:início {@init}, }{?condition:enquanto {@condition}}{?update:, passo {@update}}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "for.inline",
+   "types": [
+    "for_statement"
+   ],
+   "context": "inline",
+   "template": "laço para, enquanto {@condition}"
+  },
+  {
+   "id": "foreach",
+   "types": [
+    "enhanced_for_statement"
+   ],
+   "context": "summary",
+   "template": "laço para cada {name} do tipo {@type} em {@value}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "foreach.inline",
+   "types": [
+    "enhanced_for_statement"
+   ],
+   "context": "inline",
+   "template": "laço para cada {name} em {@value}"
+  },
+  {
+   "id": "while",
+   "types": [
+    "while_statement"
+   ],
+   "context": "summary",
+   "template": "laço enquanto {@condition}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "while.inline",
+   "types": [
+    "while_statement"
+   ],
+   "context": "inline",
+   "template": "laço enquanto {@condition}"
+  },
+  {
+   "id": "do",
+   "types": [
+    "do_statement"
+   ],
+   "context": "summary",
+   "template": "laço faça, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}, enquanto {@condition}"
+  },
+  {
+   "id": "do.inline",
+   "types": [
+    "do_statement"
+   ],
+   "context": "inline",
+   "template": "laço faça enquanto {@condition}"
+  },
+  {
+   "id": "switch",
+   "types": [
+    "switch_expression"
+   ],
+   "context": "summary",
+   "template": "escolha {@condition}, {count:body|1 caso|# casos|sem casos}"
+  },
+  {
+   "id": "switch.inline",
+   "types": [
+    "switch_expression"
+   ],
+   "context": "inline",
+   "template": "escolha {@condition}"
+  },
+  {
+   "id": "case.group",
+   "types": [
+    "switch_block_statement_group"
+   ],
+   "context": "summary",
+   "template": "{@~switch_label}, {others:switch_label|1 instrução|# instruções|sem instruções}"
+  },
+  {
+   "id": "case.group.inline",
+   "types": [
+    "switch_block_statement_group"
+   ],
+   "context": "inline",
+   "template": "{@~switch_label}"
+  },
+  {
+   "id": "case.rule.block",
+   "types": [
+    "switch_rule"
+   ],
+   "context": "summary",
+   "template": "{@~switch_label}, {count:1|bloco com 1 instrução|bloco com # instruções|bloco vazio}",
+   "when": {
+    "fieldType": {
+     "1": "block"
+    }
+   }
+  },
+  {
+   "id": "case.rule",
+   "types": [
+    "switch_rule"
+   ],
+   "context": "summary",
+   "template": "{@~switch_label}, resulta em {@1}"
+  },
+  {
+   "id": "case.rule.inline",
+   "types": [
+    "switch_rule"
+   ],
+   "context": "inline",
+   "template": "{@~switch_label}"
+  },
+  {
+   "id": "case.label",
+   "types": [
+    "switch_label"
+   ],
+   "context": "inline",
+   "template": "{count:.|caso {list:.}|casos {list:.}|caso padrão}"
+  },
+  {
+   "id": "labeled",
+   "types": [
+    "labeled_statement"
+   ],
+   "context": "summary",
+   "template": "rótulo {@0}"
+  },
+  {
+   "id": "labeled.inline",
+   "types": [
+    "labeled_statement"
+   ],
+   "context": "inline",
+   "template": "rótulo {@0}"
+  },
+  {
+   "id": "return",
+   "types": [
+    "return_statement"
+   ],
+   "context": "inline",
+   "template": "retorna{?0: {@0}}"
+  },
+  {
+   "id": "throw",
+   "types": [
+    "throw_statement"
+   ],
+   "context": "inline",
+   "template": "lança {@0}"
+  },
+  {
+   "id": "yield",
+   "types": [
+    "yield_statement"
+   ],
+   "context": "inline",
+   "template": "resulta em {@0}"
+  },
+  {
+   "id": "break",
+   "types": [
+    "break_statement"
+   ],
+   "context": "inline",
+   "template": "interrompe{?0: o laço {@0}}"
+  },
+  {
+   "id": "continue",
+   "types": [
+    "continue_statement"
+   ],
+   "context": "inline",
+   "template": "continua{?0: o laço {@0}}"
+  },
+  {
+   "id": "try",
+   "types": [
+    "try_statement"
+   ],
+   "context": "summary",
+   "template": "bloco tentar, {count:body|1 instrução|# instruções|vazio}{ctype:catch_clause|, com captura|, com # capturas|}{ctype:finally_clause|, com finalmente||}"
+  },
+  {
+   "id": "try.res",
+   "types": [
+    "try_with_resources_statement"
+   ],
+   "context": "summary",
+   "template": "bloco tentar com recursos {list:resources}, {count:body|1 instrução|# instruções|vazio}{ctype:catch_clause|, com captura|, com # capturas|}{ctype:finally_clause|, com finalmente||}"
+  },
+  {
+   "id": "try.inline",
+   "types": [
+    "try_statement",
+    "try_with_resources_statement"
+   ],
+   "context": "inline",
+   "template": "bloco tentar"
+  },
+  {
+   "id": "resource",
+   "types": [
+    "resource"
+   ],
+   "context": "summary",
+   "template": "recurso {?name:{name}{?value: recebe {@value}}}{!name:{text}}"
+  },
+  {
+   "id": "resource.inline",
+   "types": [
+    "resource"
+   ],
+   "context": "inline",
+   "template": "{?name:{name}}{!name:{text}}"
+  },
+  {
+   "id": "catch",
+   "types": [
+    "catch_clause"
+   ],
+   "context": "summary",
+   "template": "captura {@~catch_formal_parameter}, {count:body|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "catch.param",
+   "types": [
+    "catch_formal_parameter"
+   ],
+   "context": "inline",
+   "template": "{@~catch_type} como {name}"
+  },
+  {
+   "id": "catch.type",
+   "types": [
+    "catch_type"
+   ],
+   "context": "inline",
+   "template": "{list:.}"
+  },
+  {
+   "id": "finally",
+   "types": [
+    "finally_clause"
+   ],
+   "context": "summary",
+   "template": "finalmente, {count:~block|1 instrução|# instruções|vazio}"
+  },
+  {
+   "id": "sync",
+   "types": [
+    "synchronized_statement"
+   ],
+   "context": "summary",
+   "template": "bloco sincronizado em {@0}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}"
+  },
+  {
+   "id": "assert",
+   "types": [
+    "assert_statement"
+   ],
+   "context": "inline",
+   "template": "afirma {@0}{?1:, com mensagem {@1}}"
+  },
+  {
+   "id": "local",
+   "types": [
+    "local_variable_declaration"
+   ],
+   "context": "inline",
+   "template": "variável {fn:modifiersF}{name} do tipo {@type}{?value: recebe {@value}}",
+   "when": {
+    "declarators": 1
+   }
+  },
+  {
+   "id": "local.many",
+   "types": [
+    "local_variable_declaration"
+   ],
+   "context": "inline",
+   "template": "variáveis do tipo {@type}: {fields:declarator}"
+  },
+  {
+   "id": "declarator",
+   "types": [
+    "variable_declarator"
+   ],
+   "context": "inline",
+   "template": "{name}{?value: recebe {@value}}"
+  },
+  {
+   "id": "assign",
+   "types": [
+    "assignment_expression"
+   ],
+   "context": "inline",
+   "template": "{@left} recebe {@right}",
+   "when": {
+    "operator": "="
+   }
+  },
+  {
+   "id": "assign.aug",
+   "types": [
+    "assignment_expression"
+   ],
+   "context": "inline",
+   "template": "{@left} {op} {@right}"
+  },
+  {
+   "id": "binary",
+   "types": [
+    "binary_expression"
+   ],
+   "context": "inline",
+   "template": "{@left} {op} {@right}"
+  },
+  {
+   "id": "unary",
+   "types": [
+    "unary_expression"
+   ],
+   "context": "inline",
+   "template": "{op} {@operand}"
+  },
+  {
+   "id": "update.inc",
+   "types": [
+    "update_expression"
+   ],
+   "context": "inline",
+   "template": "{@0} incrementado",
+   "when": {
+    "hasToken": "++"
+   }
+  },
+  {
+   "id": "update.dec",
+   "types": [
+    "update_expression"
+   ],
+   "context": "inline",
+   "template": "{@0} decrementado"
+  },
+  {
+   "id": "ternary",
+   "types": [
+    "ternary_expression"
+   ],
+   "context": "inline",
+   "template": "se {@condition} então {@consequence} senão {@alternative}"
+  },
+  {
+   "id": "instanceof",
+   "types": [
+    "instanceof_expression"
+   ],
+   "context": "inline",
+   "template": "{@left} é instância de {@right}{?name:, guardado em {name}}"
+  },
+  {
+   "id": "cast",
+   "types": [
+    "cast_expression"
+   ],
+   "context": "inline",
+   "template": "{@value} convertido para {@type}"
+  },
+  {
+   "id": "call",
+   "types": [
+    "method_invocation"
+   ],
+   "context": "summary",
+   "template": "chamada de {?object:{@object} ponto }{name}, {count:arguments|1 argumento: {list:arguments}|# argumentos: {list:arguments}|sem argumentos}"
+  },
+  {
+   "id": "call.inline",
+   "types": [
+    "method_invocation"
+   ],
+   "context": "inline",
+   "template": "chamada de {?object:{@object} ponto }{name}{count:arguments| com {list:arguments}| com {list:arguments}|}"
+  },
+  {
+   "id": "new",
+   "types": [
+    "object_creation_expression"
+   ],
+   "context": "inline",
+   "template": "novo {@type}{count:arguments| com {list:arguments}| com {list:arguments}|}{?~class_body:, com corpo de classe}"
+  },
+  {
+   "id": "field.access.call",
+   "types": [
+    "field_access"
+   ],
+   "context": "inline",
+   "template": "campo {@field} do resultado de {@object}",
+   "when": {
+    "fieldType": {
+     "object": "method_invocation"
+    }
+   }
+  },
+  {
+   "id": "field.access",
+   "types": [
+    "field_access"
+   ],
+   "context": "inline",
+   "template": "{@object} ponto {@field}"
+  },
+  {
+   "id": "array.access",
+   "types": [
+    "array_access"
+   ],
+   "context": "inline",
+   "template": "{@array} índice {@index}"
+  },
+  {
+   "id": "array.new",
+   "types": [
+    "array_creation_expression"
+   ],
+   "context": "inline",
+   "template": "novo vetor de {@type}{?~dimensions_expr: de tamanho {@~dimensions_expr}}{?value: com {count:value|1 item|# itens|nenhum item}}"
+  },
+  {
+   "id": "array.dim",
+   "types": [
+    "dimensions_expr"
+   ],
+   "context": "inline",
+   "template": "{@0}"
+  },
+  {
+   "id": "array.init",
+   "types": [
+    "array_initializer"
+   ],
+   "context": "inline",
+   "template": "{count:.|vetor com 1 item|vetor com # itens|vetor vazio}"
+  },
+  {
+   "id": "lambda.block",
+   "types": [
+    "lambda_expression"
+   ],
+   "context": "summary",
+   "template": "função anônima, {fn:params}, {count:body|corpo com 1 instrução|corpo com # instruções|corpo vazio}",
+   "when": {
+    "fieldType": {
+     "body": "block"
+    }
+   }
+  },
+  {
+   "id": "lambda",
+   "types": [
+    "lambda_expression"
+   ],
+   "context": "summary",
+   "template": "função anônima, {fn:params}, retorna {@body}"
+  },
+  {
+   "id": "lambda.inline",
+   "types": [
+    "lambda_expression"
+   ],
+   "context": "inline",
+   "template": "função anônima, {fn:params}"
+  },
+  {
+   "id": "methodref.new",
+   "types": [
+    "method_reference"
+   ],
+   "context": "inline",
+   "template": "referência ao construtor de {@0}",
+   "when": {
+    "hasToken": "new"
+   }
+  },
+  {
+   "id": "methodref",
+   "types": [
+    "method_reference"
+   ],
+   "context": "inline",
+   "template": "referência ao método {@1} de {@0}"
+  },
+  {
+   "id": "ctor.call.super",
+   "types": [
+    "explicit_constructor_invocation"
+   ],
+   "context": "inline",
+   "template": "chama o construtor da superclasse{count:arguments| com {list:arguments}| com {list:arguments}|}",
+   "when": {
+    "fieldType": {
+     "constructor": "super"
+    }
+   }
+  },
+  {
+   "id": "ctor.call",
+   "types": [
+    "explicit_constructor_invocation"
+   ],
+   "context": "inline",
+   "template": "chama outro construtor desta classe{count:arguments| com {list:arguments}| com {list:arguments}|}"
+  },
+  {
+   "id": "class.literal",
+   "types": [
+    "class_literal"
+   ],
+   "context": "inline",
+   "template": "classe {@0}"
+  },
+  {
+   "id": "annot.marker",
+   "types": [
+    "marker_annotation"
+   ],
+   "context": "inline",
+   "template": "anotação {name}"
+  },
+  {
+   "id": "annot",
+   "types": [
+    "annotation"
+   ],
+   "context": "inline",
+   "template": "anotação {name} com {@arguments}"
+  },
+  {
+   "id": "annot.args",
+   "types": [
+    "annotation_argument_list"
+   ],
+   "context": "inline",
+   "template": "{list:.}"
+  },
+  {
+   "id": "annot.pair",
+   "types": [
+    "element_value_pair"
+   ],
+   "context": "inline",
+   "template": "{@key} igual a {@value}"
+  },
+  {
+   "id": "ident",
+   "types": [
+    "identifier"
+   ],
+   "context": "inline",
+   "template": "{text}"
+  },
+  {
+   "id": "number",
+   "types": [
+    "decimal_integer_literal",
+    "hex_integer_literal",
+    "octal_integer_literal",
+    "binary_integer_literal",
+    "decimal_floating_point_literal",
+    "hex_floating_point_literal"
+   ],
+   "context": "inline",
+   "template": "{num}"
+  },
+  {
+   "id": "textblock",
+   "types": [
+    "string_literal"
+   ],
+   "context": "inline",
+   "template": "bloco de texto {str}",
+   "when": {
+    "hasChild": "multiline_string_fragment"
+   }
+  },
+  {
+   "id": "string",
+   "types": [
+    "string_literal"
+   ],
+   "context": "inline",
+   "template": "texto {str}"
+  },
+  {
+   "id": "char",
+   "types": [
+    "character_literal"
+   ],
+   "context": "inline",
+   "template": "caractere {str}"
+  },
+  {
+   "id": "true",
+   "types": [
+    "true"
+   ],
+   "context": "inline",
+   "template": "verdadeiro"
+  },
+  {
+   "id": "false",
+   "types": [
+    "false"
+   ],
+   "context": "inline",
+   "template": "falso"
+  },
+  {
+   "id": "null",
+   "types": [
+    "null_literal"
+   ],
+   "context": "inline",
+   "template": "nulo"
+  },
+  {
+   "id": "this",
+   "types": [
+    "this"
+   ],
+   "context": "inline",
+   "template": "este objeto"
+  },
+  {
+   "id": "super",
+   "types": [
+    "super"
+   ],
+   "context": "inline",
+   "template": "superclasse"
+  },
+  {
+   "id": "comment",
+   "types": [
+    "line_comment",
+    "block_comment"
+   ],
+   "context": "inline",
+   "template": "comentário: {comment}"
+  },
+  {
+   "id": "error",
+   "types": [
+    "ERROR"
+   ],
+   "context": "summary",
+   "template": "trecho com erro de sintaxe: {fn:literalHead}"
+  },
+  {
+   "id": "error.inline",
+   "types": [
+    "ERROR"
+   ],
+   "context": "inline",
+   "template": "erro de sintaxe"
+  }
+ ]
+}

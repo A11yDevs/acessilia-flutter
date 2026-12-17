@@ -32,7 +32,7 @@ código ─▶ Tree-sitter (FFI | WASM) ─▶ CstNode ─▶ SemanticSerializer
 
 ## Linguagens
 
-Suportadas: **JavaScript** e **Python**. Cada uma tem três peças, todas em JSON
+Suportadas: **JavaScript**, **Python** e **Java**. Cada uma tem três peças, todas em JSON
 e lidas igualmente pelo Dart e pela referência em Node:
 
 | Peça | Arquivo | O que define |
@@ -42,18 +42,19 @@ e lidas igualmente pelo Dart e pela referência em Node:
 | Vocabulário comum | `assets/code_reader/rules/pt-BR.common.json` | palavras, papéis, operadores e pontuação que valem para qualquer linguagem |
 
 A linguagem vem do parâmetro `language` do widget, senão da extensão do `title`
-(`.py` abre Python), senão JavaScript. A barra do leitor tem um seletor
+(`.py` abre Python, `.java` abre Java), senão JavaScript. A barra do leitor tem um seletor
 "Linguagem": se o texto ainda é o exemplo da linguagem anterior, passa para o
 exemplo da nova; senão relê o mesmo texto com a outra gramática.
 
-Para acrescentar uma linguagem (Java, C, C++): gramática Tree-sitter em
+Para acrescentar uma linguagem (C, C++): gramática Tree-sitter em
 `web/code_reader/` (`npm run web-assets`) e em `build_native.sh` (variável
 `GRAMMARS`), os dois JSON acima, o id em `CodeLanguage.builtInIds`, um exemplo
 em `test/code_reader/fixtures/<id>/` e `npm run fixtures`. O teste de paridade
 compara a saída do Dart com a da referência para cada fixture.
 
 A tela SDUI é `code_reader` (servidor: `ScreenBuilders._buildCodeReaderScreen`),
-com botões na tela inicial para JavaScript e para Python (`language=python`).
+com um botão na tela inicial. Ela abre em JavaScript; o parâmetro `language`
+(`python`, `java`) escolhe outro exemplo inicial, e o seletor troca na tela.
 
 ## Rodar
 
@@ -72,7 +73,7 @@ flutter pub get
 # Web: Tree-sitter em WASM já vem em web/code_reader/
 flutter run -d chrome --dart-define=SDUI_BASE_URL=http://localhost:8081
 
-# Desktop: compile a biblioteca nativa (núcleo + gramáticas JavaScript e Python)
+# Desktop: compile a biblioteca nativa (núcleo + gramáticas JavaScript, Python e Java)
 tool/code_reader/build_native.sh           # gera build/native/libtree_sitter_acessilia.*
 TREE_SITTER_LIB=$PWD/build/native/libtree_sitter_acessilia.so \
   flutter run -d linux --dart-define=SDUI_BASE_URL=http://localhost:8081
@@ -109,6 +110,8 @@ flutter test test/code_reader/
 - `python_language_test.dart`: Python contra a referência, construções (classe,
   async, match, try, comprehensions), detecção por extensão, pacote de regras
   e paridade entre `NavigationPolicy.javascript` e o JSON.
+- `java_language_test.dart`: Java contra a referência, modificadores, anotações,
+  switch clássico e com setas, try com recursos, instanceof, registros e enumerações.
 - `tree_sitter_ffi_test.dart`: roda só com a biblioteca nativa compilada
   (em `build/native/`); sem ela, é ignorado, inclusive na CI.
 
@@ -121,6 +124,6 @@ cd tool/code_reader
 npm install
 npm run fixtures     # CSTs reais + JSON semântico de referência
 npm run web-assets   # tree-sitter.js/.wasm e as gramáticas para web/code_reader/
-npm run bridge-test  # ponte WASM no Node: JavaScript e Python juntos, reparse incremental
+npm run bridge-test  # ponte WASM no Node: as três linguagens juntas, reparse incremental
 python3 ffi_layout_check.py ../../build/native/libtree_sitter_acessilia.so  # confere structs da FFI
 ```

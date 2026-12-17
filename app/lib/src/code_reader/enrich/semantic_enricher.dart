@@ -48,6 +48,16 @@ class LocalScopeEnricher implements SemanticEnricher {
     'class_definition',
     'default_parameter',
     'typed_default_parameter',
+    // Java
+    'formal_parameter',
+    'method_declaration',
+    'constructor_declaration',
+    'interface_declaration',
+    'enum_declaration',
+    'record_declaration',
+    'enhanced_for_statement',
+    'catch_formal_parameter',
+    'resource',
   };
 
   /// Pais cujos filhos identificadores diretos são parâmetros (JavaScript e Python).
@@ -73,9 +83,12 @@ class LocalScopeEnricher implements SemanticEnricher {
             (parent?.type == 'arrow_function' && n.fieldName == 'parameter') ||
             // Python: `x = 1` e `for x in ...` declaram o nome.
             ((parent?.type == 'assignment' || parent?.type == 'for_statement') && n.fieldName == 'left');
-        // Python: `obj.campo` e `f(nome=1)` não são referências a variáveis.
+        // `obj.campo`, `f(nome=1)` e `obj.metodo()` não são referências a variáveis.
         final notAVariable = (parent?.type == 'attribute' && n.fieldName == 'attribute') ||
-            (parent?.type == 'keyword_argument' && n.fieldName == 'name');
+            (parent?.type == 'keyword_argument' && n.fieldName == 'name') ||
+            // Java: `obj.campo` e o nome do método em `obj.metodo()`.
+            (parent?.type == 'field_access' && n.fieldName == 'field') ||
+            (parent?.type == 'method_invocation' && n.fieldName == 'name');
         if (notAVariable) {
           // ignora
         } else if (declares) {

@@ -51,7 +51,11 @@ class CstNode {
   /// Filhos nomeados, incluindo tokens `MISSING` (que precisam ser anunciados).
   Iterable<CstNode> get namedChildren => children.where((c) => c.isNamed || c.isMissing);
 
-  bool get isComment => type == 'comment';
+  /// Comentários (`comment` em JavaScript e Python; `line_comment` e
+  /// `block_comment` em Java) não contam como instruções nem itens de lista.
+  bool get isComment => commentTypes.contains(type);
+
+  static const Set<String> commentTypes = <String>{'comment', 'line_comment', 'block_comment'};
 
   Map<String, Object?> toJson() => <String, Object?>{
         'type': type,

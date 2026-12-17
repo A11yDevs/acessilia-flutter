@@ -1,5 +1,5 @@
 // Testa a ponte WASM (web/code_reader/acessilia_tree_sitter.js) no Node, sem navegador:
-// dois analisadores (JavaScript e Python) ao mesmo tempo, CST igual às fixtures e
+// três analisadores (JavaScript, Python e Java) ao mesmo tempo, CST igual às fixtures e
 // reparse incremental. Uso: npm run bridge-test   (a partir de tool/code_reader)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,9 +12,10 @@ const check = (name, cond) => { console.log((cond ? 'ok   ' : 'FALHA'), name); i
 
 const js = await api.create(root + '/web/code_reader/tree-sitter-javascript.wasm');
 const py = await api.create(root + '/web/code_reader/tree-sitter-python.wasm');
-check('handles distintos', js !== py);
+const java = await api.create(root + '/web/code_reader/tree-sitter-java.wasm');
+check('handles distintos', new Set([js, py, java]).size === 3);
 
-for (const [h, dir, files] of [[js, '', ['exemplo', 'construcoes']], [py, 'python/', ['exemplo', 'construcoes', 'variacoes']]]) {
+for (const [h, dir, files] of [[js, '', ['exemplo', 'construcoes']], [py, 'python/', ['exemplo', 'construcoes', 'variacoes']], [java, 'java/', ['exemplo', 'construcoes', 'quebrado']]]) {
   for (const f of files) {
     const fx = JSON.parse(fs.readFileSync(`${root}/test/code_reader/fixtures/${dir}${f}.cst.json`, 'utf8'));
     const got = JSON.parse(api.parse(h, fx.source, -1, -1, -1));
@@ -32,7 +33,7 @@ const find = (n, t) => n.type === t ? n : n.children.map(c => find(c, t)).find(B
 check('python incremental depois de parse em js', find(c2, 'argument_list').children.filter(c => c.named).length === 2 && c1.endOffset === a.length);
 const full = JSON.parse(api.parse(await api.create(root + '/web/code_reader/tree-sitter-python.wasm'), b, -1, -1, -1));
 check('incremental == completo', JSON.stringify(shape(c2)) === JSON.stringify(shape(full)));
-api.dispose(js); api.dispose(py);
+api.dispose(js); api.dispose(py); api.dispose(java);
 let threw = false; try { api.parse(js, 'a', -1, -1, -1); } catch { threw = true; }
 check('handle descartado falha', threw);
 process.exit(ok ? 0 : 1);

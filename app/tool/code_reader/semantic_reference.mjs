@@ -9,7 +9,7 @@
 //   3. Documentar o algoritmo numa forma executável e curta.
 //
 // Uso:
-//   npm i web-tree-sitter@0.25 tree-sitter-javascript@0.25 tree-sitter-python@0.25
+//   npm i web-tree-sitter@0.25 tree-sitter-javascript@0.25 tree-sitter-python@0.25 tree-sitter-java@0.23
 //   node semantic_reference.mjs exemplo.py --language python --cst cst.json --semantic sem.json [--mode literal] [--locale pt-BR]
 //
 // A linguagem vem de `--language` ou da extensão do arquivo. A política de
@@ -87,7 +87,8 @@ export function loadPack(locale, language) {
   return merged;
 }
 
-const isComment = (n) => n.type === 'comment';
+const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment']);
+const isComment = (n) => COMMENT_TYPES.has(n.type);
 export const namedChildren = (n) => n.children.filter((c) => c.named || c.missing);
 
 function hiddenField(policy, parent, child) {
@@ -333,6 +334,13 @@ export class SpeechRuleEngine {
         const form = n === 0 ? (zero ?? many ?? one) : n === 1 ? one : (many ?? one);
         return sub(form.replace(/#/g, String(n)));
       }
+      case 'others': {
+        const [type, one, many, zero] = splitTop(rest, '|');
+        const n = namedChildren(cst).filter((c) => !isComment(c) && c.type !== type).length;
+        if (one === undefined) return String(n);
+        const form = n === 0 ? (zero ?? many ?? one) : n === 1 ? one : (many ?? one);
+        return sub(form.replace(/#/g, String(n)));
+      }
       case 'fields':
         return cst.children.filter((c) => c.field === rest && c.named && !isComment(c))
           .map((c) => this.inline(c, depth + 1, false, { role: null, parentType: cst.type })).join(', ');
@@ -359,7 +367,8 @@ export class SpeechRuleEngine {
       case 'elseKind': {
         const alt = this.field(cst, 'alternative');
         const inner = alt ? namedChildren(alt)[0] : null;
-        return (alt?.type === 'elif_clause' || inner?.type === 'if_statement') ? w.elseIf : w.else;
+        return (alt?.type === 'elif_clause' || alt?.type === 'if_statement' || inner?.type === 'if_statement')
+          ? w.elseIf : w.else;
       }
       case 'comparison': {
         // Operandos e operadores intercalados: `a < b < c` -> "a menor que b menor que c".
@@ -370,6 +379,25 @@ export class SpeechRuleEngine {
           else if (c.field === 'operators') parts.push(this.pack.operators[this.text(c)] ?? this.text(c));
         }
         return parts.join(' ');
+      }
+      case 'modifiers':
+      case 'modifiersF': {
+        const mods = cst.children.find((c) => c.type === 'modifiers');
+        if (!mods) return '';
+        const words = mods.children.filter((c) => !c.named).map((c) => {
+          const kw = this.text(c);
+          return (name === 'modifiersF' ? w[`modF.${kw}`] : undefined) ?? w[`mod.${kw}`] ?? kw;
+        });
+        return words.length ? `${words.join(' ')} ` : '';
+      }
+      case 'annotations': {
+        const mods = cst.children.find((c) => c.type === 'modifiers');
+        if (!mods) return '';
+        const names = namedChildren(mods)
+          .filter((c) => c.type === 'marker_annotation' || c.type === 'annotation')
+          .map((c) => this.field(c, 'name')).filter(Boolean).map((c) => this.text(c));
+        if (!names.length) return '';
+        return `, ${(names.length === 1 ? w.annotationOne : w.annotationMany).replace('{list}', names.join(', '))}`;
       }
       case 'literalHead': {
         const lit = new LiteralVerbalizer(this.pack);

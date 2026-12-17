@@ -1,0 +1,204 @@
+{
+ "id": "java",
+ "name": "Java",
+ "extensions": [
+  ".java"
+ ],
+ "grammar": "tree-sitter-java",
+ "policy": {
+  "transparent": [
+   "expression_statement",
+   "parenthesized_expression",
+   "argument_list",
+   "switch_block",
+   "resource_specification",
+   "enum_body_declarations"
+  ],
+  "flattenBody": [
+   "block",
+   "class_body",
+   "constructor_body",
+   "interface_body",
+   "enum_body"
+  ],
+  "flattenParents": [
+   "finally_clause",
+   "switch_rule",
+   "static_initializer"
+  ],
+  "leaf": [
+   "identifier",
+   "type_identifier",
+   "scoped_type_identifier",
+   "integral_type",
+   "floating_point_type",
+   "boolean_type",
+   "void_type",
+   "generic_type",
+   "array_type",
+   "scoped_identifier",
+   "decimal_integer_literal",
+   "hex_integer_literal",
+   "octal_integer_literal",
+   "binary_integer_literal",
+   "decimal_floating_point_literal",
+   "hex_floating_point_literal",
+   "string_literal",
+   "character_literal",
+   "true",
+   "false",
+   "null_literal",
+   "this",
+   "super",
+   "line_comment",
+   "block_comment",
+   "formal_parameter",
+   "spread_parameter",
+   "marker_annotation",
+   "annotation",
+   "import_declaration",
+   "package_declaration",
+   "break_statement",
+   "continue_statement",
+   "method_reference",
+   "class_literal",
+   "wildcard",
+   "enum_constant"
+  ],
+  "hiddenTypes": [
+   "modifiers",
+   "throws",
+   "type_parameters",
+   "dimensions",
+   "switch_label",
+   "catch_formal_parameter",
+   "type_arguments",
+   "extends_interfaces"
+  ],
+  "hiddenFields": {
+   "*": [
+    "name",
+    "type"
+   ],
+   "method_invocation": [
+    "object"
+   ],
+   "object_creation_expression": [
+    "type"
+   ],
+   "enhanced_for_statement": [
+    "value"
+   ],
+   "instanceof_expression": [
+    "right"
+   ],
+   "switch_expression": [
+    "condition"
+   ],
+   "field_access": [
+    "object",
+    "field"
+   ],
+   "array_access": [
+    "array"
+   ]
+  },
+  "alwaysHiddenFields": {
+   "class_declaration": [
+    "superclass",
+    "interfaces",
+    "type_parameters"
+   ],
+   "interface_declaration": [
+    "type_parameters"
+   ],
+   "method_declaration": [
+    "type",
+    "type_parameters"
+   ],
+   "local_variable_declaration": [
+    "type"
+   ],
+   "field_declaration": [
+    "type"
+   ],
+   "constructor_declaration": [
+    "type_parameters"
+   ],
+   "record_declaration": [
+    "interfaces",
+    "parameters",
+    "type_parameters"
+   ],
+   "enhanced_for_statement": [
+    "type"
+   ],
+   "resource": [
+    "type"
+   ],
+   "explicit_constructor_invocation": [
+    "constructor"
+   ],
+   "cast_expression": [
+    "type"
+   ]
+  },
+  "skipIfEmpty": [
+   "formal_parameters"
+  ],
+  "singleDelegate": [
+   "local_variable_declaration",
+   "field_declaration",
+   "spread_parameter"
+  ],
+  "listLike": [
+   "program",
+   "block",
+   "class_body",
+   "constructor_body",
+   "interface_body",
+   "enum_body",
+   "formal_parameters",
+   "argument_list",
+   "array_initializer",
+   "switch_block",
+   "switch_block_statement_group",
+   "switch_rule",
+   "type_arguments",
+   "type_list",
+   "resource_specification",
+   "inferred_parameters",
+   "catch_type",
+   "throws",
+   "annotation_argument_list"
+  ],
+  "expressionTypes": [
+   "binary_expression",
+   "unary_expression",
+   "update_expression",
+   "ternary_expression",
+   "assignment_expression",
+   "method_invocation",
+   "object_creation_expression",
+   "field_access",
+   "array_access",
+   "cast_expression",
+   "instanceof_expression",
+   "lambda_expression",
+   "array_creation_expression",
+   "method_reference"
+  ],
+  "argumentLists": [
+   "argument_list"
+  ],
+  "paramLists": [
+   "formal_parameters",
+   "inferred_parameters"
+  ],
+  "passthrough": [],
+  "hiddenSimple": [
+   "field_access",
+   "scoped_identifier"
+  ]
+ }
+}

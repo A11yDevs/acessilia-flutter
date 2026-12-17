@@ -1,0 +1,3255 @@
+{
+  "version": "1.0",
+  "language": "java",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-java"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "arquivo Java, 4 declarações",
+    "rawCode": "package br.acessilia.exemplo;\n\nimport java.util.List;\nimport java.util.function.*;\n\n/** Um pedido. */\n@Entity\npublic class Pedido extends Base implements Comparable<Pedido>, Serializable {\n    private static final int LIMITE = 100;\n    private final List<Item> itens = new ArrayList<>();\n\n    public Pedido(List<Item> itens) {\n        super();\n        this.itens.addAll(itens);\n    }\n\n    @Override\n    public int compareTo(Pedido outro) {\n        return Integer.compare(total(), outro.total());\n    }\n\n    public int total(int... extras) throws IllegalStateException {\n        int soma = 0;\n        for (int i = 0; i < itens.size(); i++) {\n            soma += itens.get(i).preco;\n        }\n        for (Item item : itens) {\n            soma++;\n        }\n        while (soma > LIMITE) {\n            soma -= 10;\n        }\n        do {\n            soma--;\n        } while (soma < 0);\n        return soma;\n    }\n\n    String classificar(Object obj, int nivel) {\n        switch (nivel) {\n            case 1:\n                return \"baixo\";\n            case 2, 3:\n                return \"médio\";\n            default:\n                break;\n        }\n        String r = switch (nivel) {\n            case 4 -> \"alto\";\n            default -> {\n                yield \"outro\";\n            }\n        };\n        if (obj instanceof String s && !s.isEmpty()) {\n            return (String) obj;\n        }\n        String t = nivel > 5 ? \"sim\" : null;\n        int[] numeros = new int[] {1, 2, 3};\n        numeros[0] = 'a';\n        try (var leitor = new Leitor(arquivo)) {\n            leitor.ler();\n        } catch (IOException | RuntimeException e) {\n            throw new IllegalStateException(\"falhou\", e);\n        } finally {\n            fechar();\n        }\n        Runnable tarefa = () -> {\n            System.out.println(r);\n        };\n        Function<String, Integer> tamanho = String::length;\n        assert nivel >= 0 : \"negativo\";\n        synchronized (this) {\n            contador = contador << 2;\n        }\n        externo:\n        for (int a : numeros) {\n            if (a == 2) continue externo;\n            if (a == 3) break externo;\n        }\n        String bloco = \"\"\"\n            texto em bloco\n            \"\"\";\n        return r;\n    }\n\n    interface Forma {\n        double area();\n    }\n\n    enum Cor { VERMELHO, VERDE }\n\n    record Ponto(int x, int y) {}\n}\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 93,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 2359
+    },
+    "children": [
+      {
+        "id": "program/package_declaration:0",
+        "type": "package_declaration",
+        "speechSummary": "pacote br.acessilia.exemplo",
+        "rawCode": "package br.acessilia.exemplo;",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 29
+          },
+          "startOffset": 0,
+          "endOffset": 29
+        },
+        "children": []
+      },
+      {
+        "id": "program/import_declaration:0",
+        "type": "import_declaration",
+        "speechSummary": "importa java.util.List",
+        "rawCode": "import java.util.List;",
+        "range": {
+          "start": {
+            "line": 2,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 22
+          },
+          "startOffset": 31,
+          "endOffset": 53
+        },
+        "children": []
+      },
+      {
+        "id": "program/import_declaration:1",
+        "type": "import_declaration",
+        "speechSummary": "importa tudo de java.util.function",
+        "rawCode": "import java.util.function.*;",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 0
+          },
+          "end": {
+            "line": 3,
+            "column": 28
+          },
+          "startOffset": 54,
+          "endOffset": 82
+        },
+        "children": []
+      },
+      {
+        "id": "program/block_comment:0",
+        "type": "block_comment",
+        "speechSummary": "comentário: Um pedido.",
+        "rawCode": "/** Um pedido. */",
+        "range": {
+          "start": {
+            "line": 5,
+            "column": 0
+          },
+          "end": {
+            "line": 5,
+            "column": 17
+          },
+          "startOffset": 84,
+          "endOffset": 101
+        },
+        "children": []
+      },
+      {
+        "id": "program/class_declaration:0",
+        "type": "class_declaration",
+        "speechSummary": "classe pública Pedido, com anotação Entity, herda de Base, implementa Comparable de Pedido, Serializable, 9 membros",
+        "rawCode": "@Entity\npublic class Pedido extends Base implements Comparable<Pedido>, Serializable {\n    private static final int LIMITE = 100;\n    private final List<Item> itens = new ArrayList<>();\n\n    public Pedido(List<Item> itens) {\n        super();\n        this.itens.addAll(itens);\n    }\n\n    @Override\n    public int compareTo(Pedido outro) {\n        return Integer.compare(total(), outro.total());\n    }\n\n    public int total(int... extras) throws IllegalStateException {\n        int soma = 0;\n        for (int i = 0; i < itens.size(); i++) {\n            soma += itens.get(i).preco;\n        }\n        for (Item item : itens) {\n            soma++;\n        }\n        while (soma > LIMITE) {\n            soma -= 10;\n        }\n        do {\n            soma--;\n        } while (soma < 0);\n        return soma;\n    }\n\n    String classificar(Object obj, int nivel) {\n        switch (nivel) {\n            case 1:\n                return \"baixo\";\n            case 2, 3:\n                return \"médio\";\n            default:\n                break;\n        }\n        String r = switch (nivel) {\n            case 4 -> \"alto\";\n            default -> {\n                yield \"outro\";\n            }\n        };\n        if (obj instanceof String s && !s.isEmpty()) {\n            return (String) obj;\n        }\n        String t = nivel > 5 ? \"sim\" : null;\n        int[] numeros = new int[] {1, 2, 3};\n        numeros[0] = 'a';\n        try (var leitor = new Leitor(arquivo)) {\n            leitor.ler();\n        } catch (IOException | RuntimeException e) {\n            throw new IllegalStateException(\"falhou\", e);\n        } finally {\n            fechar();\n        }\n        Runnable tarefa = () -> {\n            System.out.println(r);\n        };\n        Function<String, Integer> tamanho = String::length;\n        assert nivel >= 0 : \"negativo\";\n        synchronized (this) {\n            contador = contador << 2;\n        }\n        externo:\n        for (int a : numeros) {\n            if (a == 2) continue externo;\n            if (a == 3) break externo;\n        }\n        String bloco = \"\"\"\n            texto em bloco\n            \"\"\";\n        return r;\n    }\n\n    interface Forma {\n        double area();\n    }\n\n    enum Cor { VERMELHO, VERDE }\n\n    record Ponto(int x, int y) {}\n}",
+        "range": {
+          "start": {
+            "line": 6,
+            "column": 0
+          },
+          "end": {
+            "line": 92,
+            "column": 1
+          },
+          "startOffset": 102,
+          "endOffset": 2358
+        },
+        "children": [
+          {
+            "id": "program/class_declaration:0/field_declaration:0",
+            "type": "field_declaration",
+            "speechSummary": "campo privado estático final LIMITE do tipo int recebe 100",
+            "rawCode": "private static final int LIMITE = 100;",
+            "range": {
+              "start": {
+                "line": 8,
+                "column": 4
+              },
+              "end": {
+                "line": 8,
+                "column": 42
+              },
+              "startOffset": 193,
+              "endOffset": 231
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/field_declaration:0/value:0",
+                "type": "decimal_integer_literal",
+                "role": "value",
+                "speechSummary": "valor: 100",
+                "rawCode": "100",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 38
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 41
+                  },
+                  "startOffset": 227,
+                  "endOffset": 230
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/field_declaration:1",
+            "type": "field_declaration",
+            "speechSummary": "campo privado final itens do tipo List de Item recebe novo ArrayList",
+            "rawCode": "private final List<Item> itens = new ArrayList<>();",
+            "range": {
+              "start": {
+                "line": 9,
+                "column": 4
+              },
+              "end": {
+                "line": 9,
+                "column": 55
+              },
+              "startOffset": 236,
+              "endOffset": 287
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/field_declaration:1/value:0",
+                "type": "object_creation_expression",
+                "role": "value",
+                "speechSummary": "valor: novo ArrayList",
+                "rawCode": "new ArrayList<>()",
+                "range": {
+                  "start": {
+                    "line": 9,
+                    "column": 37
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 54
+                  },
+                  "startOffset": 269,
+                  "endOffset": 286
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/constructor_declaration:0",
+            "type": "constructor_declaration",
+            "speechSummary": "construtor público Pedido, 1 parâmetro: itens, corpo com 2 instruções",
+            "rawCode": "public Pedido(List<Item> itens) {\n        super();\n        this.itens.addAll(itens);\n    }",
+            "range": {
+              "start": {
+                "line": 11,
+                "column": 4
+              },
+              "end": {
+                "line": 14,
+                "column": 5
+              },
+              "startOffset": 293,
+              "endOffset": 383
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/constructor_declaration:0/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "1 parâmetro: itens",
+                "rawCode": "(List<Item> itens)",
+                "range": {
+                  "start": {
+                    "line": 11,
+                    "column": 17
+                  },
+                  "end": {
+                    "line": 11,
+                    "column": 35
+                  },
+                  "startOffset": 306,
+                  "endOffset": 324
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/constructor_declaration:0/parameters:0/formal_parameter:0",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro itens do tipo List de Item",
+                    "rawCode": "List<Item> itens",
+                    "range": {
+                      "start": {
+                        "line": 11,
+                        "column": 18
+                      },
+                      "end": {
+                        "line": 11,
+                        "column": 34
+                      },
+                      "startOffset": 307,
+                      "endOffset": 323
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/constructor_declaration:0/explicit_constructor_invocation:0",
+                "type": "explicit_constructor_invocation",
+                "speechSummary": "chama o construtor da superclasse",
+                "rawCode": "super();",
+                "range": {
+                  "start": {
+                    "line": 12,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 12,
+                    "column": 16
+                  },
+                  "startOffset": 335,
+                  "endOffset": 343
+                },
+                "children": []
+              },
+              {
+                "id": "program/class_declaration:0/constructor_declaration:0/method_invocation:0",
+                "type": "method_invocation",
+                "speechSummary": "chamada de este objeto ponto itens ponto addAll, 1 argumento: itens",
+                "rawCode": "this.itens.addAll(itens)",
+                "range": {
+                  "start": {
+                    "line": 13,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 13,
+                    "column": 32
+                  },
+                  "startOffset": 352,
+                  "endOffset": 376
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/constructor_declaration:0/method_invocation:0/argument:0",
+                    "type": "identifier",
+                    "role": "argument",
+                    "speechSummary": "argumento: itens",
+                    "rawCode": "itens",
+                    "range": {
+                      "start": {
+                        "line": 13,
+                        "column": 26
+                      },
+                      "end": {
+                        "line": 13,
+                        "column": 31
+                      },
+                      "startOffset": 370,
+                      "endOffset": 375
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/method_declaration:0",
+            "type": "method_declaration",
+            "speechSummary": "método público compareTo, com anotação Override, 1 parâmetro: outro, devolve int, corpo com 1 instrução",
+            "rawCode": "@Override\n    public int compareTo(Pedido outro) {\n        return Integer.compare(total(), outro.total());\n    }",
+            "range": {
+              "start": {
+                "line": 16,
+                "column": 4
+              },
+              "end": {
+                "line": 19,
+                "column": 5
+              },
+              "startOffset": 389,
+              "endOffset": 501
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/method_declaration:0/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "1 parâmetro: outro",
+                "rawCode": "(Pedido outro)",
+                "range": {
+                  "start": {
+                    "line": 17,
+                    "column": 24
+                  },
+                  "end": {
+                    "line": 17,
+                    "column": 38
+                  },
+                  "startOffset": 423,
+                  "endOffset": 437
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/formal_parameter:0",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro outro do tipo Pedido",
+                    "rawCode": "Pedido outro",
+                    "range": {
+                      "start": {
+                        "line": 17,
+                        "column": 25
+                      },
+                      "end": {
+                        "line": 17,
+                        "column": 37
+                      },
+                      "startOffset": 424,
+                      "endOffset": 436
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "retorna chamada de Integer ponto compare com chamada de total, chamada de outro ponto total",
+                "rawCode": "return Integer.compare(total(), outro.total());",
+                "range": {
+                  "start": {
+                    "line": 18,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 18,
+                    "column": 55
+                  },
+                  "startOffset": 448,
+                  "endOffset": 495
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/return_statement:0/method_invocation:0",
+                    "type": "method_invocation",
+                    "speechSummary": "chamada de Integer ponto compare, 2 argumentos: chamada de total, chamada de outro ponto total",
+                    "rawCode": "Integer.compare(total(), outro.total())",
+                    "range": {
+                      "start": {
+                        "line": 18,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 18,
+                        "column": 54
+                      },
+                      "startOffset": 455,
+                      "endOffset": 494
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/return_statement:0/method_invocation:0/argument:0",
+                        "type": "method_invocation",
+                        "role": "argument",
+                        "speechSummary": "chamada de total, sem argumentos",
+                        "rawCode": "total()",
+                        "range": {
+                          "start": {
+                            "line": 18,
+                            "column": 31
+                          },
+                          "end": {
+                            "line": 18,
+                            "column": 38
+                          },
+                          "startOffset": 471,
+                          "endOffset": 478
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/return_statement:0/method_invocation:0/argument:1",
+                        "type": "method_invocation",
+                        "role": "argument",
+                        "speechSummary": "chamada de outro ponto total, sem argumentos",
+                        "rawCode": "outro.total()",
+                        "range": {
+                          "start": {
+                            "line": 18,
+                            "column": 40
+                          },
+                          "end": {
+                            "line": 18,
+                            "column": 53
+                          },
+                          "startOffset": 480,
+                          "endOffset": 493
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/method_declaration:1",
+            "type": "method_declaration",
+            "speechSummary": "método público total, 1 parâmetro: extras, quantidade variável, devolve int, pode lançar IllegalStateException, corpo com 6 instruções",
+            "rawCode": "public int total(int... extras) throws IllegalStateException {\n        int soma = 0;\n        for (int i = 0; i < itens.size(); i++) {\n            soma += itens.get(i).preco;\n        }\n        for (Item item : itens) {\n            soma++;\n        }\n        while (soma > LIMITE) {\n            soma -= 10;\n        }\n        do {\n            soma--;\n        } while (soma < 0);\n        return soma;\n    }",
+            "range": {
+              "start": {
+                "line": 21,
+                "column": 4
+              },
+              "end": {
+                "line": 36,
+                "column": 5
+              },
+              "startOffset": 507,
+              "endOffset": 908
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/method_declaration:1/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "1 parâmetro: extras, quantidade variável",
+                "rawCode": "(int... extras)",
+                "range": {
+                  "start": {
+                    "line": 21,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 21,
+                    "column": 35
+                  },
+                  "startOffset": 523,
+                  "endOffset": 538
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/parameters:0/spread_parameter:0",
+                    "type": "spread_parameter",
+                    "speechSummary": "parâmetro extras, quantidade variável, do tipo int",
+                    "rawCode": "int... extras",
+                    "range": {
+                      "start": {
+                        "line": 21,
+                        "column": 21
+                      },
+                      "end": {
+                        "line": 21,
+                        "column": 34
+                      },
+                      "startOffset": 524,
+                      "endOffset": 537
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/local_variable_declaration:0",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável soma do tipo int recebe 0",
+                "rawCode": "int soma = 0;",
+                "range": {
+                  "start": {
+                    "line": 22,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 22,
+                    "column": 21
+                  },
+                  "startOffset": 578,
+                  "endOffset": 591
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/local_variable_declaration:0/value:0",
+                    "type": "decimal_integer_literal",
+                    "role": "value",
+                    "speechSummary": "valor: 0",
+                    "rawCode": "0",
+                    "range": {
+                      "start": {
+                        "line": 22,
+                        "column": 19
+                      },
+                      "end": {
+                        "line": 22,
+                        "column": 20
+                      },
+                      "startOffset": 589,
+                      "endOffset": 590
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/for_statement:0",
+                "type": "for_statement",
+                "speechSummary": "laço para, início variável i do tipo int recebe 0, enquanto i menor que chamada de itens ponto size, passo i incrementado, corpo com 1 instrução",
+                "rawCode": "for (int i = 0; i < itens.size(); i++) {\n            soma += itens.get(i).preco;\n        }",
+                "range": {
+                  "start": {
+                    "line": 23,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 25,
+                    "column": 9
+                  },
+                  "startOffset": 600,
+                  "endOffset": 690
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/for_statement:0/init:0",
+                    "type": "local_variable_declaration",
+                    "role": "init",
+                    "speechSummary": "variável i do tipo int recebe 0",
+                    "rawCode": "int i = 0;",
+                    "range": {
+                      "start": {
+                        "line": 23,
+                        "column": 13
+                      },
+                      "end": {
+                        "line": 23,
+                        "column": 23
+                      },
+                      "startOffset": 605,
+                      "endOffset": 615
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/init:0/value:0",
+                        "type": "decimal_integer_literal",
+                        "role": "value",
+                        "speechSummary": "valor: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 23,
+                            "column": 21
+                          },
+                          "end": {
+                            "line": 23,
+                            "column": 22
+                          },
+                          "startOffset": 613,
+                          "endOffset": 614
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/for_statement:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "condição: i menor que chamada de itens ponto size",
+                    "rawCode": "i < itens.size()",
+                    "range": {
+                      "start": {
+                        "line": 23,
+                        "column": 24
+                      },
+                      "end": {
+                        "line": 23,
+                        "column": 40
+                      },
+                      "startOffset": 616,
+                      "endOffset": 632
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/condition:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: i",
+                        "rawCode": "i",
+                        "range": {
+                          "start": {
+                            "line": 23,
+                            "column": 24
+                          },
+                          "end": {
+                            "line": 23,
+                            "column": 25
+                          },
+                          "startOffset": 616,
+                          "endOffset": 617
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/condition:0/right:0",
+                        "type": "method_invocation",
+                        "role": "right",
+                        "speechSummary": "chamada de itens ponto size, sem argumentos",
+                        "rawCode": "itens.size()",
+                        "range": {
+                          "start": {
+                            "line": 23,
+                            "column": 28
+                          },
+                          "end": {
+                            "line": 23,
+                            "column": 40
+                          },
+                          "startOffset": 620,
+                          "endOffset": 632
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/for_statement:0/update:0",
+                    "type": "update_expression",
+                    "role": "update",
+                    "speechSummary": "passo: i incrementado",
+                    "rawCode": "i++",
+                    "range": {
+                      "start": {
+                        "line": 23,
+                        "column": 42
+                      },
+                      "end": {
+                        "line": 23,
+                        "column": 45
+                      },
+                      "startOffset": 634,
+                      "endOffset": 637
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/update:0/identifier:0",
+                        "type": "identifier",
+                        "speechSummary": "i",
+                        "rawCode": "i",
+                        "range": {
+                          "start": {
+                            "line": 23,
+                            "column": 42
+                          },
+                          "end": {
+                            "line": 23,
+                            "column": 43
+                          },
+                          "startOffset": 634,
+                          "endOffset": 635
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/for_statement:0/assignment_expression:0",
+                    "type": "assignment_expression",
+                    "speechSummary": "soma recebe ele mesmo mais campo preco do resultado de chamada de itens ponto get com i",
+                    "rawCode": "soma += itens.get(i).preco",
+                    "range": {
+                      "start": {
+                        "line": 24,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 24,
+                        "column": 38
+                      },
+                      "startOffset": 653,
+                      "endOffset": 679
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/assignment_expression:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 24,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 24,
+                            "column": 16
+                          },
+                          "startOffset": 653,
+                          "endOffset": 657
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/for_statement:0/assignment_expression:0/right:0",
+                        "type": "field_access",
+                        "role": "right",
+                        "speechSummary": "lado direito: campo preco do resultado de chamada de itens ponto get com i",
+                        "rawCode": "itens.get(i).preco",
+                        "range": {
+                          "start": {
+                            "line": 24,
+                            "column": 20
+                          },
+                          "end": {
+                            "line": 24,
+                            "column": 38
+                          },
+                          "startOffset": 661,
+                          "endOffset": 679
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:1/for_statement:0/assignment_expression:0/right:0/object:0",
+                            "type": "method_invocation",
+                            "role": "object",
+                            "speechSummary": "chamada de itens ponto get, 1 argumento: i",
+                            "rawCode": "itens.get(i)",
+                            "range": {
+                              "start": {
+                                "line": 24,
+                                "column": 20
+                              },
+                              "end": {
+                                "line": 24,
+                                "column": 32
+                              },
+                              "startOffset": 661,
+                              "endOffset": 673
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:1/for_statement:0/assignment_expression:0/right:0/object:0/argument:0",
+                                "type": "identifier",
+                                "role": "argument",
+                                "speechSummary": "argumento: i",
+                                "rawCode": "i",
+                                "range": {
+                                  "start": {
+                                    "line": 24,
+                                    "column": 30
+                                  },
+                                  "end": {
+                                    "line": 24,
+                                    "column": 31
+                                  },
+                                  "startOffset": 671,
+                                  "endOffset": 672
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/enhanced_for_statement:0",
+                "type": "enhanced_for_statement",
+                "speechSummary": "laço para cada item do tipo Item em itens, corpo com 1 instrução",
+                "rawCode": "for (Item item : itens) {\n            soma++;\n        }",
+                "range": {
+                  "start": {
+                    "line": 26,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 28,
+                    "column": 9
+                  },
+                  "startOffset": 699,
+                  "endOffset": 754
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/enhanced_for_statement:0/update_expression:0",
+                    "type": "update_expression",
+                    "speechSummary": "soma incrementado",
+                    "rawCode": "soma++",
+                    "range": {
+                      "start": {
+                        "line": 27,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 27,
+                        "column": 18
+                      },
+                      "startOffset": 737,
+                      "endOffset": 743
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/enhanced_for_statement:0/update_expression:0/identifier:0",
+                        "type": "identifier",
+                        "speechSummary": "soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 27,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 27,
+                            "column": 16
+                          },
+                          "startOffset": 737,
+                          "endOffset": 741
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/while_statement:0",
+                "type": "while_statement",
+                "speechSummary": "laço enquanto soma maior que LIMITE, corpo com 1 instrução",
+                "rawCode": "while (soma > LIMITE) {\n            soma -= 10;\n        }",
+                "range": {
+                  "start": {
+                    "line": 29,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 31,
+                    "column": 9
+                  },
+                  "startOffset": 763,
+                  "endOffset": 820
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/while_statement:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "condição: soma maior que LIMITE",
+                    "rawCode": "soma > LIMITE",
+                    "range": {
+                      "start": {
+                        "line": 29,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 29,
+                        "column": 28
+                      },
+                      "startOffset": 770,
+                      "endOffset": 783
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/while_statement:0/condition:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 29,
+                            "column": 15
+                          },
+                          "end": {
+                            "line": 29,
+                            "column": 19
+                          },
+                          "startOffset": 770,
+                          "endOffset": 774
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/while_statement:0/condition:0/right:0",
+                        "type": "identifier",
+                        "role": "right",
+                        "speechSummary": "lado direito: LIMITE",
+                        "rawCode": "LIMITE",
+                        "range": {
+                          "start": {
+                            "line": 29,
+                            "column": 22
+                          },
+                          "end": {
+                            "line": 29,
+                            "column": 28
+                          },
+                          "startOffset": 777,
+                          "endOffset": 783
+                        },
+                        "children": []
+                      }
+                    ],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/while_statement:0/assignment_expression:0",
+                    "type": "assignment_expression",
+                    "speechSummary": "soma recebe ele mesmo menos 10",
+                    "rawCode": "soma -= 10",
+                    "range": {
+                      "start": {
+                        "line": 30,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 30,
+                        "column": 22
+                      },
+                      "startOffset": 799,
+                      "endOffset": 809
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/while_statement:0/assignment_expression:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 30,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 30,
+                            "column": 16
+                          },
+                          "startOffset": 799,
+                          "endOffset": 803
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/while_statement:0/assignment_expression:0/right:0",
+                        "type": "decimal_integer_literal",
+                        "role": "right",
+                        "speechSummary": "lado direito: 10",
+                        "rawCode": "10",
+                        "range": {
+                          "start": {
+                            "line": 30,
+                            "column": 20
+                          },
+                          "end": {
+                            "line": 30,
+                            "column": 22
+                          },
+                          "startOffset": 807,
+                          "endOffset": 809
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/do_statement:0",
+                "type": "do_statement",
+                "speechSummary": "laço faça, corpo com 1 instrução, enquanto soma menor que 0",
+                "rawCode": "do {\n            soma--;\n        } while (soma < 0);",
+                "range": {
+                  "start": {
+                    "line": 32,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 34,
+                    "column": 27
+                  },
+                  "startOffset": 829,
+                  "endOffset": 881
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/do_statement:0/update_expression:0",
+                    "type": "update_expression",
+                    "speechSummary": "soma decrementado",
+                    "rawCode": "soma--",
+                    "range": {
+                      "start": {
+                        "line": 33,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 33,
+                        "column": 18
+                      },
+                      "startOffset": 846,
+                      "endOffset": 852
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/do_statement:0/update_expression:0/identifier:0",
+                        "type": "identifier",
+                        "speechSummary": "soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 33,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 33,
+                            "column": 16
+                          },
+                          "startOffset": 846,
+                          "endOffset": 850
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/do_statement:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "condição: soma menor que 0",
+                    "rawCode": "soma < 0",
+                    "range": {
+                      "start": {
+                        "line": 34,
+                        "column": 17
+                      },
+                      "end": {
+                        "line": 34,
+                        "column": 25
+                      },
+                      "startOffset": 871,
+                      "endOffset": 879
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/do_statement:0/condition:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: soma",
+                        "rawCode": "soma",
+                        "range": {
+                          "start": {
+                            "line": 34,
+                            "column": 17
+                          },
+                          "end": {
+                            "line": 34,
+                            "column": 21
+                          },
+                          "startOffset": 871,
+                          "endOffset": 875
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:1/do_statement:0/condition:0/right:0",
+                        "type": "decimal_integer_literal",
+                        "role": "right",
+                        "speechSummary": "lado direito: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 34,
+                            "column": 24
+                          },
+                          "end": {
+                            "line": 34,
+                            "column": 25
+                          },
+                          "startOffset": 878,
+                          "endOffset": 879
+                        },
+                        "children": []
+                      }
+                    ],
+                    "flags": {
+                      "grouped": true
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:1/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "retorna soma",
+                "rawCode": "return soma;",
+                "range": {
+                  "start": {
+                    "line": 35,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 35,
+                    "column": 20
+                  },
+                  "startOffset": 890,
+                  "endOffset": 902
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:1/return_statement:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "soma",
+                    "rawCode": "soma",
+                    "range": {
+                      "start": {
+                        "line": 35,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 35,
+                        "column": 19
+                      },
+                      "startOffset": 897,
+                      "endOffset": 901
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/method_declaration:2",
+            "type": "method_declaration",
+            "speechSummary": "método classificar, 2 parâmetros: obj, nivel, devolve String, corpo com 14 instruções",
+            "rawCode": "String classificar(Object obj, int nivel) {\n        switch (nivel) {\n            case 1:\n                return \"baixo\";\n            case 2, 3:\n                return \"médio\";\n            default:\n                break;\n        }\n        String r = switch (nivel) {\n            case 4 -> \"alto\";\n            default -> {\n                yield \"outro\";\n            }\n        };\n        if (obj instanceof String s && !s.isEmpty()) {\n            return (String) obj;\n        }\n        String t = nivel > 5 ? \"sim\" : null;\n        int[] numeros = new int[] {1, 2, 3};\n        numeros[0] = 'a';\n        try (var leitor = new Leitor(arquivo)) {\n            leitor.ler();\n        } catch (IOException | RuntimeException e) {\n            throw new IllegalStateException(\"falhou\", e);\n        } finally {\n            fechar();\n        }\n        Runnable tarefa = () -> {\n            System.out.println(r);\n        };\n        Function<String, Integer> tamanho = String::length;\n        assert nivel >= 0 : \"negativo\";\n        synchronized (this) {\n            contador = contador << 2;\n        }\n        externo:\n        for (int a : numeros) {\n            if (a == 2) continue externo;\n            if (a == 3) break externo;\n        }\n        String bloco = \"\"\"\n            texto em bloco\n            \"\"\";\n        return r;\n    }",
+            "range": {
+              "start": {
+                "line": 38,
+                "column": 4
+              },
+              "end": {
+                "line": 83,
+                "column": 5
+              },
+              "startOffset": 914,
+              "endOffset": 2235
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/method_declaration:2/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "2 parâmetros: obj, nivel",
+                "rawCode": "(Object obj, int nivel)",
+                "range": {
+                  "start": {
+                    "line": 38,
+                    "column": 22
+                  },
+                  "end": {
+                    "line": 38,
+                    "column": 45
+                  },
+                  "startOffset": 932,
+                  "endOffset": 955
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/parameters:0/formal_parameter:0",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro obj do tipo Object",
+                    "rawCode": "Object obj",
+                    "range": {
+                      "start": {
+                        "line": 38,
+                        "column": 23
+                      },
+                      "end": {
+                        "line": 38,
+                        "column": 33
+                      },
+                      "startOffset": 933,
+                      "endOffset": 943
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/parameters:0/formal_parameter:1",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro nivel do tipo int",
+                    "rawCode": "int nivel",
+                    "range": {
+                      "start": {
+                        "line": 38,
+                        "column": 35
+                      },
+                      "end": {
+                        "line": 38,
+                        "column": 44
+                      },
+                      "startOffset": 945,
+                      "endOffset": 954
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/switch_expression:0",
+                "type": "switch_expression",
+                "speechSummary": "escolha nivel, 3 casos",
+                "rawCode": "switch (nivel) {\n            case 1:\n                return \"baixo\";\n            case 2, 3:\n                return \"médio\";\n            default:\n                break;\n        }",
+                "range": {
+                  "start": {
+                    "line": 39,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 46,
+                    "column": 9
+                  },
+                  "startOffset": 966,
+                  "endOffset": 1143
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/condition:0",
+                    "type": "identifier",
+                    "role": "condition",
+                    "speechSummary": "condição: nivel",
+                    "rawCode": "nivel",
+                    "range": {
+                      "start": {
+                        "line": 39,
+                        "column": 16
+                      },
+                      "end": {
+                        "line": 39,
+                        "column": 21
+                      },
+                      "startOffset": 974,
+                      "endOffset": 979
+                    },
+                    "children": [],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:0",
+                    "type": "switch_block_statement_group",
+                    "role": "body",
+                    "speechSummary": "caso 1, 1 instrução",
+                    "rawCode": "case 1:\n                return \"baixo\";",
+                    "range": {
+                      "start": {
+                        "line": 40,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 41,
+                        "column": 31
+                      },
+                      "startOffset": 995,
+                      "endOffset": 1034
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:0/return_statement:0",
+                        "type": "return_statement",
+                        "speechSummary": "retorna texto baixo",
+                        "rawCode": "return \"baixo\";",
+                        "range": {
+                          "start": {
+                            "line": 41,
+                            "column": 16
+                          },
+                          "end": {
+                            "line": 41,
+                            "column": 31
+                          },
+                          "startOffset": 1019,
+                          "endOffset": 1034
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:0/return_statement:0/string_literal:0",
+                            "type": "string_literal",
+                            "speechSummary": "texto baixo",
+                            "rawCode": "\"baixo\"",
+                            "range": {
+                              "start": {
+                                "line": 41,
+                                "column": 23
+                              },
+                              "end": {
+                                "line": 41,
+                                "column": 30
+                              },
+                              "startOffset": 1026,
+                              "endOffset": 1033
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:1",
+                    "type": "switch_block_statement_group",
+                    "role": "body",
+                    "speechSummary": "casos 2, 3, 1 instrução",
+                    "rawCode": "case 2, 3:\n                return \"médio\";",
+                    "range": {
+                      "start": {
+                        "line": 42,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 43,
+                        "column": 31
+                      },
+                      "startOffset": 1047,
+                      "endOffset": 1089
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:1/return_statement:0",
+                        "type": "return_statement",
+                        "speechSummary": "retorna texto médio",
+                        "rawCode": "return \"médio\";",
+                        "range": {
+                          "start": {
+                            "line": 43,
+                            "column": 16
+                          },
+                          "end": {
+                            "line": 43,
+                            "column": 31
+                          },
+                          "startOffset": 1074,
+                          "endOffset": 1089
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:1/return_statement:0/string_literal:0",
+                            "type": "string_literal",
+                            "speechSummary": "texto médio",
+                            "rawCode": "\"médio\"",
+                            "range": {
+                              "start": {
+                                "line": 43,
+                                "column": 23
+                              },
+                              "end": {
+                                "line": 43,
+                                "column": 30
+                              },
+                              "startOffset": 1081,
+                              "endOffset": 1088
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:2",
+                    "type": "switch_block_statement_group",
+                    "role": "body",
+                    "speechSummary": "caso padrão, 1 instrução",
+                    "rawCode": "default:\n                break;",
+                    "range": {
+                      "start": {
+                        "line": 44,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 45,
+                        "column": 22
+                      },
+                      "startOffset": 1102,
+                      "endOffset": 1133
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/switch_expression:0/body:2/break_statement:0",
+                        "type": "break_statement",
+                        "speechSummary": "interrompe",
+                        "rawCode": "break;",
+                        "range": {
+                          "start": {
+                            "line": 45,
+                            "column": 16
+                          },
+                          "end": {
+                            "line": 45,
+                            "column": 22
+                          },
+                          "startOffset": 1127,
+                          "endOffset": 1133
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável r do tipo String recebe escolha nivel",
+                "rawCode": "String r = switch (nivel) {\n            case 4 -> \"alto\";\n            default -> {\n                yield \"outro\";\n            }\n        };",
+                "range": {
+                  "start": {
+                    "line": 47,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 52,
+                    "column": 10
+                  },
+                  "startOffset": 1152,
+                  "endOffset": 1290
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0",
+                    "type": "switch_expression",
+                    "role": "value",
+                    "speechSummary": "escolha nivel, 2 casos",
+                    "rawCode": "switch (nivel) {\n            case 4 -> \"alto\";\n            default -> {\n                yield \"outro\";\n            }\n        }",
+                    "range": {
+                      "start": {
+                        "line": 47,
+                        "column": 19
+                      },
+                      "end": {
+                        "line": 52,
+                        "column": 9
+                      },
+                      "startOffset": 1163,
+                      "endOffset": 1289
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/condition:0",
+                        "type": "identifier",
+                        "role": "condition",
+                        "speechSummary": "condição: nivel",
+                        "rawCode": "nivel",
+                        "range": {
+                          "start": {
+                            "line": 47,
+                            "column": 27
+                          },
+                          "end": {
+                            "line": 47,
+                            "column": 32
+                          },
+                          "startOffset": 1171,
+                          "endOffset": 1176
+                        },
+                        "children": [],
+                        "flags": {
+                          "grouped": true
+                        }
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/body:0",
+                        "type": "switch_rule",
+                        "role": "body",
+                        "speechSummary": "caso 4, resulta em texto alto",
+                        "rawCode": "case 4 -> \"alto\";",
+                        "range": {
+                          "start": {
+                            "line": 48,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 48,
+                            "column": 29
+                          },
+                          "startOffset": 1192,
+                          "endOffset": 1209
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/body:0/string_literal:0",
+                            "type": "string_literal",
+                            "speechSummary": "texto alto",
+                            "rawCode": "\"alto\"",
+                            "range": {
+                              "start": {
+                                "line": 48,
+                                "column": 22
+                              },
+                              "end": {
+                                "line": 48,
+                                "column": 28
+                              },
+                              "startOffset": 1202,
+                              "endOffset": 1208
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/body:1",
+                        "type": "switch_rule",
+                        "role": "body",
+                        "speechSummary": "caso padrão, bloco com 1 instrução",
+                        "rawCode": "default -> {\n                yield \"outro\";\n            }",
+                        "range": {
+                          "start": {
+                            "line": 49,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 51,
+                            "column": 13
+                          },
+                          "startOffset": 1222,
+                          "endOffset": 1279
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/body:1/yield_statement:0",
+                            "type": "yield_statement",
+                            "speechSummary": "resulta em texto outro",
+                            "rawCode": "yield \"outro\";",
+                            "range": {
+                              "start": {
+                                "line": 50,
+                                "column": 16
+                              },
+                              "end": {
+                                "line": 50,
+                                "column": 30
+                              },
+                              "startOffset": 1251,
+                              "endOffset": 1265
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:0/value:0/body:1/yield_statement:0/string_literal:0",
+                                "type": "string_literal",
+                                "speechSummary": "texto outro",
+                                "rawCode": "\"outro\"",
+                                "range": {
+                                  "start": {
+                                    "line": 50,
+                                    "column": 22
+                                  },
+                                  "end": {
+                                    "line": 50,
+                                    "column": 29
+                                  },
+                                  "startOffset": 1257,
+                                  "endOffset": 1264
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/if_statement:0",
+                "type": "if_statement",
+                "speechSummary": "condicional se: obj é instância de String, guardado em s e não chamada de s ponto isEmpty, bloco com 1 instrução",
+                "rawCode": "if (obj instanceof String s && !s.isEmpty()) {\n            return (String) obj;\n        }",
+                "range": {
+                  "start": {
+                    "line": 53,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 55,
+                    "column": 9
+                  },
+                  "startOffset": 1299,
+                  "endOffset": 1388
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/if_statement:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "condição: obj é instância de String, guardado em s e não chamada de s ponto isEmpty",
+                    "rawCode": "obj instanceof String s && !s.isEmpty()",
+                    "range": {
+                      "start": {
+                        "line": 53,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 53,
+                        "column": 51
+                      },
+                      "startOffset": 1303,
+                      "endOffset": 1342
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/if_statement:0/condition:0/left:0",
+                        "type": "instanceof_expression",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: obj é instância de String, guardado em s",
+                        "rawCode": "obj instanceof String s",
+                        "range": {
+                          "start": {
+                            "line": 53,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 53,
+                            "column": 35
+                          },
+                          "startOffset": 1303,
+                          "endOffset": 1326
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/if_statement:0/condition:0/left:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "lado esquerdo: obj",
+                            "rawCode": "obj",
+                            "range": {
+                              "start": {
+                                "line": 53,
+                                "column": 12
+                              },
+                              "end": {
+                                "line": 53,
+                                "column": 15
+                              },
+                              "startOffset": 1303,
+                              "endOffset": 1306
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/if_statement:0/condition:0/right:0",
+                        "type": "unary_expression",
+                        "role": "right",
+                        "speechSummary": "lado direito: não chamada de s ponto isEmpty",
+                        "rawCode": "!s.isEmpty()",
+                        "range": {
+                          "start": {
+                            "line": 53,
+                            "column": 39
+                          },
+                          "end": {
+                            "line": 53,
+                            "column": 51
+                          },
+                          "startOffset": 1330,
+                          "endOffset": 1342
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/if_statement:0/condition:0/right:0/operand:0",
+                            "type": "method_invocation",
+                            "role": "operand",
+                            "speechSummary": "chamada de s ponto isEmpty, sem argumentos",
+                            "rawCode": "s.isEmpty()",
+                            "range": {
+                              "start": {
+                                "line": 53,
+                                "column": 40
+                              },
+                              "end": {
+                                "line": 53,
+                                "column": 51
+                              },
+                              "startOffset": 1331,
+                              "endOffset": 1342
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/if_statement:0/consequence:0",
+                    "type": "block",
+                    "role": "consequence",
+                    "speechSummary": "então: bloco com 1 instrução",
+                    "rawCode": "{\n            return (String) obj;\n        }",
+                    "range": {
+                      "start": {
+                        "line": 53,
+                        "column": 53
+                      },
+                      "end": {
+                        "line": 55,
+                        "column": 9
+                      },
+                      "startOffset": 1344,
+                      "endOffset": 1388
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/if_statement:0/consequence:0/return_statement:0",
+                        "type": "return_statement",
+                        "speechSummary": "retorna obj convertido para String",
+                        "rawCode": "return (String) obj;",
+                        "range": {
+                          "start": {
+                            "line": 54,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 54,
+                            "column": 32
+                          },
+                          "startOffset": 1358,
+                          "endOffset": 1378
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/if_statement:0/consequence:0/return_statement:0/cast_expression:0",
+                            "type": "cast_expression",
+                            "speechSummary": "obj convertido para String",
+                            "rawCode": "(String) obj",
+                            "range": {
+                              "start": {
+                                "line": 54,
+                                "column": 19
+                              },
+                              "end": {
+                                "line": 54,
+                                "column": 31
+                              },
+                              "startOffset": 1365,
+                              "endOffset": 1377
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/if_statement:0/consequence:0/return_statement:0/cast_expression:0/value:0",
+                                "type": "identifier",
+                                "role": "value",
+                                "speechSummary": "valor: obj",
+                                "rawCode": "obj",
+                                "range": {
+                                  "start": {
+                                    "line": 54,
+                                    "column": 28
+                                  },
+                                  "end": {
+                                    "line": 54,
+                                    "column": 31
+                                  },
+                                  "startOffset": 1374,
+                                  "endOffset": 1377
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável t do tipo String recebe se nivel maior que 5 então texto sim senão nulo",
+                "rawCode": "String t = nivel > 5 ? \"sim\" : null;",
+                "range": {
+                  "start": {
+                    "line": 56,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 56,
+                    "column": 44
+                  },
+                  "startOffset": 1397,
+                  "endOffset": 1433
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0",
+                    "type": "ternary_expression",
+                    "role": "value",
+                    "speechSummary": "valor: se nivel maior que 5 então texto sim senão nulo",
+                    "rawCode": "nivel > 5 ? \"sim\" : null",
+                    "range": {
+                      "start": {
+                        "line": 56,
+                        "column": 19
+                      },
+                      "end": {
+                        "line": 56,
+                        "column": 43
+                      },
+                      "startOffset": 1408,
+                      "endOffset": 1432
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0/condition:0",
+                        "type": "binary_expression",
+                        "role": "condition",
+                        "speechSummary": "condição: nivel maior que 5",
+                        "rawCode": "nivel > 5",
+                        "range": {
+                          "start": {
+                            "line": 56,
+                            "column": 19
+                          },
+                          "end": {
+                            "line": 56,
+                            "column": 28
+                          },
+                          "startOffset": 1408,
+                          "endOffset": 1417
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0/condition:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "lado esquerdo: nivel",
+                            "rawCode": "nivel",
+                            "range": {
+                              "start": {
+                                "line": 56,
+                                "column": 19
+                              },
+                              "end": {
+                                "line": 56,
+                                "column": 24
+                              },
+                              "startOffset": 1408,
+                              "endOffset": 1413
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0/condition:0/right:0",
+                            "type": "decimal_integer_literal",
+                            "role": "right",
+                            "speechSummary": "lado direito: 5",
+                            "rawCode": "5",
+                            "range": {
+                              "start": {
+                                "line": 56,
+                                "column": 27
+                              },
+                              "end": {
+                                "line": 56,
+                                "column": 28
+                              },
+                              "startOffset": 1416,
+                              "endOffset": 1417
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0/consequence:0",
+                        "type": "string_literal",
+                        "role": "consequence",
+                        "speechSummary": "então: texto sim",
+                        "rawCode": "\"sim\"",
+                        "range": {
+                          "start": {
+                            "line": 56,
+                            "column": 31
+                          },
+                          "end": {
+                            "line": 56,
+                            "column": 36
+                          },
+                          "startOffset": 1420,
+                          "endOffset": 1425
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:1/value:0/alternative:0",
+                        "type": "null_literal",
+                        "role": "alternative",
+                        "speechSummary": "senão: nulo",
+                        "rawCode": "null",
+                        "range": {
+                          "start": {
+                            "line": 56,
+                            "column": 39
+                          },
+                          "end": {
+                            "line": 56,
+                            "column": 43
+                          },
+                          "startOffset": 1428,
+                          "endOffset": 1432
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável numeros do tipo vetor de int recebe novo vetor de int com 3 itens",
+                "rawCode": "int[] numeros = new int[] {1, 2, 3};",
+                "range": {
+                  "start": {
+                    "line": 57,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 57,
+                    "column": 44
+                  },
+                  "startOffset": 1442,
+                  "endOffset": 1478
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2/value:0",
+                    "type": "array_creation_expression",
+                    "role": "value",
+                    "speechSummary": "valor: novo vetor de int com 3 itens",
+                    "rawCode": "new int[] {1, 2, 3}",
+                    "range": {
+                      "start": {
+                        "line": 57,
+                        "column": 24
+                      },
+                      "end": {
+                        "line": 57,
+                        "column": 43
+                      },
+                      "startOffset": 1458,
+                      "endOffset": 1477
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2/value:0/value:0",
+                        "type": "array_initializer",
+                        "role": "value",
+                        "speechSummary": "vetor com 3 itens",
+                        "rawCode": "{1, 2, 3}",
+                        "range": {
+                          "start": {
+                            "line": 57,
+                            "column": 34
+                          },
+                          "end": {
+                            "line": 57,
+                            "column": 43
+                          },
+                          "startOffset": 1468,
+                          "endOffset": 1477
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2/value:0/value:0/decimal_integer_literal:0",
+                            "type": "decimal_integer_literal",
+                            "speechSummary": "1",
+                            "rawCode": "1",
+                            "range": {
+                              "start": {
+                                "line": 57,
+                                "column": 35
+                              },
+                              "end": {
+                                "line": 57,
+                                "column": 36
+                              },
+                              "startOffset": 1469,
+                              "endOffset": 1470
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2/value:0/value:0/decimal_integer_literal:1",
+                            "type": "decimal_integer_literal",
+                            "speechSummary": "2",
+                            "rawCode": "2",
+                            "range": {
+                              "start": {
+                                "line": 57,
+                                "column": 38
+                              },
+                              "end": {
+                                "line": 57,
+                                "column": 39
+                              },
+                              "startOffset": 1472,
+                              "endOffset": 1473
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:2/value:0/value:0/decimal_integer_literal:2",
+                            "type": "decimal_integer_literal",
+                            "speechSummary": "3",
+                            "rawCode": "3",
+                            "range": {
+                              "start": {
+                                "line": 57,
+                                "column": 41
+                              },
+                              "end": {
+                                "line": 57,
+                                "column": 42
+                              },
+                              "startOffset": 1475,
+                              "endOffset": 1476
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/assignment_expression:0",
+                "type": "assignment_expression",
+                "speechSummary": "numeros índice 0 recebe caractere a",
+                "rawCode": "numeros[0] = 'a'",
+                "range": {
+                  "start": {
+                    "line": 58,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 58,
+                    "column": 24
+                  },
+                  "startOffset": 1487,
+                  "endOffset": 1503
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/assignment_expression:0/left:0",
+                    "type": "array_access",
+                    "role": "left",
+                    "speechSummary": "lado esquerdo: numeros índice 0",
+                    "rawCode": "numeros[0]",
+                    "range": {
+                      "start": {
+                        "line": 58,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 58,
+                        "column": 18
+                      },
+                      "startOffset": 1487,
+                      "endOffset": 1497
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/assignment_expression:0/left:0/index:0",
+                        "type": "decimal_integer_literal",
+                        "role": "index",
+                        "speechSummary": "índice: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 58,
+                            "column": 16
+                          },
+                          "end": {
+                            "line": 58,
+                            "column": 17
+                          },
+                          "startOffset": 1495,
+                          "endOffset": 1496
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/assignment_expression:0/right:0",
+                    "type": "character_literal",
+                    "role": "right",
+                    "speechSummary": "lado direito: caractere a",
+                    "rawCode": "'a'",
+                    "range": {
+                      "start": {
+                        "line": 58,
+                        "column": 21
+                      },
+                      "end": {
+                        "line": 58,
+                        "column": 24
+                      },
+                      "startOffset": 1500,
+                      "endOffset": 1503
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0",
+                "type": "try_with_resources_statement",
+                "speechSummary": "bloco tentar com recursos leitor, 1 instrução, com captura, com finalmente",
+                "rawCode": "try (var leitor = new Leitor(arquivo)) {\n            leitor.ler();\n        } catch (IOException | RuntimeException e) {\n            throw new IllegalStateException(\"falhou\", e);\n        } finally {\n            fechar();\n        }",
+                "range": {
+                  "start": {
+                    "line": 59,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 65,
+                    "column": 9
+                  },
+                  "startOffset": 1513,
+                  "endOffset": 1742
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/resources:0",
+                    "type": "resource",
+                    "role": "resources",
+                    "speechSummary": "recurso leitor recebe novo Leitor com arquivo",
+                    "rawCode": "var leitor = new Leitor(arquivo)",
+                    "range": {
+                      "start": {
+                        "line": 59,
+                        "column": 13
+                      },
+                      "end": {
+                        "line": 59,
+                        "column": 45
+                      },
+                      "startOffset": 1518,
+                      "endOffset": 1550
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/resources:0/value:0",
+                        "type": "object_creation_expression",
+                        "role": "value",
+                        "speechSummary": "valor: novo Leitor com arquivo",
+                        "rawCode": "new Leitor(arquivo)",
+                        "range": {
+                          "start": {
+                            "line": 59,
+                            "column": 26
+                          },
+                          "end": {
+                            "line": 59,
+                            "column": 45
+                          },
+                          "startOffset": 1531,
+                          "endOffset": 1550
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/resources:0/value:0/argument:0",
+                            "type": "identifier",
+                            "role": "argument",
+                            "speechSummary": "argumento: arquivo",
+                            "rawCode": "arquivo",
+                            "range": {
+                              "start": {
+                                "line": 59,
+                                "column": 37
+                              },
+                              "end": {
+                                "line": 59,
+                                "column": 44
+                              },
+                              "startOffset": 1542,
+                              "endOffset": 1549
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/method_invocation:0",
+                    "type": "method_invocation",
+                    "speechSummary": "chamada de leitor ponto ler, sem argumentos",
+                    "rawCode": "leitor.ler()",
+                    "range": {
+                      "start": {
+                        "line": 60,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 60,
+                        "column": 24
+                      },
+                      "startOffset": 1566,
+                      "endOffset": 1578
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/catch_clause:0",
+                    "type": "catch_clause",
+                    "speechSummary": "captura IOException, RuntimeException como e, 1 instrução",
+                    "rawCode": "catch (IOException | RuntimeException e) {\n            throw new IllegalStateException(\"falhou\", e);\n        }",
+                    "range": {
+                      "start": {
+                        "line": 61,
+                        "column": 10
+                      },
+                      "end": {
+                        "line": 63,
+                        "column": 9
+                      },
+                      "startOffset": 1590,
+                      "endOffset": 1700
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/catch_clause:0/throw_statement:0",
+                        "type": "throw_statement",
+                        "speechSummary": "lança novo IllegalStateException com texto falhou, e",
+                        "rawCode": "throw new IllegalStateException(\"falhou\", e);",
+                        "range": {
+                          "start": {
+                            "line": 62,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 62,
+                            "column": 57
+                          },
+                          "startOffset": 1645,
+                          "endOffset": 1690
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/catch_clause:0/throw_statement:0/object_creation_expression:0",
+                            "type": "object_creation_expression",
+                            "speechSummary": "novo IllegalStateException com texto falhou, e",
+                            "rawCode": "new IllegalStateException(\"falhou\", e)",
+                            "range": {
+                              "start": {
+                                "line": 62,
+                                "column": 18
+                              },
+                              "end": {
+                                "line": 62,
+                                "column": 56
+                              },
+                              "startOffset": 1651,
+                              "endOffset": 1689
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/catch_clause:0/throw_statement:0/object_creation_expression:0/argument:0",
+                                "type": "string_literal",
+                                "role": "argument",
+                                "speechSummary": "argumento: texto falhou",
+                                "rawCode": "\"falhou\"",
+                                "range": {
+                                  "start": {
+                                    "line": 62,
+                                    "column": 44
+                                  },
+                                  "end": {
+                                    "line": 62,
+                                    "column": 52
+                                  },
+                                  "startOffset": 1677,
+                                  "endOffset": 1685
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/catch_clause:0/throw_statement:0/object_creation_expression:0/argument:1",
+                                "type": "identifier",
+                                "role": "argument",
+                                "speechSummary": "argumento: e",
+                                "rawCode": "e",
+                                "range": {
+                                  "start": {
+                                    "line": 62,
+                                    "column": 54
+                                  },
+                                  "end": {
+                                    "line": 62,
+                                    "column": 55
+                                  },
+                                  "startOffset": 1687,
+                                  "endOffset": 1688
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/finally_clause:0",
+                    "type": "finally_clause",
+                    "speechSummary": "finalmente, 1 instrução",
+                    "rawCode": "finally {\n            fechar();\n        }",
+                    "range": {
+                      "start": {
+                        "line": 63,
+                        "column": 10
+                      },
+                      "end": {
+                        "line": 65,
+                        "column": 9
+                      },
+                      "startOffset": 1701,
+                      "endOffset": 1742
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/try_with_resources_statement:0/finally_clause:0/method_invocation:0",
+                        "type": "method_invocation",
+                        "speechSummary": "chamada de fechar, sem argumentos",
+                        "rawCode": "fechar()",
+                        "range": {
+                          "start": {
+                            "line": 64,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 64,
+                            "column": 20
+                          },
+                          "startOffset": 1723,
+                          "endOffset": 1731
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:3",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável tarefa do tipo Runnable recebe função anônima, sem parâmetros",
+                "rawCode": "Runnable tarefa = () -> {\n            System.out.println(r);\n        };",
+                "range": {
+                  "start": {
+                    "line": 66,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 68,
+                    "column": 10
+                  },
+                  "startOffset": 1751,
+                  "endOffset": 1822
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:3/value:0",
+                    "type": "lambda_expression",
+                    "role": "value",
+                    "speechSummary": "função anônima, sem parâmetros, corpo com 1 instrução",
+                    "rawCode": "() -> {\n            System.out.println(r);\n        }",
+                    "range": {
+                      "start": {
+                        "line": 66,
+                        "column": 26
+                      },
+                      "end": {
+                        "line": 68,
+                        "column": 9
+                      },
+                      "startOffset": 1769,
+                      "endOffset": 1821
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:3/value:0/method_invocation:0",
+                        "type": "method_invocation",
+                        "speechSummary": "chamada de System ponto out ponto println, 1 argumento: r",
+                        "rawCode": "System.out.println(r)",
+                        "range": {
+                          "start": {
+                            "line": 67,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 67,
+                            "column": 33
+                          },
+                          "startOffset": 1789,
+                          "endOffset": 1810
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:3/value:0/method_invocation:0/argument:0",
+                            "type": "identifier",
+                            "role": "argument",
+                            "speechSummary": "argumento: r",
+                            "rawCode": "r",
+                            "range": {
+                              "start": {
+                                "line": 67,
+                                "column": 31
+                              },
+                              "end": {
+                                "line": 67,
+                                "column": 32
+                              },
+                              "startOffset": 1808,
+                              "endOffset": 1809
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:4",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável tamanho do tipo Function de String, Integer recebe referência ao método length de String",
+                "rawCode": "Function<String, Integer> tamanho = String::length;",
+                "range": {
+                  "start": {
+                    "line": 69,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 69,
+                    "column": 59
+                  },
+                  "startOffset": 1831,
+                  "endOffset": 1882
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:4/value:0",
+                    "type": "method_reference",
+                    "role": "value",
+                    "speechSummary": "valor: referência ao método length de String",
+                    "rawCode": "String::length",
+                    "range": {
+                      "start": {
+                        "line": 69,
+                        "column": 44
+                      },
+                      "end": {
+                        "line": 69,
+                        "column": 58
+                      },
+                      "startOffset": 1867,
+                      "endOffset": 1881
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/assert_statement:0",
+                "type": "assert_statement",
+                "speechSummary": "afirma nivel maior ou igual a 0, com mensagem texto negativo",
+                "rawCode": "assert nivel >= 0 : \"negativo\";",
+                "range": {
+                  "start": {
+                    "line": 70,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 70,
+                    "column": 39
+                  },
+                  "startOffset": 1891,
+                  "endOffset": 1922
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/assert_statement:0/binary_expression:0",
+                    "type": "binary_expression",
+                    "speechSummary": "nivel maior ou igual a 0",
+                    "rawCode": "nivel >= 0",
+                    "range": {
+                      "start": {
+                        "line": 70,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 70,
+                        "column": 25
+                      },
+                      "startOffset": 1898,
+                      "endOffset": 1908
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/assert_statement:0/binary_expression:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: nivel",
+                        "rawCode": "nivel",
+                        "range": {
+                          "start": {
+                            "line": 70,
+                            "column": 15
+                          },
+                          "end": {
+                            "line": 70,
+                            "column": 20
+                          },
+                          "startOffset": 1898,
+                          "endOffset": 1903
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/assert_statement:0/binary_expression:0/right:0",
+                        "type": "decimal_integer_literal",
+                        "role": "right",
+                        "speechSummary": "lado direito: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 70,
+                            "column": 24
+                          },
+                          "end": {
+                            "line": 70,
+                            "column": 25
+                          },
+                          "startOffset": 1907,
+                          "endOffset": 1908
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/assert_statement:0/string_literal:0",
+                    "type": "string_literal",
+                    "speechSummary": "texto negativo",
+                    "rawCode": "\"negativo\"",
+                    "range": {
+                      "start": {
+                        "line": 70,
+                        "column": 28
+                      },
+                      "end": {
+                        "line": 70,
+                        "column": 38
+                      },
+                      "startOffset": 1911,
+                      "endOffset": 1921
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0",
+                "type": "synchronized_statement",
+                "speechSummary": "bloco sincronizado em este objeto, corpo com 1 instrução",
+                "rawCode": "synchronized (this) {\n            contador = contador << 2;\n        }",
+                "range": {
+                  "start": {
+                    "line": 71,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 73,
+                    "column": 9
+                  },
+                  "startOffset": 1931,
+                  "endOffset": 2000
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/this:0",
+                    "type": "this",
+                    "speechSummary": "este objeto",
+                    "rawCode": "this",
+                    "range": {
+                      "start": {
+                        "line": 71,
+                        "column": 22
+                      },
+                      "end": {
+                        "line": 71,
+                        "column": 26
+                      },
+                      "startOffset": 1945,
+                      "endOffset": 1949
+                    },
+                    "children": [],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/assignment_expression:0",
+                    "type": "assignment_expression",
+                    "speechSummary": "contador recebe contador deslocado à esquerda por 2",
+                    "rawCode": "contador = contador << 2",
+                    "range": {
+                      "start": {
+                        "line": 72,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 72,
+                        "column": 36
+                      },
+                      "startOffset": 1965,
+                      "endOffset": 1989
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/assignment_expression:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: contador",
+                        "rawCode": "contador",
+                        "range": {
+                          "start": {
+                            "line": 72,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 72,
+                            "column": 20
+                          },
+                          "startOffset": 1965,
+                          "endOffset": 1973
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/assignment_expression:0/right:0",
+                        "type": "binary_expression",
+                        "role": "right",
+                        "speechSummary": "lado direito: contador deslocado à esquerda por 2",
+                        "rawCode": "contador << 2",
+                        "range": {
+                          "start": {
+                            "line": 72,
+                            "column": 23
+                          },
+                          "end": {
+                            "line": 72,
+                            "column": 36
+                          },
+                          "startOffset": 1976,
+                          "endOffset": 1989
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/assignment_expression:0/right:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "lado esquerdo: contador",
+                            "rawCode": "contador",
+                            "range": {
+                              "start": {
+                                "line": 72,
+                                "column": 23
+                              },
+                              "end": {
+                                "line": 72,
+                                "column": 31
+                              },
+                              "startOffset": 1976,
+                              "endOffset": 1984
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/synchronized_statement:0/assignment_expression:0/right:0/right:0",
+                            "type": "decimal_integer_literal",
+                            "role": "right",
+                            "speechSummary": "lado direito: 2",
+                            "rawCode": "2",
+                            "range": {
+                              "start": {
+                                "line": 72,
+                                "column": 35
+                              },
+                              "end": {
+                                "line": 72,
+                                "column": 36
+                              },
+                              "startOffset": 1988,
+                              "endOffset": 1989
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0",
+                "type": "labeled_statement",
+                "speechSummary": "rótulo externo",
+                "rawCode": "externo:\n        for (int a : numeros) {\n            if (a == 2) continue externo;\n            if (a == 3) break externo;\n        }",
+                "range": {
+                  "start": {
+                    "line": 74,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 78,
+                    "column": 9
+                  },
+                  "startOffset": 2009,
+                  "endOffset": 2140
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "externo",
+                    "rawCode": "externo",
+                    "range": {
+                      "start": {
+                        "line": 74,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 74,
+                        "column": 15
+                      },
+                      "startOffset": 2009,
+                      "endOffset": 2016
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0",
+                    "type": "enhanced_for_statement",
+                    "speechSummary": "laço para cada a do tipo int em numeros, corpo com 2 instruções",
+                    "rawCode": "for (int a : numeros) {\n            if (a == 2) continue externo;\n            if (a == 3) break externo;\n        }",
+                    "range": {
+                      "start": {
+                        "line": 75,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 78,
+                        "column": 9
+                      },
+                      "startOffset": 2026,
+                      "endOffset": 2140
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:0",
+                        "type": "if_statement",
+                        "speechSummary": "condicional se: a igual a 2, bloco com 1 instrução",
+                        "rawCode": "if (a == 2) continue externo;",
+                        "range": {
+                          "start": {
+                            "line": 76,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 76,
+                            "column": 41
+                          },
+                          "startOffset": 2062,
+                          "endOffset": 2091
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:0/condition:0",
+                            "type": "binary_expression",
+                            "role": "condition",
+                            "speechSummary": "condição: a igual a 2",
+                            "rawCode": "a == 2",
+                            "range": {
+                              "start": {
+                                "line": 76,
+                                "column": 16
+                              },
+                              "end": {
+                                "line": 76,
+                                "column": 22
+                              },
+                              "startOffset": 2066,
+                              "endOffset": 2072
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:0/condition:0/left:0",
+                                "type": "identifier",
+                                "role": "left",
+                                "speechSummary": "lado esquerdo: a",
+                                "rawCode": "a",
+                                "range": {
+                                  "start": {
+                                    "line": 76,
+                                    "column": 16
+                                  },
+                                  "end": {
+                                    "line": 76,
+                                    "column": 17
+                                  },
+                                  "startOffset": 2066,
+                                  "endOffset": 2067
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:0/condition:0/right:0",
+                                "type": "decimal_integer_literal",
+                                "role": "right",
+                                "speechSummary": "lado direito: 2",
+                                "rawCode": "2",
+                                "range": {
+                                  "start": {
+                                    "line": 76,
+                                    "column": 21
+                                  },
+                                  "end": {
+                                    "line": 76,
+                                    "column": 22
+                                  },
+                                  "startOffset": 2071,
+                                  "endOffset": 2072
+                                },
+                                "children": []
+                              }
+                            ],
+                            "flags": {
+                              "grouped": true
+                            }
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:0/consequence:0",
+                            "type": "continue_statement",
+                            "role": "consequence",
+                            "speechSummary": "então: continua o laço externo",
+                            "rawCode": "continue externo;",
+                            "range": {
+                              "start": {
+                                "line": 76,
+                                "column": 24
+                              },
+                              "end": {
+                                "line": 76,
+                                "column": 41
+                              },
+                              "startOffset": 2074,
+                              "endOffset": 2091
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:1",
+                        "type": "if_statement",
+                        "speechSummary": "condicional se: a igual a 3, bloco com 1 instrução",
+                        "rawCode": "if (a == 3) break externo;",
+                        "range": {
+                          "start": {
+                            "line": 77,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 77,
+                            "column": 38
+                          },
+                          "startOffset": 2104,
+                          "endOffset": 2130
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:1/condition:0",
+                            "type": "binary_expression",
+                            "role": "condition",
+                            "speechSummary": "condição: a igual a 3",
+                            "rawCode": "a == 3",
+                            "range": {
+                              "start": {
+                                "line": 77,
+                                "column": 16
+                              },
+                              "end": {
+                                "line": 77,
+                                "column": 22
+                              },
+                              "startOffset": 2108,
+                              "endOffset": 2114
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:1/condition:0/left:0",
+                                "type": "identifier",
+                                "role": "left",
+                                "speechSummary": "lado esquerdo: a",
+                                "rawCode": "a",
+                                "range": {
+                                  "start": {
+                                    "line": 77,
+                                    "column": 16
+                                  },
+                                  "end": {
+                                    "line": 77,
+                                    "column": 17
+                                  },
+                                  "startOffset": 2108,
+                                  "endOffset": 2109
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:1/condition:0/right:0",
+                                "type": "decimal_integer_literal",
+                                "role": "right",
+                                "speechSummary": "lado direito: 3",
+                                "rawCode": "3",
+                                "range": {
+                                  "start": {
+                                    "line": 77,
+                                    "column": 21
+                                  },
+                                  "end": {
+                                    "line": 77,
+                                    "column": 22
+                                  },
+                                  "startOffset": 2113,
+                                  "endOffset": 2114
+                                },
+                                "children": []
+                              }
+                            ],
+                            "flags": {
+                              "grouped": true
+                            }
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:2/labeled_statement:0/enhanced_for_statement:0/if_statement:1/consequence:0",
+                            "type": "break_statement",
+                            "role": "consequence",
+                            "speechSummary": "então: interrompe o laço externo",
+                            "rawCode": "break externo;",
+                            "range": {
+                              "start": {
+                                "line": 77,
+                                "column": 24
+                              },
+                              "end": {
+                                "line": 77,
+                                "column": 38
+                              },
+                              "startOffset": 2116,
+                              "endOffset": 2130
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:5",
+                "type": "local_variable_declaration",
+                "speechSummary": "variável bloco do tipo String recebe bloco de texto texto em bloco",
+                "rawCode": "String bloco = \"\"\"\n            texto em bloco\n            \"\"\";",
+                "range": {
+                  "start": {
+                    "line": 79,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 81,
+                    "column": 16
+                  },
+                  "startOffset": 2149,
+                  "endOffset": 2211
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/local_variable_declaration:5/value:0",
+                    "type": "string_literal",
+                    "role": "value",
+                    "speechSummary": "valor: bloco de texto texto em bloco",
+                    "rawCode": "\"\"\"\n            texto em bloco\n            \"\"\"",
+                    "range": {
+                      "start": {
+                        "line": 79,
+                        "column": 23
+                      },
+                      "end": {
+                        "line": 81,
+                        "column": 15
+                      },
+                      "startOffset": 2164,
+                      "endOffset": 2210
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:2/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "retorna r",
+                "rawCode": "return r;",
+                "range": {
+                  "start": {
+                    "line": 82,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 82,
+                    "column": 17
+                  },
+                  "startOffset": 2220,
+                  "endOffset": 2229
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:2/return_statement:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "r",
+                    "rawCode": "r",
+                    "range": {
+                      "start": {
+                        "line": 82,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 82,
+                        "column": 16
+                      },
+                      "startOffset": 2227,
+                      "endOffset": 2228
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/interface_declaration:0",
+            "type": "interface_declaration",
+            "speechSummary": "interface Forma, 1 membro",
+            "rawCode": "interface Forma {\n        double area();\n    }",
+            "range": {
+              "start": {
+                "line": 85,
+                "column": 4
+              },
+              "end": {
+                "line": 87,
+                "column": 5
+              },
+              "startOffset": 2241,
+              "endOffset": 2287
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/interface_declaration:0/method_declaration:0",
+                "type": "method_declaration",
+                "speechSummary": "método area, sem parâmetros, devolve double, sem corpo",
+                "rawCode": "double area();",
+                "range": {
+                  "start": {
+                    "line": 86,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 86,
+                    "column": 22
+                  },
+                  "startOffset": 2267,
+                  "endOffset": 2281
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/enum_declaration:0",
+            "type": "enum_declaration",
+            "speechSummary": "enumeração Cor, 2 itens",
+            "rawCode": "enum Cor { VERMELHO, VERDE }",
+            "range": {
+              "start": {
+                "line": 89,
+                "column": 4
+              },
+              "end": {
+                "line": 89,
+                "column": 32
+              },
+              "startOffset": 2293,
+              "endOffset": 2321
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/enum_declaration:0/enum_constant:0",
+                "type": "enum_constant",
+                "speechSummary": "constante VERMELHO",
+                "rawCode": "VERMELHO",
+                "range": {
+                  "start": {
+                    "line": 89,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 89,
+                    "column": 23
+                  },
+                  "startOffset": 2304,
+                  "endOffset": 2312
+                },
+                "children": []
+              },
+              {
+                "id": "program/class_declaration:0/enum_declaration:0/enum_constant:1",
+                "type": "enum_constant",
+                "speechSummary": "constante VERDE",
+                "rawCode": "VERDE",
+                "range": {
+                  "start": {
+                    "line": 89,
+                    "column": 25
+                  },
+                  "end": {
+                    "line": 89,
+                    "column": 30
+                  },
+                  "startOffset": 2314,
+                  "endOffset": 2319
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/class_declaration:0/record_declaration:0",
+            "type": "record_declaration",
+            "speechSummary": "registro Ponto, 2 parâmetros: x, y, sem membros",
+            "rawCode": "record Ponto(int x, int y) {}",
+            "range": {
+              "start": {
+                "line": 91,
+                "column": 4
+              },
+              "end": {
+                "line": 91,
+                "column": 33
+              },
+              "startOffset": 2327,
+              "endOffset": 2356
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

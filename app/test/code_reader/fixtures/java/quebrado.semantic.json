@@ -1,0 +1,232 @@
+{
+  "version": "1.0",
+  "language": "java",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-java"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": true,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "arquivo Java, 1 declaração",
+    "rawCode": "class A {\n    int soma(int a, int b {\n        return a + b;\n    }\n}\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 5,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 68
+    },
+    "children": [
+      {
+        "id": "program/class_declaration:0",
+        "type": "class_declaration",
+        "speechSummary": "classe A, 1 membro",
+        "rawCode": "class A {\n    int soma(int a, int b {\n        return a + b;\n    }\n}",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 4,
+            "column": 1
+          },
+          "startOffset": 0,
+          "endOffset": 67
+        },
+        "children": [
+          {
+            "id": "program/class_declaration:0/method_declaration:0",
+            "type": "method_declaration",
+            "speechSummary": "método soma, 3 parâmetros: a, b, falta fecha parêntese, devolve int, corpo com 1 instrução",
+            "rawCode": "int soma(int a, int b {\n        return a + b;\n    }",
+            "range": {
+              "start": {
+                "line": 1,
+                "column": 4
+              },
+              "end": {
+                "line": 3,
+                "column": 5
+              },
+              "startOffset": 14,
+              "endOffset": 65
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/method_declaration:0/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "3 parâmetros: a, b, falta fecha parêntese",
+                "rawCode": "(int a, int b",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 12
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 25
+                  },
+                  "startOffset": 22,
+                  "endOffset": 35
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/formal_parameter:0",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro a do tipo int",
+                    "rawCode": "int a",
+                    "range": {
+                      "start": {
+                        "line": 1,
+                        "column": 13
+                      },
+                      "end": {
+                        "line": 1,
+                        "column": 18
+                      },
+                      "startOffset": 23,
+                      "endOffset": 28
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/formal_parameter:1",
+                    "type": "formal_parameter",
+                    "speechSummary": "parâmetro b do tipo int",
+                    "rawCode": "int b",
+                    "range": {
+                      "start": {
+                        "line": 1,
+                        "column": 20
+                      },
+                      "end": {
+                        "line": 1,
+                        "column": 25
+                      },
+                      "startOffset": 30,
+                      "endOffset": 35
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/):0",
+                    "type": ")",
+                    "speechSummary": "falta fecha parêntese",
+                    "rawCode": "",
+                    "range": {
+                      "start": {
+                        "line": 1,
+                        "column": 25
+                      },
+                      "end": {
+                        "line": 1,
+                        "column": 25
+                      },
+                      "startOffset": 35,
+                      "endOffset": 35
+                    },
+                    "children": [],
+                    "flags": {
+                      "missing": true
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "retorna a mais b",
+                "rawCode": "return a + b;",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 21
+                  },
+                  "startOffset": 46,
+                  "endOffset": 59
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/return_statement:0/binary_expression:0",
+                    "type": "binary_expression",
+                    "speechSummary": "a mais b",
+                    "rawCode": "a + b",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 20
+                      },
+                      "startOffset": 53,
+                      "endOffset": 58
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/return_statement:0/binary_expression:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: a",
+                        "rawCode": "a",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 15
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 16
+                          },
+                          "startOffset": 53,
+                          "endOffset": 54
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/return_statement:0/binary_expression:0/right:0",
+                        "type": "identifier",
+                        "role": "right",
+                        "speechSummary": "lado direito: b",
+                        "rawCode": "b",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 19
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 20
+                          },
+                          "startOffset": 57,
+                          "endOffset": 58
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

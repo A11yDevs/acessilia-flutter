@@ -315,6 +315,17 @@ class SpeechRuleEngine {
         final zero = parts.length > 3 ? parts[3] : many;
         final form = c == 0 ? zero : (c == 1 ? one : many);
         return _sub(form.replaceAll('#', '$c'), n, depth, ctx);
+      case 'others':
+        // Filhos nomeados, menos os do tipo dado: `{others:switch_label|...}`
+        // conta as instruções de um `case`, sem o rótulo.
+        final parts = splitTop(rest, '|');
+        final c = _namedNoComments(n).where((x) => x.type != parts.first).length;
+        if (parts.length == 1) return '$c';
+        final one = parts[1];
+        final many = parts.length > 2 ? parts[2] : one;
+        final zero = parts.length > 3 ? parts[3] : many;
+        final form = c == 0 ? zero : (c == 1 ? one : many);
+        return _sub(form.replaceAll('#', '$c'), n, depth, ctx);
       case 'fields':
         return n.children
             .where((c) => c.fieldName == rest && c.isNamed && !c.isComment)
@@ -346,7 +357,8 @@ class SpeechRuleEngine {
       case 'elseKind':
         final alt = field(n, 'alternative');
         final inner = alt == null || alt.namedChildren.isEmpty ? null : alt.namedChildren.first;
-        final isElseIf = alt?.type == 'elif_clause' || inner?.type == 'if_statement';
+        // Python: elif_clause; JavaScript: else_clause > if_statement; Java: o próprio if_statement.
+        final isElseIf = alt?.type == 'elif_clause' || alt?.type == 'if_statement' || inner?.type == 'if_statement';
         return isElseIf ? pack.word('elseIf') : pack.word('else');
       case 'comparison':
         // Operandos e operadores intercalados: `a < b < c` -> "a menor que b menor que c".
@@ -360,6 +372,30 @@ class SpeechRuleEngine {
           }
         }
         return parts.join(' ');
+      case 'modifiers':
+      case 'modifiersF':
+        // Palavras-chave de `modifiers` (Java) traduzidas por `words`: `mod.public`
+        // ("público") ou, na forma feminina, `modF.public` ("pública"). Termina
+        // com espaço para caber entre a palavra do tipo e o nome.
+        final mods = n.children.where((c) => c.type == 'modifiers').firstOrNull;
+        if (mods == null) return '';
+        final words = <String>[
+          for (final c in mods.children)
+            if (!c.isNamed)
+              (name == 'modifiersF' ? pack.words['modF.${text(c)}'] : null) ?? pack.words['mod.${text(c)}'] ?? text(c),
+        ];
+        return words.isEmpty ? '' : '${words.join(' ')} ';
+      case 'annotations':
+        // Anotações em `modifiers` (`@Override`): ", com anotação Override".
+        final mods = n.children.where((c) => c.type == 'modifiers').firstOrNull;
+        if (mods == null) return '';
+        final names = <String>[
+          for (final c in mods.namedChildren)
+            if (c.type == 'marker_annotation' || c.type == 'annotation')
+              if (field(c, 'name') case final nameNode?) text(nameNode),
+        ];
+        if (names.isEmpty) return '';
+        return ', ${(names.length == 1 ? pack.word('annotationOne') : pack.word('annotationMany')).replaceFirst('{list}', names.join(', '))}';
       case 'literalHead':
         final firstLine = text(n).split('\n').first;
         return _literal.verbalize(firstLine.length > 40 ? firstLine.substring(0, 40) : firstLine);

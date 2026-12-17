@@ -38,6 +38,16 @@ void main() {
     parser.dispose();
   }, skip: skip);
 
+  test('FFI com a gramática de Java produz a mesma CST que o web-tree-sitter', () async {
+    final parser = TreeSitterFfiParser(language: 'java', libraryPath: lib);
+    await parser.ensureReady();
+    for (final name in <String>['exemplo', 'construcoes', 'quebrado']) {
+      final fixture = loadCst(name, language: 'java');
+      expect(shape(parser.parse(fixture.source)), equals(shape(fixture.root)), reason: name);
+    }
+    parser.dispose();
+  }, skip: skip);
+
   test('gramática ausente na biblioteca vira aviso, não exceção solta', () async {
     final parser = TreeSitterFfiParser(language: 'cobol', libraryPath: lib);
     Object? error;

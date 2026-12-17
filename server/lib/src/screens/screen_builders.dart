@@ -146,14 +146,6 @@ widget root = Center(
             child: Text(text: "Leitor de código acessível"),
           ),
         ),
-        SizedBox(height: 12.0),
-        OutlinedButton(
-          onPressed: event "navigate" { screenId: "code_reader", language: "python" },
-          child: Padding(
-            padding: [16.0, 12.0],
-            child: Text(text: "Leitor de código em Python"),
-          ),
-        ),
       ],
     ),
   ),
@@ -188,16 +180,36 @@ widget root = Center(
     return ajustar(taxa_base)
 ''';
 
+  /// Exemplo em Java, o mesmo da CST embutida (samples/exemplo.java.cst.json).
+  static const String codeReaderSampleJava = '''public class Frete {
+    public static double calcularFrete(double peso, String destino) {
+        double taxaBase = 10;
+        if (peso > 30 && !destino.equals("local")) {
+            return taxaBase + peso * 1.5;
+        } else if (peso == 0) {
+            return 0;
+        }
+        Function<Double, Double> ajustar = valor -> valor * 1.1;
+        return ajustar.apply(taxaBase);
+    }
+}
+''';
+
   static RfwScreenPayload _buildCodeReaderScreen(Map<String, String> queryParams) {
-    final python = queryParams['language'] == 'python';
+    // `language` escolhe o exemplo inicial; na tela, o seletor troca de linguagem.
+    final (language, source, title) = switch (queryParams['language']) {
+      'python' => ('python', codeReaderSamplePython, 'calcular_frete.py'),
+      'java' => ('java', codeReaderSampleJava, 'Frete.java'),
+      _ => ('javascript', codeReaderSample, 'calcular-frete.js'),
+    };
     return RfwScreenPayload(
       screenId: 'code_reader',
       title: 'Leitor de código',
       initialData: <String, Object>{
         'code': <String, Object>{
-          'source': python ? codeReaderSamplePython : codeReaderSample,
-          'title': queryParams['title'] ?? (python ? 'calcular_frete.py' : 'calcular-frete.js'),
-          'language': python ? 'python' : 'javascript',
+          'source': source,
+          'title': queryParams['title'] ?? title,
+          'language': language,
         },
       },
       rfwtxt: r'''

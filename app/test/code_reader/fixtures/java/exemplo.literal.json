@@ -1,0 +1,806 @@
+{
+  "version": "1.0",
+  "language": "java",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-java"
+  },
+  "locale": "pt-BR",
+  "mode": "literal",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "public class Frete abre chave, 12 linhas",
+    "rawCode": "public class Frete {\n    public static double calcularFrete(double peso, String destino) {\n        double taxaBase = 10;\n        if (peso > 30 && !destino.equals(\"local\")) {\n            return taxaBase + peso * 1.5;\n        } else if (peso == 0) {\n            return 0;\n        }\n        Function<Double, Double> ajustar = valor -> valor * 1.1;\n        return ajustar.apply(taxaBase);\n    }\n}\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 12,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 393
+    },
+    "children": [
+      {
+        "id": "program/class_declaration:0",
+        "type": "class_declaration",
+        "speechSummary": "public class Frete abre chave, 12 linhas",
+        "rawCode": "public class Frete {\n    public static double calcularFrete(double peso, String destino) {\n        double taxaBase = 10;\n        if (peso > 30 && !destino.equals(\"local\")) {\n            return taxaBase + peso * 1.5;\n        } else if (peso == 0) {\n            return 0;\n        }\n        Function<Double, Double> ajustar = valor -> valor * 1.1;\n        return ajustar.apply(taxaBase);\n    }\n}",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 11,
+            "column": 1
+          },
+          "startOffset": 0,
+          "endOffset": 392
+        },
+        "children": [
+          {
+            "id": "program/class_declaration:0/method_declaration:0",
+            "type": "method_declaration",
+            "speechSummary": "4 espaços public static double calcularFrete abre parêntese double peso vírgula String destino fecha parêntese abre chave, 10 linhas",
+            "rawCode": "public static double calcularFrete(double peso, String destino) {\n        double taxaBase = 10;\n        if (peso > 30 && !destino.equals(\"local\")) {\n            return taxaBase + peso * 1.5;\n        } else if (peso == 0) {\n            return 0;\n        }\n        Function<Double, Double> ajustar = valor -> valor * 1.1;\n        return ajustar.apply(taxaBase);\n    }",
+            "range": {
+              "start": {
+                "line": 1,
+                "column": 4
+              },
+              "end": {
+                "line": 10,
+                "column": 5
+              },
+              "startOffset": 25,
+              "endOffset": 390
+            },
+            "children": [
+              {
+                "id": "program/class_declaration:0/method_declaration:0/parameters:0",
+                "type": "formal_parameters",
+                "role": "parameters",
+                "speechSummary": "abre parêntese double peso vírgula String destino fecha parêntese",
+                "rawCode": "(double peso, String destino)",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 38
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 67
+                  },
+                  "startOffset": 59,
+                  "endOffset": 88
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/formal_parameter:0",
+                    "type": "formal_parameter",
+                    "speechSummary": "double peso",
+                    "rawCode": "double peso",
+                    "range": {
+                      "start": {
+                        "line": 1,
+                        "column": 39
+                      },
+                      "end": {
+                        "line": 1,
+                        "column": 50
+                      },
+                      "startOffset": 60,
+                      "endOffset": 71
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/parameters:0/formal_parameter:1",
+                    "type": "formal_parameter",
+                    "speechSummary": "String destino",
+                    "rawCode": "String destino",
+                    "range": {
+                      "start": {
+                        "line": 1,
+                        "column": 52
+                      },
+                      "end": {
+                        "line": 1,
+                        "column": 66
+                      },
+                      "startOffset": 73,
+                      "endOffset": 87
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:0",
+                "type": "local_variable_declaration",
+                "speechSummary": "8 espaços double taxaBase igual 10 ponto e vírgula",
+                "rawCode": "double taxaBase = 10;",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 29
+                  },
+                  "startOffset": 99,
+                  "endOffset": 120
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:0/value:0",
+                    "type": "decimal_integer_literal",
+                    "role": "value",
+                    "speechSummary": "10",
+                    "rawCode": "10",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 26
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 28
+                      },
+                      "startOffset": 117,
+                      "endOffset": 119
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/if_statement:0",
+                "type": "if_statement",
+                "speechSummary": "8 espaços if abre parêntese peso maior 30 e comercial e comercial exclamação destino ponto equals abre parêntese aspas local aspas fecha parêntese fecha parêntese abre chave, 5 linhas",
+                "rawCode": "if (peso > 30 && !destino.equals(\"local\")) {\n            return taxaBase + peso * 1.5;\n        } else if (peso == 0) {\n            return 0;\n        }",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 9
+                  },
+                  "startOffset": 129,
+                  "endOffset": 279
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "peso maior 30 e comercial e comercial exclamação destino ponto equals abre parêntese aspas local aspas fecha parêntese",
+                    "rawCode": "peso > 30 && !destino.equals(\"local\")",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "column": 12
+                      },
+                      "end": {
+                        "line": 3,
+                        "column": 49
+                      },
+                      "startOffset": 133,
+                      "endOffset": 170
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/left:0",
+                        "type": "binary_expression",
+                        "role": "left",
+                        "speechSummary": "peso maior 30",
+                        "rawCode": "peso > 30",
+                        "range": {
+                          "start": {
+                            "line": 3,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 3,
+                            "column": 21
+                          },
+                          "startOffset": 133,
+                          "endOffset": 142
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/left:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "peso",
+                            "rawCode": "peso",
+                            "range": {
+                              "start": {
+                                "line": 3,
+                                "column": 12
+                              },
+                              "end": {
+                                "line": 3,
+                                "column": 16
+                              },
+                              "startOffset": 133,
+                              "endOffset": 137
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/left:0/right:0",
+                            "type": "decimal_integer_literal",
+                            "role": "right",
+                            "speechSummary": "30",
+                            "rawCode": "30",
+                            "range": {
+                              "start": {
+                                "line": 3,
+                                "column": 19
+                              },
+                              "end": {
+                                "line": 3,
+                                "column": 21
+                              },
+                              "startOffset": 140,
+                              "endOffset": 142
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/right:0",
+                        "type": "unary_expression",
+                        "role": "right",
+                        "speechSummary": "exclamação destino ponto equals abre parêntese aspas local aspas fecha parêntese",
+                        "rawCode": "!destino.equals(\"local\")",
+                        "range": {
+                          "start": {
+                            "line": 3,
+                            "column": 25
+                          },
+                          "end": {
+                            "line": 3,
+                            "column": 49
+                          },
+                          "startOffset": 146,
+                          "endOffset": 170
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/right:0/operand:0",
+                            "type": "method_invocation",
+                            "role": "operand",
+                            "speechSummary": "destino ponto equals abre parêntese aspas local aspas fecha parêntese",
+                            "rawCode": "destino.equals(\"local\")",
+                            "range": {
+                              "start": {
+                                "line": 3,
+                                "column": 26
+                              },
+                              "end": {
+                                "line": 3,
+                                "column": 49
+                              },
+                              "startOffset": 147,
+                              "endOffset": 170
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:0/if_statement:0/condition:0/right:0/operand:0/argument:0",
+                                "type": "string_literal",
+                                "role": "argument",
+                                "speechSummary": "aspas local aspas",
+                                "rawCode": "\"local\"",
+                                "range": {
+                                  "start": {
+                                    "line": 3,
+                                    "column": 41
+                                  },
+                                  "end": {
+                                    "line": 3,
+                                    "column": 48
+                                  },
+                                  "startOffset": 162,
+                                  "endOffset": 169
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0",
+                    "type": "block",
+                    "role": "consequence",
+                    "speechSummary": "abre chave, 3 linhas",
+                    "rawCode": "{\n            return taxaBase + peso * 1.5;\n        }",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "column": 51
+                      },
+                      "end": {
+                        "line": 5,
+                        "column": 9
+                      },
+                      "startOffset": 172,
+                      "endOffset": 225
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0",
+                        "type": "return_statement",
+                        "speechSummary": "12 espaços return taxaBase mais peso asterisco 1 ponto 5 ponto e vírgula",
+                        "rawCode": "return taxaBase + peso * 1.5;",
+                        "range": {
+                          "start": {
+                            "line": 4,
+                            "column": 12
+                          },
+                          "end": {
+                            "line": 4,
+                            "column": 41
+                          },
+                          "startOffset": 186,
+                          "endOffset": 215
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0",
+                            "type": "binary_expression",
+                            "speechSummary": "taxaBase mais peso asterisco 1 ponto 5",
+                            "rawCode": "taxaBase + peso * 1.5",
+                            "range": {
+                              "start": {
+                                "line": 4,
+                                "column": 19
+                              },
+                              "end": {
+                                "line": 4,
+                                "column": 40
+                              },
+                              "startOffset": 193,
+                              "endOffset": 214
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/left:0",
+                                "type": "identifier",
+                                "role": "left",
+                                "speechSummary": "taxaBase",
+                                "rawCode": "taxaBase",
+                                "range": {
+                                  "start": {
+                                    "line": 4,
+                                    "column": 19
+                                  },
+                                  "end": {
+                                    "line": 4,
+                                    "column": 27
+                                  },
+                                  "startOffset": 193,
+                                  "endOffset": 201
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0",
+                                "type": "binary_expression",
+                                "role": "right",
+                                "speechSummary": "peso asterisco 1 ponto 5",
+                                "rawCode": "peso * 1.5",
+                                "range": {
+                                  "start": {
+                                    "line": 4,
+                                    "column": 30
+                                  },
+                                  "end": {
+                                    "line": 4,
+                                    "column": 40
+                                  },
+                                  "startOffset": 204,
+                                  "endOffset": 214
+                                },
+                                "children": [
+                                  {
+                                    "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0/left:0",
+                                    "type": "identifier",
+                                    "role": "left",
+                                    "speechSummary": "peso",
+                                    "rawCode": "peso",
+                                    "range": {
+                                      "start": {
+                                        "line": 4,
+                                        "column": 30
+                                      },
+                                      "end": {
+                                        "line": 4,
+                                        "column": 34
+                                      },
+                                      "startOffset": 204,
+                                      "endOffset": 208
+                                    },
+                                    "children": []
+                                  },
+                                  {
+                                    "id": "program/class_declaration:0/method_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0/right:0",
+                                    "type": "decimal_floating_point_literal",
+                                    "role": "right",
+                                    "speechSummary": "1 ponto 5",
+                                    "rawCode": "1.5",
+                                    "range": {
+                                      "start": {
+                                        "line": 4,
+                                        "column": 37
+                                      },
+                                      "end": {
+                                        "line": 4,
+                                        "column": 40
+                                      },
+                                      "startOffset": 211,
+                                      "endOffset": 214
+                                    },
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0",
+                    "type": "if_statement",
+                    "role": "alternative",
+                    "speechSummary": "if abre parêntese peso igual igual 0 fecha parêntese abre chave, 3 linhas",
+                    "rawCode": "if (peso == 0) {\n            return 0;\n        }",
+                    "range": {
+                      "start": {
+                        "line": 5,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 7,
+                        "column": 9
+                      },
+                      "startOffset": 231,
+                      "endOffset": 279
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/condition:0",
+                        "type": "binary_expression",
+                        "role": "condition",
+                        "speechSummary": "peso igual igual 0",
+                        "rawCode": "peso == 0",
+                        "range": {
+                          "start": {
+                            "line": 5,
+                            "column": 19
+                          },
+                          "end": {
+                            "line": 5,
+                            "column": 28
+                          },
+                          "startOffset": 235,
+                          "endOffset": 244
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/condition:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "peso",
+                            "rawCode": "peso",
+                            "range": {
+                              "start": {
+                                "line": 5,
+                                "column": 19
+                              },
+                              "end": {
+                                "line": 5,
+                                "column": 23
+                              },
+                              "startOffset": 235,
+                              "endOffset": 239
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/condition:0/right:0",
+                            "type": "decimal_integer_literal",
+                            "role": "right",
+                            "speechSummary": "0",
+                            "rawCode": "0",
+                            "range": {
+                              "start": {
+                                "line": 5,
+                                "column": 27
+                              },
+                              "end": {
+                                "line": 5,
+                                "column": 28
+                              },
+                              "startOffset": 243,
+                              "endOffset": 244
+                            },
+                            "children": []
+                          }
+                        ],
+                        "flags": {
+                          "grouped": true
+                        }
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/consequence:0",
+                        "type": "block",
+                        "role": "consequence",
+                        "speechSummary": "abre chave, 3 linhas",
+                        "rawCode": "{\n            return 0;\n        }",
+                        "range": {
+                          "start": {
+                            "line": 5,
+                            "column": 30
+                          },
+                          "end": {
+                            "line": 7,
+                            "column": 9
+                          },
+                          "startOffset": 246,
+                          "endOffset": 279
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/consequence:0/return_statement:0",
+                            "type": "return_statement",
+                            "speechSummary": "12 espaços return 0 ponto e vírgula",
+                            "rawCode": "return 0;",
+                            "range": {
+                              "start": {
+                                "line": 6,
+                                "column": 12
+                              },
+                              "end": {
+                                "line": 6,
+                                "column": 21
+                              },
+                              "startOffset": 260,
+                              "endOffset": 269
+                            },
+                            "children": [
+                              {
+                                "id": "program/class_declaration:0/method_declaration:0/if_statement:0/alternative:0/consequence:0/return_statement:0/decimal_integer_literal:0",
+                                "type": "decimal_integer_literal",
+                                "speechSummary": "0",
+                                "rawCode": "0",
+                                "range": {
+                                  "start": {
+                                    "line": 6,
+                                    "column": 19
+                                  },
+                                  "end": {
+                                    "line": 6,
+                                    "column": 20
+                                  },
+                                  "startOffset": 267,
+                                  "endOffset": 268
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1",
+                "type": "local_variable_declaration",
+                "speechSummary": "8 espaços Function menor Double vírgula Double maior ajustar igual valor menos maior valor asterisco 1 ponto 1 ponto e vírgula",
+                "rawCode": "Function<Double, Double> ajustar = valor -> valor * 1.1;",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 64
+                  },
+                  "startOffset": 288,
+                  "endOffset": 344
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1/value:0",
+                    "type": "lambda_expression",
+                    "role": "value",
+                    "speechSummary": "valor menos maior valor asterisco 1 ponto 1",
+                    "rawCode": "valor -> valor * 1.1",
+                    "range": {
+                      "start": {
+                        "line": 8,
+                        "column": 43
+                      },
+                      "end": {
+                        "line": 8,
+                        "column": 63
+                      },
+                      "startOffset": 323,
+                      "endOffset": 343
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1/value:0/parameters:0",
+                        "type": "identifier",
+                        "role": "parameters",
+                        "speechSummary": "valor",
+                        "rawCode": "valor",
+                        "range": {
+                          "start": {
+                            "line": 8,
+                            "column": 43
+                          },
+                          "end": {
+                            "line": 8,
+                            "column": 48
+                          },
+                          "startOffset": 323,
+                          "endOffset": 328
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1/value:0/body:0",
+                        "type": "binary_expression",
+                        "role": "body",
+                        "speechSummary": "valor asterisco 1 ponto 1",
+                        "rawCode": "valor * 1.1",
+                        "range": {
+                          "start": {
+                            "line": 8,
+                            "column": 52
+                          },
+                          "end": {
+                            "line": 8,
+                            "column": 63
+                          },
+                          "startOffset": 332,
+                          "endOffset": 343
+                        },
+                        "children": [
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1/value:0/body:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "valor",
+                            "rawCode": "valor",
+                            "range": {
+                              "start": {
+                                "line": 8,
+                                "column": 52
+                              },
+                              "end": {
+                                "line": 8,
+                                "column": 57
+                              },
+                              "startOffset": 332,
+                              "endOffset": 337
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/class_declaration:0/method_declaration:0/local_variable_declaration:1/value:0/body:0/right:0",
+                            "type": "decimal_floating_point_literal",
+                            "role": "right",
+                            "speechSummary": "1 ponto 1",
+                            "rawCode": "1.1",
+                            "range": {
+                              "start": {
+                                "line": 8,
+                                "column": 60
+                              },
+                              "end": {
+                                "line": 8,
+                                "column": 63
+                              },
+                              "startOffset": 340,
+                              "endOffset": 343
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/class_declaration:0/method_declaration:0/return_statement:0",
+                "type": "return_statement",
+                "speechSummary": "8 espaços return ajustar ponto apply abre parêntese taxaBase fecha parêntese ponto e vírgula",
+                "rawCode": "return ajustar.apply(taxaBase);",
+                "range": {
+                  "start": {
+                    "line": 9,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 39
+                  },
+                  "startOffset": 353,
+                  "endOffset": 384
+                },
+                "children": [
+                  {
+                    "id": "program/class_declaration:0/method_declaration:0/return_statement:0/method_invocation:0",
+                    "type": "method_invocation",
+                    "speechSummary": "ajustar ponto apply abre parêntese taxaBase fecha parêntese",
+                    "rawCode": "ajustar.apply(taxaBase)",
+                    "range": {
+                      "start": {
+                        "line": 9,
+                        "column": 15
+                      },
+                      "end": {
+                        "line": 9,
+                        "column": 38
+                      },
+                      "startOffset": 360,
+                      "endOffset": 383
+                    },
+                    "children": [
+                      {
+                        "id": "program/class_declaration:0/method_declaration:0/return_statement:0/method_invocation:0/argument:0",
+                        "type": "identifier",
+                        "role": "argument",
+                        "speechSummary": "taxaBase",
+                        "rawCode": "taxaBase",
+                        "range": {
+                          "start": {
+                            "line": 9,
+                            "column": 29
+                          },
+                          "end": {
+                            "line": 9,
+                            "column": 37
+                          },
+                          "startOffset": 374,
+                          "endOffset": 382
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

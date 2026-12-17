@@ -38,7 +38,7 @@ class CodeLanguage {
   final NavigationPolicy policy;
 
   /// Linguagens embutidas, na ordem em que aparecem no seletor.
-  static const List<String> builtInIds = <String>['javascript', 'python'];
+  static const List<String> builtInIds = <String>['javascript', 'python', 'java'];
 
   /// Linguagem usada quando nada indica outra.
   static const String defaultId = 'javascript';
