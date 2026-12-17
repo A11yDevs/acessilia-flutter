@@ -209,10 +209,6 @@ import acessilia.code;
 widget root = Column(
   crossAxisAlignment: "stretch",
   children: [
-    Padding(
-      padding: [16.0, 16.0, 16.0, 0.0],
-      child: SemanticHeader(text: "Leitor de código"),
-    ),
     Expanded(
       child: CodeNavigator(
         source: data.code.source,

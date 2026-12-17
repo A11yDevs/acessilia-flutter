@@ -78,8 +78,11 @@ TREE_SITTER_LIB=$PWD/build/native/libtree_sitter_acessilia.so \
   flutter run -d linux --dart-define=SDUI_BASE_URL=http://localhost:8081
 ```
 
-Na tela inicial, use **Leitor de código acessível**. A página inteira recebe o
-foco ao abrir; use Tab até a árvore. Teclas da árvore: setas (todos os itens visíveis, inclusive de outros blocos), `]`/`[` (próximo/anterior irmão), `O` (onde estou: caminho do item), Home/End (primeiro/último item), Enter
+Na tela inicial, use **Leitor de código acessível**. O leitor recebe o foco ao
+abrir. Sem passar por todo o Tab: **F6** vai à estrutura (e, de dentro dela, ao
+editor) e **F8** vai às opções (linguagem, modo de leitura, sons). A árvore é
+marcada como `role=application` na web, para o leitor de tela entregar as setas
+à página. Teclas da árvore: setas (todos os itens visíveis, inclusive de outros blocos), `]`/`[` (próximo/anterior irmão), `O` (onde estou: caminho do item), Home/End (primeiro/último item), Enter
 (vai ao editor), Espaço (detalhe), L (modo literal), T/D/R (tipo, declaração,
 referências), V (última árvore válida), * (expande irmãos). Combinações com
 Ctrl, Alt ou Meta são ignoradas pela árvore, para não conflitar com atalhos do

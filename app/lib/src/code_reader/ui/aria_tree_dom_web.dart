@@ -76,9 +76,17 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     final live = web.document.createElement('div') as web.HTMLDivElement
       ..className = 'acr-sr'
       ..setAttribute('aria-live', 'polite');
+    // role=application: leitores de tela passam as setas à página em vez de
+    // usá-las no cursor virtual (modo de navegação), o que impedia andar pela
+    // árvore depois de chegar a ela com o Tab.
+    final app = web.document.createElement('div') as web.HTMLDivElement
+      ..setAttribute('role', 'application')
+      ..setAttribute('aria-label',
+          'Navegador da estrutura do código. Setas navegam, F6 vai ao editor, F8 vai às opções.')
+      ..append(tree);
     host
       ..append(style)
-      ..append(tree)
+      ..append(app)
       ..append(live);
 
     tree.addEventListener('keydown', _onKeyDown.toJS);
@@ -95,6 +103,14 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
       e.preventDefault();
       e.stopPropagation();
       widget.bridge.focusEditor?.call();
+      return;
+    }
+    if (e.key == 'F8') {
+      e.preventDefault();
+      e.stopPropagation();
+      // O foco do Flutter só vale com o do navegador fora da árvore.
+      (web.document.activeElement as web.HTMLElement?)?.blur();
+      widget.bridge.focusToolbar?.call();
       return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;

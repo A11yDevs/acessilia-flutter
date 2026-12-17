@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 
 import '../audio/earcon_player.dart';
 import '../controller/code_reader_controller.dart';
@@ -59,12 +59,14 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   CodeReaderController? _controller;
   Object? _error;
   final TreeFocusBridge _bridge = TreeFocusBridge();
+  final FocusNode _toolbarFocus = FocusNode(debugLabel: 'code-toolbar');
   Map<String, CodeLanguage> _languages = <String, CodeLanguage>{};
   CodeLanguage? _language;
 
   @override
   void initState() {
     super.initState();
+    _bridge.focusToolbar = _toolbarFocus.requestFocus;
     _start(source: widget.source);
   }
 
@@ -159,6 +161,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   void dispose() {
     _controller?.removeListener(_onChange);
     _controller?.dispose();
+    _toolbarFocus.dispose();
     super.dispose();
   }
 
@@ -174,7 +177,18 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     // os dois guardam o controlador no estado e não o releem sozinhos.
     return KeyedSubtree(
       key: ObjectKey(c),
-      child: Column(
+      // F6 vai à estrutura e F8 às opções, de qualquer ponto do leitor. O Focus
+      // com autofocus faz os atalhos valerem desde que a tela abre; ele não
+      // entra na ordem do Tab.
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.f6): () => _bridge.focusTree?.call(),
+          const SingleActivator(LogicalKeyboardKey.f8): () => _bridge.focusToolbar?.call(),
+        },
+        child: Focus(
+          autofocus: true,
+          skipTraversal: true,
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _Toolbar(
@@ -182,6 +196,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
             languages: _languages.values.toList(),
             language: _language,
             onLanguage: _switchLanguage,
+            focusNode: _toolbarFocus,
           ),
           if (c.status != null)
             Container(
@@ -209,6 +224,8 @@ class _CodeNavigatorState extends State<CodeNavigator> {
           ),
           _Announcements(controller: c),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -233,11 +250,20 @@ class _Pane extends StatelessWidget {
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.controller, required this.languages, required this.language, required this.onLanguage});
+  const _Toolbar({
+    required this.controller,
+    required this.languages,
+    required this.language,
+    required this.onLanguage,
+    required this.focusNode,
+  });
   final CodeReaderController controller;
   final List<CodeLanguage> languages;
   final CodeLanguage? language;
   final ValueChanged<String> onLanguage;
+
+  /// Foco do primeiro controle da barra (alvo da tecla F8).
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +279,7 @@ class _Toolbar extends StatelessWidget {
             Semantics(
               label: 'Linguagem do código',
               child: DropdownButton<String>(
+                focusNode: focusNode,
                 value: language!.id,
                 onChanged: (id) {
                   if (id != null) onLanguage(id);
@@ -281,6 +308,7 @@ class _Toolbar extends StatelessWidget {
             const Text('Sons de navegação'),
           ]),
           DropdownButton<VerticalMode>(
+            focusNode: (languages.length > 1 && language != null) ? null : focusNode,
             value: c.verticalMode,
             onChanged: (m) {
               if (m != null) c.verticalMode = m;
@@ -314,7 +342,8 @@ class _ShortcutsHelp extends StatelessWidget {
     ('T, D, R', 'Tipo, declaração, referências'),
     ('V', 'Ver a última versão sem erros'),
     ('*', 'Expandir todos os irmãos'),
-    ('F6', 'Alternar entre estrutura e editor'),
+    ('F6', 'Ir para a estrutura (da estrutura, vai ao editor)'),
+    ('F8', 'Ir para as opções: linguagem, modo de leitura, sons'),
   ];
 
   @override
