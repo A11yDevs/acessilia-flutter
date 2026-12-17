@@ -25,7 +25,7 @@ código ─▶ Tree-sitter (FFI | WASM) ─▶ CstNode ─▶ SemanticSerializer
 | `audio/` | `EarconSpec` (dados acústicos), `EarconSynth` (PCM/WAV), players web e nativo |
 | `enrich/` | `LocalScopeEnricher`, `JsonRpcLspTransport`, `LspEnricher` |
 | `controller/` | `CodeReaderController`: orquestra tudo |
-| `ui/` | `CodeNavigator` (tela), `AriaTreeDom` (web), `CodeTreeView` (nativo), `CodeEditorPane` |
+| `ui/` | `CodeNavigator` (tela), `AriaTreeDom` e `DomToolbar` (web, HTML real), `CodeTreeView` (nativo), `CodeEditorPane` |
 | `code_reader_widgets.dart` | Biblioteca RFW `acessilia.code` (widget `CodeNavigator`) |
 | `code_reader_core.dart` | Exporta só o núcleo em Dart puro (modelo, serializador, regras de fala, navegação, earcons), sem Flutter |
 | `code_reader.dart` | Exporta o núcleo + UI, controlador e players de áudio |
@@ -82,7 +82,9 @@ Na tela inicial, use **Leitor de código acessível**. O leitor recebe o foco ao
 abrir. Sem passar por todo o Tab: **F6** vai à estrutura (e, de dentro dela, ao
 editor) e **F8** vai às opções (linguagem, modo de leitura, sons). A árvore é
 marcada como `role=application` na web, para o leitor de tela entregar as setas
-à página. Teclas da árvore: setas (todos os itens visíveis, inclusive de outros blocos), `]`/`[` (próximo/anterior irmão), `O` (onde estou: caminho do item), Home/End (primeiro/último item), Enter
+à página. Na web a barra de opções também é HTML de verdade (`select`, `radio`,
+`checkbox`), para o leitor de tela ler o nome e o estado de cada controle; no
+nativo continua sendo widgets do Flutter. Teclas da árvore: setas (todos os itens visíveis, inclusive de outros blocos), `]`/`[` (próximo/anterior irmão), `O` (onde estou: caminho do item), Home/End (primeiro/último item), Enter
 (vai ao editor), Espaço (detalhe), L (modo literal), T/D/R (tipo, declaração,
 referências), V (última árvore válida), * (expande irmãos). Combinações com
 Ctrl, Alt ou Meta são ignoradas pela árvore, para não conflitar com atalhos do

@@ -11,4 +11,8 @@ class TreeFocusBridge {
 
   /// Preenchido pela tela: coloca o foco no primeiro controle da barra de opções.
   VoidCallback? focusToolbar;
+
+  /// A tela marca antes de recriar a barra (troca de linguagem): a barra nova
+  /// pega o foco, para não deixá-lo perdido na página.
+  bool refocusToolbar = false;
 }
