@@ -3,11 +3,13 @@ import '../model/semantic_node.dart';
 
 /// Comportamento das setas verticais.
 enum VerticalMode {
-  /// Só entre irmãos (pedido da especificação: "mesmo nível de escopo").
-  siblings,
-
-  /// Todos os itens visíveis, como manda a APG do WAI-ARIA.
+  /// Todos os itens visíveis, como manda a APG do WAI-ARIA. É o padrão: dá para
+  /// sair de um item dentro de uma função direto para a próxima função, sem
+  /// recolher nada. Os saltos entre irmãos ficam em `]` e `[`.
   visible,
+
+  /// Só entre irmãos ("mesmo nível de escopo"). Opcional.
+  siblings,
 }
 
 /// Item visível da árvore, com os atributos ARIA já calculados.
@@ -50,7 +52,7 @@ class NavOutcome {
 /// O nó `program` não é um item: a árvore começa nos seus filhos, e o rótulo
 /// da árvore faz o papel dele.
 class TreeNavigator {
-  TreeNavigator(SemanticDocument document, {this.verticalMode = VerticalMode.siblings}) : _doc = document {
+  TreeNavigator(SemanticDocument document, {this.verticalMode = VerticalMode.visible}) : _doc = document {
     final top = _topLevel;
     _focusedId = top.isEmpty ? _doc.root.id : top.first.id;
   }
@@ -110,40 +112,61 @@ class TreeNavigator {
 
   NavOutcome _boundary() => NavOutcome(earcon: Earcon.boundary, level: levelOf(_focusedId));
 
-  NavOutcome next() {
-    if (verticalMode == VerticalMode.visible) return _visibleStep(1);
+  NavOutcome next() => verticalMode == VerticalMode.visible ? _visibleStep(1) : _siblingStep(1);
+
+  NavOutcome previous() => verticalMode == VerticalMode.visible ? _visibleStep(-1) : _siblingStep(-1);
+
+  /// `]`: próximo irmão, qualquer que seja o modo das setas verticais.
+  NavOutcome nextSibling() => _siblingStep(1);
+
+  /// `[`: irmão anterior, qualquer que seja o modo das setas verticais.
+  NavOutcome previousSibling() => _siblingStep(-1);
+
+  NavOutcome _siblingStep(int delta) {
     final sibs = _siblings(_focusedId);
     final i = sibs.indexWhere((s) => s.id == _focusedId);
-    if (i < 0 || i + 1 >= sibs.length) return _boundary();
-    return _moveTo(sibs[i + 1], Earcon.depth);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= sibs.length) return _boundary();
+    return _moveTo(sibs[j], Earcon.depth);
   }
 
-  NavOutcome previous() {
-    if (verticalMode == VerticalMode.visible) return _visibleStep(-1);
-    final sibs = _siblings(_focusedId);
-    final i = sibs.indexWhere((s) => s.id == _focusedId);
-    if (i <= 0) return _boundary();
-    return _moveTo(sibs[i - 1], Earcon.depth);
-  }
-
+  /// Passo na ordem de leitura. O earcon diz se o passo mudou de escopo:
+  /// entrou num nível mais fundo, saiu para um mais raso, ou ficou no mesmo.
   NavOutcome _visibleStep(int delta) {
     final items = visibleItems();
     final i = items.indexWhere((v) => v.node.id == _focusedId);
     final j = i + delta;
     if (i < 0 || j < 0 || j >= items.length) return _boundary();
-    return _moveTo(items[j].node, Earcon.depth);
+    final from = items[i].level;
+    final to = items[j].level;
+    final earcon = to > from ? Earcon.scopeEnter : (to < from ? Earcon.scopeExit : Earcon.depth);
+    return _moveTo(items[j].node, earcon);
   }
 
-  NavOutcome first() {
-    final sibs = _siblings(_focusedId);
-    if (sibs.first.id == _focusedId) return _boundary();
-    return _moveTo(sibs.first, Earcon.depth);
+  /// `O` ("onde estou"): caminho do item atual desde a raiz, com o começo do
+  /// resumo de cada ancestral. Ex.: "função calcularFrete > condicional se".
+  String breadcrumb() {
+    final chain = <String>[_short(focused.speechSummary)];
+    var p = _parentItem(_focusedId);
+    while (p != null) {
+      chain.add(_short(p.speechSummary));
+      p = _parentItem(p.id);
+    }
+    return 'nível ${chain.length}: ${chain.reversed.join(' > ')}';
   }
 
-  NavOutcome last() {
-    final sibs = _siblings(_focusedId);
-    if (sibs.last.id == _focusedId) return _boundary();
-    return _moveTo(sibs.last, Earcon.depth);
+  /// Home: primeiro item visível (modo padrão) ou primeiro irmão.
+  NavOutcome first() => _edge(first: true);
+
+  /// End: último item visível (modo padrão) ou último irmão.
+  NavOutcome last() => _edge(first: false);
+
+  NavOutcome _edge({required bool first}) {
+    final target = verticalMode == VerticalMode.visible
+        ? (first ? visibleItems().first.node : visibleItems().last.node)
+        : (first ? _siblings(_focusedId).first : _siblings(_focusedId).last);
+    if (target.id == _focusedId) return _boundary();
+    return _moveTo(target, Earcon.depth);
   }
 
   /// Seta para a direita: expande e entra no primeiro filho.

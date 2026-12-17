@@ -194,8 +194,8 @@ class _Toolbar extends StatelessWidget {
               if (m != null) c.verticalMode = m;
             },
             items: const <DropdownMenuItem<VerticalMode>>[
+              DropdownMenuItem<VerticalMode>(value: VerticalMode.visible, child: Text('Setas verticais: todos os itens (padrão)')),
               DropdownMenuItem<VerticalMode>(value: VerticalMode.siblings, child: Text('Setas verticais: só irmãos')),
-              DropdownMenuItem<VerticalMode>(value: VerticalMode.visible, child: Text('Setas verticais: todos os itens (APG)')),
             ],
           ),
           Text('Parser: ${c.parserName}${c.readOnly ? ' (somente leitura)' : ''}'),
@@ -210,10 +210,12 @@ class _ShortcutsHelp extends StatelessWidget {
   const _ShortcutsHelp();
 
   static const List<(String, String)> _keys = <(String, String)>[
-    ('Seta para baixo / para cima', 'Próximo / anterior no mesmo nível'),
+    ('Seta para baixo / para cima', 'Próximo / anterior item visível, mesmo de outro bloco'),
+    ('] / [', 'Próximo / anterior item no mesmo nível'),
+    ('O', 'Onde estou: caminho do item atual'),
     ('Seta para a direita', 'Expandir e entrar no bloco'),
     ('Seta para a esquerda', 'Recolher ou voltar ao pai'),
-    ('Home / End', 'Primeiro / último do nível'),
+    ('Home / End', 'Primeiro / último item da árvore'),
     ('Enter', 'Selecionar o trecho no editor'),
     ('Espaço', 'Detalhe do nó'),
     ('L', 'Alternar Estrutural / Literal no nó'),

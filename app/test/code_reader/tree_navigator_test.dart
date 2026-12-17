@@ -30,7 +30,8 @@ void main() {
     expect(nav.isExpanded('program/function_declaration:0'), isFalse);
   });
 
-  test('setas verticais andam entre irmãos e tocam boundary nas pontas', () {
+  test('modo "só irmãos": setas andam entre irmãos e tocam boundary nas pontas', () {
+    nav.verticalMode = VerticalMode.siblings;
     nav.right(); // parâmetros
     expect(nav.previous().earcon, Earcon.boundary);
     nav.next();
@@ -54,13 +55,67 @@ void main() {
     expect(param.expanded, isFalse);
   });
 
-  test('modo APG percorre todos os itens visíveis', () {
-    nav.verticalMode = VerticalMode.visible;
+  test('o padrão é percorrer todos os itens visíveis (APG)', () {
+    expect(nav.verticalMode, VerticalMode.visible);
     nav.right(); // entra na função; foco nos parâmetros
     nav.right(); // entra nos parâmetros; foco em "peso"
     nav.next(); // "destino"
     nav.next(); // sai do grupo: próxima instrução da função
     expect(nav.focused.speechSummary, 'constante taxaBase recebe 10');
+  });
+
+  group('várias raízes (fixture construcoes)', () {
+    late TreeNavigator multi;
+    setUp(() => multi = TreeNavigator(serializeFixture('construcoes')));
+
+    test('seta para baixo sai do bloco aberto para a próxima raiz, sem recolher', () {
+      multi.next(); // comentário -> classe
+      expect(multi.focused.type, 'class_declaration');
+      multi.right(); // entra na classe
+      multi.next();
+      final inside = multi.focusedId;
+      final out = multi.next(); // último membro -> próxima raiz
+      expect(multi.focused.type, 'for_statement', reason: 'depois de $inside');
+      expect(multi.isExpanded('program/class_declaration:0'), isTrue);
+      expect(out.earcon, Earcon.scopeExit);
+    });
+
+    test('seta para cima volta do próximo bloco ao último item do bloco aberto', () {
+      multi.next();
+      multi.right();
+      multi.next();
+      final last = multi.focusedId;
+      multi.next(); // for_statement
+      expect(multi.previous().earcon, Earcon.scopeEnter);
+      expect(multi.focusedId, last);
+    });
+
+    test('colchetes pulam entre irmãos sem mexer na expansão', () {
+      multi.next(); // classe
+      multi.right();
+      expect(multi.nextSibling().earcon, Earcon.depth);
+      expect(multi.nextSibling().earcon, Earcon.boundary);
+      multi.left(); // volta à classe
+      expect(multi.nextSibling().earcon, Earcon.depth);
+      expect(multi.focused.type, 'for_statement');
+      expect(multi.previousSibling().earcon, Earcon.depth);
+      expect(multi.focused.type, 'class_declaration');
+    });
+
+    test('Home e End vão ao primeiro e ao último item visível', () {
+      multi.last();
+      expect(multi.focused.type, 'assignment_expression');
+      expect(multi.last().earcon, Earcon.boundary);
+      multi.first();
+      expect(multi.focused.type, 'comment');
+    });
+
+    test('"onde estou" diz o caminho desde a raiz', () {
+      multi.next();
+      expect(multi.breadcrumb(), 'nível 1: classe Pedido');
+      multi.right();
+      expect(multi.breadcrumb().startsWith('nível 2: classe Pedido > '), isTrue);
+    });
   });
 
   test('folha toca o earcon leaf', () {

@@ -19,6 +19,9 @@ import '../speech/rule_pack.dart';
 enum TreeCommand {
   next,
   previous,
+  nextSibling,
+  previousSibling,
+  whereAmI,
   right,
   left,
   first,
@@ -46,7 +49,7 @@ class CodeReaderController extends ChangeNotifier {
     this.fallbackParser,
     this.enrichers = const <SemanticEnricher>[],
     this.title = 'código',
-    VerticalMode verticalMode = VerticalMode.siblings,
+    VerticalMode verticalMode = VerticalMode.visible,
     this.reparseDelay = const Duration(milliseconds: 250),
     this.caretSyncDelay = const Duration(milliseconds: 150),
   })  : _source = source,
@@ -225,6 +228,12 @@ class CodeReaderController extends ChangeNotifier {
         outcome = nav.next();
       case TreeCommand.previous:
         outcome = nav.previous();
+      case TreeCommand.nextSibling:
+        outcome = nav.nextSibling();
+      case TreeCommand.previousSibling:
+        outcome = nav.previousSibling();
+      case TreeCommand.whereAmI:
+        _announce(nav.breadcrumb());
       case TreeCommand.right:
         outcome = nav.right();
       case TreeCommand.left:

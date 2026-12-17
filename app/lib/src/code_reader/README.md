@@ -58,7 +58,7 @@ TREE_SITTER_LIB=$PWD/build/native/libtree_sitter_acessilia.so \
 ```
 
 Na tela inicial, use **Leitor de código acessível**. A página inteira recebe o
-foco ao abrir; use Tab até a árvore. Teclas da árvore: setas, Home/End, Enter
+foco ao abrir; use Tab até a árvore. Teclas da árvore: setas (todos os itens visíveis, inclusive de outros blocos), `]`/`[` (próximo/anterior irmão), `O` (onde estou: caminho do item), Home/End (primeiro/último item), Enter
 (vai ao editor), Espaço (detalhe), L (modo literal), T/D/R (tipo, declaração,
 referências), V (última árvore válida), * (expande irmãos). Combinações com
 Ctrl, Alt ou Meta são ignoradas pela árvore, para não conflitar com atalhos do

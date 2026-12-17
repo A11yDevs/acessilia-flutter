@@ -15,6 +15,9 @@ TreeCommand? commandForKey(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.end) return TreeCommand.last;
   if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) return TreeCommand.activate;
   if (key == LogicalKeyboardKey.space) return TreeCommand.detail;
+  if (key == LogicalKeyboardKey.bracketRight) return TreeCommand.nextSibling;
+  if (key == LogicalKeyboardKey.bracketLeft) return TreeCommand.previousSibling;
+  if (key == LogicalKeyboardKey.keyO) return TreeCommand.whereAmI;
   if (key == LogicalKeyboardKey.keyL) return TreeCommand.toggleNodeMode;
   if (key == LogicalKeyboardKey.keyT) return TreeCommand.typeInfo;
   if (key == LogicalKeyboardKey.keyD) return TreeCommand.declaration;
@@ -35,6 +38,9 @@ TreeCommand? commandForDomKey(String key) => switch (key) {
       'End' => TreeCommand.last,
       'Enter' => TreeCommand.activate,
       ' ' => TreeCommand.detail,
+      ']' => TreeCommand.nextSibling,
+      '[' => TreeCommand.previousSibling,
+      'o' || 'O' => TreeCommand.whereAmI,
       'l' || 'L' => TreeCommand.toggleNodeMode,
       't' || 'T' => TreeCommand.typeInfo,
       'd' || 'D' => TreeCommand.declaration,
