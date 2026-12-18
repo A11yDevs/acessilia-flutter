@@ -25,8 +25,9 @@ void main() {
     expect(l.earcon, Earcon.scopeExit);
     expect(nav.focusedId, 'program/function_declaration:0');
 
-    // Segunda seta para a esquerda: recolhe o nó expandido.
-    nav.left();
+    // Segunda seta para a esquerda: recolhe o nó expandido, sem sair dele.
+    expect(nav.left().earcon, Earcon.collapse);
+    expect(nav.focusedId, 'program/function_declaration:0');
     expect(nav.isExpanded('program/function_declaration:0'), isFalse);
   });
 
@@ -150,5 +151,12 @@ void main() {
     nav.replaceDocument(serializeFixture('exemplo'));
     expect(nav.focusedId, id);
     expect(nav.isExpanded('program/function_declaration:0'), isTrue);
+  });
+
+  test('* expande os irmãos com o som de expandir; sem nada a expandir, limite', () {
+    final doc = serializeFixture('construcoes');
+    final nav = TreeNavigator(doc);
+    expect(nav.expandSiblings().earcon, Earcon.expand);
+    expect(nav.expandSiblings().earcon, Earcon.boundary);
   });
 }

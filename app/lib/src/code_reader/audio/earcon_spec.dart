@@ -1,7 +1,26 @@
 import 'dart:math' as math;
 
 /// Eventos de navegação que têm som.
-enum Earcon { scopeEnter, scopeExit, depth, boundary, leaf, error, diagnostic, indent, modeSwitch }
+enum Earcon {
+  scopeEnter,
+  scopeExit,
+  depth,
+  boundary,
+  leaf,
+  error,
+  diagnostic,
+  indent,
+  modeSwitch,
+
+  /// Abre nós sem sair do lugar (`*`).
+  expand,
+
+  /// Recolhe o nó focado sem sair dele (seta para a esquerda num nó aberto).
+  collapse,
+
+  /// Enter: o trecho do nó foi selecionado no editor.
+  select,
+}
 
 enum Waveform { sine, triangle, square, sawtooth, noise }
 
@@ -156,6 +175,55 @@ class EarconSpec {
             durationMs: 50,
             frequency: 520,
             frequencyEnd: 520 + 40.0 * delta,
+            gainDb: -22,
+          ),
+        ]);
+      // Expandir e recolher deslizam a frequência (triângulo, curto), para não
+      // se confundir com entrar e sair, que são dois tons em degrau.
+      case Earcon.expand:
+        return const EarconSpec(Earcon.expand, <ToneSpec>[
+          ToneSpec(
+            waveform: Waveform.triangle,
+            startMs: 0,
+            durationMs: 45,
+            frequency: 587,
+            frequencyEnd: 784,
+            attackMs: 3,
+            releaseMs: 15,
+            gainDb: -22,
+          ),
+        ]);
+      case Earcon.collapse:
+        return const EarconSpec(Earcon.collapse, <ToneSpec>[
+          ToneSpec(
+            waveform: Waveform.triangle,
+            startMs: 0,
+            durationMs: 45,
+            frequency: 784,
+            frequencyEnd: 587,
+            attackMs: 3,
+            releaseMs: 15,
+            gainDb: -22,
+          ),
+        ]);
+      case Earcon.select:
+        return const EarconSpec(Earcon.select, <ToneSpec>[
+          ToneSpec(
+            waveform: Waveform.sine,
+            startMs: 0,
+            durationMs: 30,
+            frequency: 1047,
+            attackMs: 2,
+            releaseMs: 15,
+            gainDb: -22,
+          ),
+          ToneSpec(
+            waveform: Waveform.sine,
+            startMs: 30,
+            durationMs: 30,
+            frequency: 1319,
+            attackMs: 2,
+            releaseMs: 20,
             gainDb: -22,
           ),
         ]);

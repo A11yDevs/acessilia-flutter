@@ -259,6 +259,7 @@ class CodeReaderController extends ChangeNotifier {
           // null primeiro: Enter duas vezes no mesmo nó também seleciona.
           editorSelectionRequest.value = null;
           editorSelectionRequest.value = nav.focused.range;
+          _play(Earcon.select);
         }
       case TreeCommand.detail:
         _announce(nav.detail(literal: (n) => literal.verbalize(n.rawCode)));
@@ -384,6 +385,28 @@ class CodeReaderController extends ChangeNotifier {
     _literalOverride.clear();
     _rebuildDocument();
     _play(Earcon.modeSwitch);
+    _notify();
+  }
+
+  /// Sons de navegação ligados ou desligados.
+  bool get soundsEnabled => earcons.enabled;
+
+  void setSoundsEnabled(bool on) {
+    if (on == earcons.enabled) return;
+    earcons.enabled = on;
+    _announce(on ? 'Sons de navegação ligados' : 'Sons de navegação desligados');
+    _notify();
+  }
+
+  /// Volume dos sons, de 0 a 1.
+  double get volume => earcons.masterGain;
+
+  /// Muda o volume e toca uma amostra, para a pessoa ouvir o novo nível.
+  void setVolume(double value) {
+    final v = value.clamp(0.0, 1.0);
+    if (v == earcons.masterGain) return;
+    earcons.masterGain = v;
+    _play(Earcon.select);
     _notify();
   }
 

@@ -50,6 +50,31 @@ void main() {
       expect(exit.last.frequency, lessThan(exit.first.frequency));
     });
 
+    test('expandir sobe, recolher desce, e os dois não soam como entrar e sair', () {
+      final expand = EarconSpec.forEvent(Earcon.expand).tones.single;
+      final collapse = EarconSpec.forEvent(Earcon.collapse).tones.single;
+      expect(expand.frequencyEnd!, greaterThan(expand.frequency));
+      expect(collapse.frequencyEnd!, lessThan(collapse.frequency));
+      // Entrar e sair são dois tons em degrau; expandir e recolher, um deslizando.
+      expect(EarconSpec.forEvent(Earcon.scopeEnter).tones, hasLength(2));
+      expect(expand.waveform, isNot(Waveform.sine));
+    });
+
+    test('selecionar é agudo e curto', () {
+      final spec = EarconSpec.forEvent(Earcon.select);
+      expect(spec.tones.first.frequency, greaterThan(1000));
+      expect(spec.durationMs, lessThanOrEqualTo(80));
+    });
+
+    test('cada evento tem um som diferente dos outros', () {
+      final seen = <String>{};
+      for (final e in Earcon.values) {
+        final samples = synth.render(EarconSpec.forEvent(e));
+        final sig = '${samples.length}:${samples.take(400).map((s) => (s * 1000).round()).join(',')}';
+        expect(seen.add(sig), isTrue, reason: '${e.name} soa igual a outro evento');
+      }
+    });
+
     test('profundidade: dois semitons por nível (nível 6 = uma oitava)', () {
       expect(EarconSpec.depthFrequency(6), closeTo(2 * EarconSpec.depthFrequency(0), 0.001));
     });

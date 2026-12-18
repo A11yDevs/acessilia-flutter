@@ -310,16 +310,23 @@ class _Toolbar extends StatelessWidget {
           ),
           MergeSemantics(
             child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-              Switch(
-                value: c.earcons.enabled,
-                onChanged: (v) {
-                  c.earcons.enabled = v;
-                  c.announce(v ? 'Sons de navegação ligados' : 'Sons de navegação desligados');
-                },
-              ),
+              Switch(value: c.soundsEnabled, onChanged: c.setSoundsEnabled),
               const Text('Sons de navegação'),
             ]),
           ),
+          Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            const ExcludeSemantics(child: Text('Volume')),
+            SizedBox(
+              width: 140,
+              child: Slider(
+                value: c.volume,
+                divisions: 10,
+                label: '${(c.volume * 100).round()}%',
+                semanticFormatterCallback: (v) => 'Volume dos sons, ${(v * 100).round()}%',
+                onChanged: c.soundsEnabled ? c.setVolume : null,
+              ),
+            ),
+          ]),
           DropdownButton<VerticalMode>(
             focusNode: (languages.length > 1 && language != null) ? null : focusNode,
             value: c.verticalMode,

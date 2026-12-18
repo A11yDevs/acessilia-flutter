@@ -60,6 +60,7 @@ class _DomToolbarState extends State<DomToolbar> {
 .acr-bar select,.acr-bar button{font:inherit;padding:5px 8px;border:1px solid #79747e;border-radius:6px;background:#fff;color:inherit}
 .acr-bar button{cursor:pointer}
 .acr-bar input[type=radio],.acr-bar input[type=checkbox]{width:18px;height:18px;margin:0}
+.acr-bar input[type=range]{width:120px}
 .acr-bar :focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
 ''';
 
@@ -67,8 +68,11 @@ class _DomToolbarState extends State<DomToolbar> {
   web.HTMLInputElement? _structural;
   web.HTMLInputElement? _literal;
   web.HTMLInputElement? _sounds;
+  web.HTMLInputElement? _volume;
   web.HTMLSelectElement? _vertical;
   web.HTMLSpanElement? _parser;
+  web.ResizeObserver? _observer;
+  double _height = 60;
 
   CodeReaderController get c => widget.controller;
 
@@ -87,6 +91,7 @@ class _DomToolbarState extends State<DomToolbar> {
 
   @override
   void dispose() {
+    _observer?.disconnect();
     c.removeListener(_sync);
     super.dispose();
   }
@@ -175,13 +180,33 @@ class _DomToolbarState extends State<DomToolbar> {
     sounds.addEventListener(
         'change',
         ((web.Event _) {
-          c.earcons.enabled = sounds.checked;
-          c.announce(sounds.checked ? 'Sons de navegação ligados' : 'Sons de navegação desligados');
+          c.setSoundsEnabled(sounds.checked);
         }).toJS);
     bar.append(_el('label')
       ..append(sounds)
       ..append(_text('Sons de navegação')));
     _sounds = sounds;
+
+    // Volume (0 a 100, de 10 em 10). O leitor de tela fala o valor de
+    // aria-valuetext; ao soltar, toca uma amostra no novo volume.
+    final volume = _input('range')
+      ..min = '0'
+      ..max = '100'
+      ..step = '10';
+    volume.addEventListener(
+        'change',
+        ((web.Event _) {
+          c.setVolume((int.tryParse(volume.value) ?? 100) / 100);
+        }).toJS);
+    volume.addEventListener(
+        'input',
+        ((web.Event _) {
+          volume.setAttribute('aria-valuetext', '${volume.value}%');
+        }).toJS);
+    bar.append(_el('label')
+      ..append(_text('Volume dos sons'))
+      ..append(volume));
+    _volume = volume;
 
     // Setas verticais
     final vertical = _select(const <(String, String)>[
@@ -216,6 +241,14 @@ class _DomToolbarState extends State<DomToolbar> {
       ..append(style)
       ..append(bar);
     _sync();
+
+    // Mede a barra sempre que ela muda de tamanho (largura da janela, zoom).
+    final observer = web.ResizeObserver(((JSArray<web.ResizeObserverEntry> entries, web.ResizeObserver _) {
+      final h = bar.offsetHeight.toDouble();
+      if (mounted && h > 0 && (h - _height).abs() > 1) setState(() => _height = h);
+    }).toJS);
+    observer.observe(bar);
+    _observer = observer;
   }
 
   void _onKeyDown(web.KeyboardEvent e) {
@@ -238,20 +271,20 @@ class _DomToolbarState extends State<DomToolbar> {
     if (!mounted) return;
     _structural?.checked = c.mode == SpeechMode.structural;
     _literal?.checked = c.mode == SpeechMode.literal;
-    _sounds?.checked = c.earcons.enabled;
+    _sounds?.checked = c.soundsEnabled;
+    final vol = '${(c.volume * 100).round()}';
+    if (_volume != null && _volume!.value != vol) _volume!.value = vol;
+    _volume?.setAttribute('aria-valuetext', '$vol%');
+    _volume?.disabled = !c.soundsEnabled;
     _vertical?.value = c.verticalMode.name;
     final text = 'Parser: ${c.parserName}${c.readOnly ? ' (somente leitura)' : ''}';
     if (_parser != null && _parser!.textContent != text) _parser!.textContent = text;
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
-        // A altura acompanha quantas linhas a barra ocupa em cada largura.
-        final w = constraints.maxWidth;
-        final height = w >= 1250 ? 60.0 : (w >= 760 ? 106.0 : 190.0);
-        return SizedBox(
-          height: height,
-          child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: _onCreated),
-        );
-      });
+  Widget build(BuildContext context) => SizedBox(
+        // A altura acompanha a barra real (ela quebra linha conforme a largura).
+        height: _height,
+        child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: _onCreated),
+      );
 }

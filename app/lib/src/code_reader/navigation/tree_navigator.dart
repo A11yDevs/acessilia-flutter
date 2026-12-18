@@ -185,7 +185,7 @@ class TreeNavigator {
     final n = focused;
     if (n.hasChildren && expanded.contains(n.id)) {
       expanded.remove(n.id);
-      return NavOutcome(moved: true, earcon: Earcon.scopeExit, level: levelOf(n.id));
+      return NavOutcome(moved: true, earcon: Earcon.collapse, level: levelOf(n.id));
     }
     final parent = _parentItem(n.id);
     if (parent == null) return _boundary();
@@ -198,7 +198,7 @@ class TreeNavigator {
     for (final s in _siblings(_focusedId)) {
       if (s.hasChildren && expanded.add(s.id)) any = true;
     }
-    return NavOutcome(moved: any, earcon: any ? Earcon.scopeEnter : Earcon.boundary, level: levelOf(_focusedId));
+    return NavOutcome(moved: any, earcon: any ? Earcon.expand : Earcon.boundary, level: levelOf(_focusedId));
   }
 
   /// Foca um nó qualquer, expandindo os ancestrais para que fique visível.
