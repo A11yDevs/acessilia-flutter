@@ -1,0 +1,109 @@
+{
+  "version": "1.0",
+  "language": "javascript",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-javascript"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "programa, 2 instruções, 1 comentário",
+    "rawCode": "#!/usr/bin/env node\n// Script de linha de comando.\nconsole.log(\"oi\");\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 3,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 70
+    },
+    "children": [
+      {
+        "id": "program/hash_bang_line:0",
+        "type": "hash_bang_line",
+        "speechSummary": "linha de execução, programa node",
+        "rawCode": "#!/usr/bin/env node",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 19
+          },
+          "startOffset": 0,
+          "endOffset": 19
+        },
+        "children": []
+      },
+      {
+        "id": "program/comment:0",
+        "type": "comment",
+        "speechSummary": "comentário: Script de linha de comando.",
+        "rawCode": "// Script de linha de comando.",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 30
+          },
+          "startOffset": 20,
+          "endOffset": 50
+        },
+        "children": []
+      },
+      {
+        "id": "program/call_expression:0",
+        "type": "call_expression",
+        "speechSummary": "chamada de console ponto log, 1 argumento: texto oi",
+        "rawCode": "console.log(\"oi\")",
+        "range": {
+          "start": {
+            "line": 2,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 17
+          },
+          "startOffset": 51,
+          "endOffset": 68
+        },
+        "children": [
+          {
+            "id": "program/call_expression:0/argument:0",
+            "type": "string",
+            "role": "argument",
+            "speechSummary": "argumento: texto oi",
+            "rawCode": "\"oi\"",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 12
+              },
+              "end": {
+                "line": 2,
+                "column": 16
+              },
+              "startOffset": 63,
+              "endOffset": 67
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

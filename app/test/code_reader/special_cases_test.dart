@@ -84,6 +84,8 @@ void main() {
     }
   });
 
+  shebangTests();
+
   group('Detecção de linguagem por extensão', () {
     final langs = CodeLanguage.builtInIds.map(loadLanguage).toList();
     String? detect(String name) => CodeLanguage.detect(langs, name)?.id;
@@ -107,5 +109,52 @@ void main() {
       expect(detect('.gitignore'), isNull);
       expect(detect(''), isNull);
     });
+  });
+}
+
+void shebangTests() {
+  final langs = CodeLanguage.builtInIds.map(loadLanguage).toList();
+  String? detect(String name, String source) => CodeLanguage.detect(langs, name, source: source)?.id;
+
+  group('Detecção de linguagem por shebang (#3)', () {
+    test('env e caminho direto', () {
+      expect(detect('script', '#!/usr/bin/env python3\nprint(1)\n'), 'python');
+      expect(detect('script', '#!/usr/bin/python\n'), 'python');
+      expect(detect('cli', '#!/usr/bin/env node\n'), 'javascript');
+      expect(detect('Main', '#!/usr/bin/java --source 21\n'), 'java');
+    });
+
+    test('opções do env, versão no nome e BOM', () {
+      expect(detect('a', '#!/usr/bin/env -S node --no-warnings\n'), 'javascript');
+      expect(detect('a', '#!/usr/bin/env NODE_ENV=prod node\n'), 'javascript');
+      expect(detect('a', '#!/usr/local/bin/python3.12\n'), 'python');
+      expect(detect('a', '\uFEFF#!/usr/bin/env pypy3\n'), 'python');
+    });
+
+    test('a extensão vence o shebang', () {
+      expect(detect('a.js', '#!/usr/bin/env python3\n'), 'javascript');
+    });
+
+    test('sem shebang, shebang vazio ou programa desconhecido', () {
+      expect(detect('a', 'print(1)\n'), isNull);
+      expect(detect('a', '#!\n'), isNull);
+      expect(detect('a', '#!/bin/bash\necho oi\n'), isNull);
+      expect(detect('a', ' #!/usr/bin/env node\n'), isNull); // precisa estar no início
+    });
+
+    test('a linha #! é falada como linha de execução', () {
+      final js = serializeFixture('shebang');
+      expect(js.root.children.first.speechSummary, 'linha de execução, programa node');
+      final py = serializeFixture('shebang', language: 'python');
+      expect(py.root.children.first.speechSummary, 'linha de execução, programa python3');
+      expect(py.root.children[1].speechSummary, 'comentário: Script de linha de comando.');
+    });
+
+    for (final language in <String>['javascript', 'python']) {
+      test('shebang em $language gera o mesmo JSON que a referência', () {
+        final doc = serializeFixture('shebang', language: language);
+        expect(jsonDecode(jsonEncode(doc.toJson())), equals(loadGolden('shebang.semantic.json', language: language)));
+      });
+    }
   });
 }

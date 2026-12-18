@@ -4,6 +4,9 @@
  "extensions": [
   ".java"
  ],
+ "interpreters": [
+  "java"
+ ],
  "grammar": "tree-sitter-java",
  "policy": {
   "transparent": [

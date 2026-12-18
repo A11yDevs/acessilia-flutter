@@ -1,0 +1,109 @@
+{
+  "version": "1.0",
+  "language": "python",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-python"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "module",
+    "type": "module",
+    "speechSummary": "módulo, 1 instrução, 2 comentários",
+    "rawCode": "#!/usr/bin/env python3\n# Script de linha de comando.\nprint(\"oi\")\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 3,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 65
+    },
+    "children": [
+      {
+        "id": "module/comment:0",
+        "type": "comment",
+        "speechSummary": "linha de execução, programa python3",
+        "rawCode": "#!/usr/bin/env python3",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 22
+          },
+          "startOffset": 0,
+          "endOffset": 22
+        },
+        "children": []
+      },
+      {
+        "id": "module/comment:1",
+        "type": "comment",
+        "speechSummary": "comentário: Script de linha de comando.",
+        "rawCode": "# Script de linha de comando.",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 29
+          },
+          "startOffset": 23,
+          "endOffset": 52
+        },
+        "children": []
+      },
+      {
+        "id": "module/call:0",
+        "type": "call",
+        "speechSummary": "chamada de print, 1 argumento: texto oi",
+        "rawCode": "print(\"oi\")",
+        "range": {
+          "start": {
+            "line": 2,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 11
+          },
+          "startOffset": 53,
+          "endOffset": 64
+        },
+        "children": [
+          {
+            "id": "module/call:0/argument:0",
+            "type": "string",
+            "role": "argument",
+            "speechSummary": "argumento: texto oi",
+            "rawCode": "\"oi\"",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 6
+              },
+              "end": {
+                "line": 2,
+                "column": 10
+              },
+              "startOffset": 59,
+              "endOffset": 63
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

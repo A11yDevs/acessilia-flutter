@@ -998,6 +998,18 @@
    "template": "reticências"
   },
   {
+   "id": "comment.shebang",
+   "types": [
+    "comment"
+   ],
+   "context": "inline",
+   "template": "linha de execução, programa {fn:shebang}",
+   "when": {
+    "textStartsWith": "#!",
+    "parentType": "module"
+   }
+  },
+  {
    "id": "comment",
    "types": [
     "comment"

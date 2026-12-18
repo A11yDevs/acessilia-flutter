@@ -7,6 +7,12 @@
   ".cjs",
   ".jsx"
  ],
+ "interpreters": [
+  "node",
+  "nodejs",
+  "deno",
+  "bun"
+ ],
  "grammar": "tree-sitter-javascript",
  "policy": {
   "transparent": [

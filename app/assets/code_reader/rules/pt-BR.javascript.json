@@ -587,6 +587,14 @@
    "template": "este objeto"
   },
   {
+   "id": "shebang",
+   "types": [
+    "hash_bang_line"
+   ],
+   "context": "inline",
+   "template": "linha de execução, programa {fn:shebang}"
+  },
+  {
    "id": "comment",
    "types": [
     "comment"

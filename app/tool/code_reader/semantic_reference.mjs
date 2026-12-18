@@ -89,6 +89,23 @@ export function loadPack(locale, language) {
 
 const COMMENT_TYPES = new Set(['comment', 'line_comment', 'block_comment']);
 const isComment = (n) => COMMENT_TYPES.has(n.type);
+
+// Programa indicado pela linha `#!` (igual a CodeLanguage.shebangProgram no Dart).
+function shebangProgram(source) {
+  let text = source.startsWith('\uFEFF') ? source.slice(1) : source;
+  if (!text.startsWith('#!')) return null;
+  const nl = text.indexOf('\n');
+  text = (nl < 0 ? text.slice(2) : text.slice(2, nl)).trim();
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const base = (w) => w.split('/').pop();
+  let i = 0;
+  if (base(words[0]) === 'env') {
+    i = 1;
+    while (i < words.length && (words[i].startsWith('-') || words[i].includes('='))) i++;
+  }
+  return i < words.length ? base(words[i]) : null;
+}
 export const namedChildren = (n) => n.children.filter((c) => c.named || c.missing);
 
 function hiddenField(policy, parent, child) {
@@ -231,6 +248,7 @@ export class SpeechRuleEngine {
     if (w.kind !== undefined && this.token(cst, 'kind') !== w.kind) return false;
     if (w.operator !== undefined && this.token(cst, 'operator') !== w.operator) return false;
     if (w.hasToken !== undefined && !cst.children.some((c) => !c.named && this.text(c) === w.hasToken)) return false;
+    if (w.textStartsWith !== undefined && !this.text(cst).startsWith(w.textStartsWith)) return false;
     if (w.hasChild !== undefined && !cst.children.some((c) => c.named && c.type === w.hasChild)) return false;
     if (w.declarators !== undefined &&
         cst.children.filter((c) => c.type === 'variable_declarator').length !== w.declarators) return false;
@@ -407,6 +425,7 @@ export class SpeechRuleEngine {
         if (!names.length) return '';
         return `, ${(names.length === 1 ? w.annotationOne : w.annotationMany).replace('{list}', names.join(', '))}`;
       }
+      case 'shebang': return shebangProgram(this.text(cst)) ?? '';
       case 'literalHead': {
         const lit = new LiteralVerbalizer(this.pack);
         return lit.verbalize(this.text(cst).split('\n')[0].slice(0, 40));

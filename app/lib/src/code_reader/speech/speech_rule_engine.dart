@@ -1,4 +1,5 @@
 import '../model/cst_node.dart';
+import '../semantic/code_language.dart';
 import '../semantic/navigation_policy.dart';
 import 'literal_verbalizer.dart';
 import 'rule_pack.dart';
@@ -182,6 +183,7 @@ class SpeechRuleEngine {
     if (w.containsKey('kind') && token(n, 'kind') != w['kind']) return false;
     if (w.containsKey('operator') && token(n, 'operator') != w['operator']) return false;
     if (w.containsKey('hasToken') && !n.children.any((c) => !c.isNamed && text(c) == w['hasToken'])) return false;
+    if (w.containsKey('textStartsWith') && !text(n).startsWith(w['textStartsWith'] as String)) return false;
     if (w.containsKey('hasChild') && !n.children.any((c) => c.isNamed && c.type == w['hasChild'])) return false;
     if (w.containsKey('declarators') &&
         n.children.where((c) => c.type == 'variable_declarator').length != w['declarators']) {
@@ -411,6 +413,9 @@ class SpeechRuleEngine {
         ];
         if (names.isEmpty) return '';
         return ', ${(names.length == 1 ? pack.word('annotationOne') : pack.word('annotationMany')).replaceFirst('{list}', names.join(', '))}';
+      case 'shebang':
+        // Programa da linha `#!` (`#!/usr/bin/env python3` -> `python3`).
+        return CodeLanguage.shebangProgram(text(n)) ?? '';
       case 'literalHead':
         final firstLine = text(n).split('\n').first;
         return _literal.verbalize(firstLine.length > 40 ? firstLine.substring(0, 40) : firstLine);

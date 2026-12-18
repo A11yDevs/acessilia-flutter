@@ -35,10 +35,11 @@ class CodeNavigator extends StatefulWidget {
   final String source;
 
   /// Nome do arquivo ou rótulo; a extensão (`.py`) escolhe a linguagem quando
-  /// [language] não vem.
+  /// [language] não vem. Sem extensão, vale o shebang da primeira linha.
   final String title;
 
-  /// Linguagem (`javascript`, `python`). Sem ela: pela extensão de [title], senão JavaScript.
+  /// Linguagem (`javascript`, `python`, `java`). Sem ela: pela extensão de [title],
+  /// senão pelo shebang do código, senão JavaScript.
   final String? language;
   final String locale;
 
@@ -100,7 +101,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
       final languages = await _loadLanguages();
       final language = languages[languageId] ??
           languages[widget.language] ??
-          CodeLanguage.detect(languages.values, widget.title) ??
+          CodeLanguage.detect(languages.values, widget.title, source: source) ??
           languages[CodeLanguage.defaultId]!;
       final pack = await _loadPack(language.id);
       final fallback = widget.fallbackParser ?? await _sampleFor(language.id);

@@ -6,6 +6,13 @@
   ".pyw",
   ".pyi"
  ],
+ "interpreters": [
+  "python",
+  "python2",
+  "python3",
+  "pypy",
+  "pypy3"
+ ],
  "grammar": "tree-sitter-python",
  "policy": {
   "transparent": [
