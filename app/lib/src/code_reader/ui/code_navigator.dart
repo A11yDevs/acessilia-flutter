@@ -12,6 +12,8 @@ import '../navigation/tree_navigator.dart';
 import '../parser/json_cst_parser.dart';
 import '../parser/syntax_parser.dart';
 import '../semantic/code_language.dart';
+import '../settings/code_reader_settings.dart';
+import '../settings/shared_preferences_settings_store.dart';
 import '../speech/rule_pack.dart';
 import 'code_editor_pane.dart';
 import 'code_toolbar.dart';
@@ -30,6 +32,7 @@ class CodeNavigator extends StatefulWidget {
     this.earcons,
     this.pack,
     this.fallbackParser,
+    this.settingsStore,
   });
 
   final String source;
@@ -49,6 +52,9 @@ class CodeNavigator extends StatefulWidget {
   final RulePack? pack;
   final JsonCstParser? fallbackParser;
 
+  /// Onde as preferências ficam guardadas. Padrão: `SharedPreferences`.
+  final CodeReaderSettingsStore? settingsStore;
+
   /// Exemplo embutido de cada linguagem (CST pré-gerada), usado quando nenhum
   /// parser real está disponível.
   static String sampleAssetFor(String languageId) => 'assets/code_reader/samples/exemplo.$languageId.cst.json';
@@ -64,6 +70,8 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   final FocusNode _toolbarFocus = FocusNode(debugLabel: 'code-toolbar');
   Map<String, CodeLanguage> _languages = <String, CodeLanguage>{};
   CodeLanguage? _language;
+  late final CodeReaderSettingsStore _store = widget.settingsStore ?? SharedPreferencesSettingsStore();
+  CodeReaderSettings? _settings;
 
   @override
   void initState() {
@@ -96,13 +104,26 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     return RulePack.parseMerged(await rootBundle.loadString(common), await rootBundle.loadString(lang));
   }
 
-  Future<void> _start({required String source, String? languageId}) async {
+  Future<void> _start({required String source, String? languageId, String? title}) async {
     try {
       final languages = await _loadLanguages();
-      final language = languages[languageId] ??
+      final settings = _settings ??= await _store.load();
+      var language = languages[languageId] ??
           languages[widget.language] ??
           CodeLanguage.detect(languages.values, widget.title, source: source) ??
           languages[CodeLanguage.defaultId]!;
+      // Linguagem preferida: só troca quando nada pediu outra e o texto é o
+      // exemplo embutido (código de verdade nunca é relido com outra gramática).
+      final preferred = languages[settings.languageId];
+      if (languageId == null && widget.language == null && preferred != null && preferred.id != language.id) {
+        final current = await _sampleFor(language.id);
+        final next = await _sampleFor(preferred.id);
+        if (current != null && next != null && current.sources.contains(source) && next.sources.isNotEmpty) {
+          language = preferred;
+          source = next.sources.first;
+          title = _sampleTitle(preferred);
+        }
+      }
       final pack = await _loadPack(language.id);
       final fallback = widget.fallbackParser ?? await _sampleFor(language.id);
       final controller = CodeReaderController(
@@ -113,7 +134,9 @@ class _CodeNavigatorState extends State<CodeNavigator> {
         earcons: widget.earcons,
         fallbackParser: fallback,
         enrichers: <SemanticEnricher>[LocalScopeEnricher()],
-        title: widget.title,
+        title: title ?? widget.title,
+        settings: settings,
+        onSettingsChanged: _saveSettings,
       );
       await controller.init();
       if (!mounted) {
@@ -126,7 +149,10 @@ class _CodeNavigatorState extends State<CodeNavigator> {
         _language = language;
         _controller = controller;
       });
-      if (languageId != null) controller.announce('Linguagem: ${language.name}');
+      if (languageId != null) {
+        controller.announce('Linguagem: ${language.name}');
+        _saveSettings(controller.settings); // a linguagem escolhida passa a ser a preferida
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -141,8 +167,11 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     var source = old.source;
     final oldSample = await _sampleFor(from.id);
     final newSample = await _sampleFor(id);
+    String? title = old.title;
     if (oldSample != null && newSample != null && oldSample.sources.contains(source) && newSample.sources.isNotEmpty) {
       source = newSample.sources.first;
+      final next = _languages[id];
+      if (next != null) title = _sampleTitle(next);
     }
     if (!mounted) return;
     old.removeListener(_onChange);
@@ -153,7 +182,16 @@ class _CodeNavigatorState extends State<CodeNavigator> {
     old.dispose();
     if (!mounted) return;
     _bridge.refocusToolbar = true;
-    await _start(source: source, languageId: id);
+    await _start(source: source, languageId: id, title: title);
+  }
+
+  /// Nome mostrado no editor para o exemplo de uma linguagem (`exemplo.py`).
+  static String _sampleTitle(CodeLanguage language) =>
+      'exemplo${language.extensions.isEmpty ? '' : language.extensions.first}';
+
+  void _saveSettings(CodeReaderSettings settings) {
+    _settings = settings;
+    _store.save(settings);
   }
 
   void _onChange() {
@@ -218,7 +256,17 @@ class _CodeNavigatorState extends State<CodeNavigator> {
           Expanded(
             child: LayoutBuilder(builder: (context, constraints) {
               final wide = constraints.maxWidth >= 900;
-              final tree = _Pane(title: 'Estrutura', child: buildCodeTree(c, _bridge));
+              // No nativo a árvore é Flutter: o tamanho da fonte escala o texto.
+              // Na web ela é HTML e o próprio renderizador aplica o tamanho.
+              final treeView = kIsWeb
+                  ? buildCodeTree(c, _bridge)
+                  : MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                        textScaler: TextScaler.linear(c.fontSize / CodeReaderSettings.defaultFontSize),
+                      ),
+                      child: buildCodeTree(c, _bridge),
+                    );
+              final tree = _Pane(title: 'Estrutura', child: treeView);
               final editor = _Pane(title: 'Código', child: CodeEditorPane(controller: c, bridge: _bridge));
               return wide
                   ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
@@ -337,6 +385,24 @@ class _Toolbar extends StatelessWidget {
               DropdownMenuItem<VerticalMode>(value: VerticalMode.visible, child: Text('Setas verticais: todos os itens (padrão)')),
               DropdownMenuItem<VerticalMode>(value: VerticalMode.siblings, child: Text('Setas verticais: só irmãos')),
             ],
+          ),
+          Semantics(
+            label: 'Tamanho da fonte',
+            child: DropdownButton<double>(
+              value: CodeReaderSettings.fontSizes.contains(c.fontSize) ? c.fontSize : null,
+              hint: Text('Fonte: ${c.fontSize.round()}'),
+              onChanged: (v) {
+                if (v != null) c.setFontSize(v);
+              },
+              items: <DropdownMenuItem<double>>[
+                for (final size in CodeReaderSettings.fontSizes)
+                  DropdownMenuItem<double>(
+                    value: size,
+                    child: Text('Fonte: ${size.round()}'
+                        '${size == CodeReaderSettings.defaultFontSize ? ' (padrão)' : ''}'),
+                  ),
+              ],
+            ),
           ),
           Text('Parser: ${c.parserName}${c.readOnly ? ' (somente leitura)' : ''}'),
           const _ShortcutsHelp(),

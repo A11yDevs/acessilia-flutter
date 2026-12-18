@@ -16,6 +16,7 @@ export 'navigation/tree_navigator.dart';
 export 'parser/json_cst_parser.dart';
 export 'parser/syntax_parser.dart';
 export 'semantic/code_language.dart';
+export 'settings/code_reader_settings.dart';
 export 'semantic/navigation_policy.dart';
 export 'semantic/semantic_serializer.dart';
 export 'speech/literal_verbalizer.dart';

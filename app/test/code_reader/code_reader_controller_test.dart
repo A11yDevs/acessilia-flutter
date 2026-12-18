@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'test_support.dart';
 
 /// Controlador com o exemplo em JavaScript e earcons silenciosos (gravados).
-Future<(CodeReaderController, SilentEarconPlayer)> _controller() async {
+Future<(CodeReaderController, SilentEarconPlayer)> _controller({
+  CodeReaderSettings? settings,
+  void Function(CodeReaderSettings)? onSettingsChanged,
+}) async {
   final fixture = loadCst('exemplo');
   final earcons = SilentEarconPlayer();
   final c = CodeReaderController(
@@ -15,6 +18,8 @@ Future<(CodeReaderController, SilentEarconPlayer)> _controller() async {
     language: loadLanguage('javascript'),
     parser: JsonCstParser(<String, CstNode>{fixture.source: fixture.root}),
     earcons: earcons,
+    settings: settings,
+    onSettingsChanged: onSettingsChanged,
   );
   await c.init();
   return (c, earcons);
@@ -71,6 +76,68 @@ void main() {
       expect(earcons.played.length, before);
       c.setSoundsEnabled(true);
       expect(c.announcement, 'Sons de navegação ligados');
+      c.dispose();
+    });
+  });
+
+  group('Preferências no controlador (#14)', () {
+    test('preferências guardadas valem desde o início', () async {
+      final (c, earcons) = await _controller(
+        settings: const CodeReaderSettings(
+          mode: SpeechMode.literal,
+          soundsEnabled: false,
+          volume: 0.3,
+          verticalMode: VerticalMode.siblings,
+          fontSize: 21,
+        ),
+      );
+      expect(c.mode, SpeechMode.literal);
+      expect(c.document!.mode, SpeechMode.literal);
+      expect(c.soundsEnabled, isFalse);
+      expect(earcons.masterGain, 0.3);
+      expect(c.verticalMode, VerticalMode.siblings);
+      expect(c.navigator!.verticalMode, VerticalMode.siblings);
+      expect(c.fontSize, 21);
+      c.dispose();
+    });
+
+    test('cada mudança de preferência é avisada para ser gravada', () async {
+      final saved = <CodeReaderSettings>[];
+      final (c, _) = await _controller(onSettingsChanged: saved.add);
+      c.setMode(SpeechMode.literal);
+      c.setSoundsEnabled(false);
+      c.setVolume(0.5);
+      c.verticalMode = VerticalMode.siblings;
+      c.setFontSize(24);
+      expect(saved, hasLength(5));
+      expect(saved.last, const CodeReaderSettings(
+        languageId: 'javascript',
+        mode: SpeechMode.literal,
+        soundsEnabled: false,
+        volume: 0.5,
+        verticalMode: VerticalMode.siblings,
+        fontSize: 24,
+      ));
+      c.dispose();
+    });
+
+    test('repetir o mesmo valor não grava de novo', () async {
+      final saved = <CodeReaderSettings>[];
+      final (c, _) = await _controller(onSettingsChanged: saved.add);
+      c.setMode(SpeechMode.structural);
+      c.setSoundsEnabled(true);
+      c.verticalMode = VerticalMode.visible;
+      c.setFontSize(CodeReaderSettings.defaultFontSize);
+      expect(saved, isEmpty);
+      c.dispose();
+    });
+
+    test('tamanho da fonte fica entre 12 e 32', () async {
+      final (c, _) = await _controller();
+      c.setFontSize(100);
+      expect(c.fontSize, CodeReaderSettings.maxFontSize);
+      c.setFontSize(1);
+      expect(c.fontSize, CodeReaderSettings.minFontSize);
       c.dispose();
     });
   });

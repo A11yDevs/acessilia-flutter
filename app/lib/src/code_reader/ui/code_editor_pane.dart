@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../controller/code_reader_controller.dart';
 import '../model/source_range.dart';
+import '../settings/code_reader_settings.dart';
 import 'tree_focus_bridge.dart';
 
 /// Controlador de texto que pinta o fundo do trecho do nó focado na árvore.
@@ -47,9 +48,11 @@ class CodeEditorPane extends StatefulWidget {
 }
 
 class _CodeEditorPaneState extends State<CodeEditorPane> {
-  static const double _fontSize = 15;
   static const double _lineHeightFactor = 1.5;
-  static const double _lineHeight = _fontSize * _lineHeightFactor;
+
+  /// Tamanho escolhido nas opções do leitor.
+  double get _fontSize => c.fontSize;
+  double get _lineHeight => _fontSize * _lineHeightFactor;
 
   late final HighlightingTextController _text = HighlightingTextController(text: c.source);
   final FocusNode _focus = FocusNode(debugLabel: 'code-editor');
@@ -129,7 +132,7 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
       height: _lineHeightFactor,
       color: theme.colorScheme.onSurface,
     );
-    const strut = StrutStyle(fontSize: _fontSize, height: _lineHeightFactor, forceStrutHeight: true);
+    final strut = StrutStyle(fontSize: _fontSize, height: _lineHeightFactor, forceStrutHeight: true);
     final lineCount = '\n'.allMatches(_text.text).length + 1;
 
     return CallbackShortcuts(
@@ -147,7 +150,7 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
               // Números de linha: o leitor de tela já anuncia a linha do editor.
               ExcludeSemantics(
                 child: Container(
-                  width: 48,
+                  width: 48 * _fontSize / CodeReaderSettings.defaultFontSize,
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,

@@ -25,6 +25,8 @@ void main() {
           parser: parser,
           earcons: earcons,
           pack: loadPack(),
+          // Preferências em memória: o teste não depende do armazenamento.
+          settingsStore: MemorySettingsStore(),
         ),
       ),
     ));

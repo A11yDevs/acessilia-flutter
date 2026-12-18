@@ -196,11 +196,13 @@ widget root = Center(
 ''';
 
   static RfwScreenPayload _buildCodeReaderScreen(Map<String, String> queryParams) {
-    // `language` escolhe o exemplo inicial; na tela, o seletor troca de linguagem.
+    // `language` escolhe o exemplo inicial. Sem ele, a linguagem não vai no
+    // payload e o app usa a preferida da pessoa (o seletor troca na tela).
     final (language, source, title) = switch (queryParams['language']) {
       'python' => ('python', codeReaderSamplePython, 'calcular_frete.py'),
       'java' => ('java', codeReaderSampleJava, 'Frete.java'),
-      _ => ('javascript', codeReaderSample, 'calcular-frete.js'),
+      'javascript' => ('javascript', codeReaderSample, 'calcular-frete.js'),
+      _ => (null, codeReaderSample, 'calcular-frete.js'),
     };
     return RfwScreenPayload(
       screenId: 'code_reader',
@@ -209,7 +211,7 @@ widget root = Center(
         'code': <String, Object>{
           'source': source,
           'title': queryParams['title'] ?? title,
-          'language': language,
+          if (language != null) 'language': language,
         },
       },
       rfwtxt: r'''

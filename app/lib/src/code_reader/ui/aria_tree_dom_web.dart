@@ -181,6 +181,8 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     final nav = c.navigator;
     if (tree == null || nav == null || !mounted) return;
     final items = nav.visibleItems();
+    // Tamanho da fonte escolhido nas opções (o CSS só dá o padrão).
+    _host?.style.fontSize = '${widget.controller.fontSize}px';
     final hadFocus = _host?.contains(web.document.activeElement) ?? false;
 
     final structure = items.map((v) => '${v.node.id}|${v.expanded}').join(';');

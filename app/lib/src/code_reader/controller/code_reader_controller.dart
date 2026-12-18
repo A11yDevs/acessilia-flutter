@@ -14,6 +14,7 @@ import '../parser/syntax_parser.dart';
 import '../semantic/code_language.dart';
 import '../semantic/navigation_policy.dart';
 import '../semantic/semantic_serializer.dart';
+import '../settings/code_reader_settings.dart';
 import '../speech/literal_verbalizer.dart';
 import '../speech/rule_pack.dart';
 
@@ -53,6 +54,8 @@ class CodeReaderController extends ChangeNotifier {
     this.title = 'código',
     this.language,
     VerticalMode verticalMode = VerticalMode.visible,
+    CodeReaderSettings? settings,
+    this.onSettingsChanged,
     this.reparseDelay = const Duration(milliseconds: 250),
     this.caretSyncDelay = const Duration(milliseconds: 150),
   })  : _source = source,
@@ -64,7 +67,20 @@ class CodeReaderController extends ChangeNotifier {
           policy: language?.policy ?? NavigationPolicy.javascript,
           language: language?.id,
         ),
-        literal = LiteralVerbalizer(pack);
+        literal = LiteralVerbalizer(pack) {
+    // Preferências guardadas valem desde o primeiro anúncio.
+    if (settings != null) {
+      _mode = settings.mode;
+      _verticalMode = settings.verticalMode;
+      _fontSize = settings.fontSize;
+      this.earcons
+        ..enabled = settings.soundsEnabled
+        ..masterGain = settings.volume;
+    }
+  }
+
+  /// Chamado a cada mudança de preferência (para gravar).
+  final void Function(CodeReaderSettings settings)? onSettingsChanged;
 
   final RulePack pack;
   final SemanticSerializer serializer;
@@ -88,6 +104,7 @@ class CodeReaderController extends ChangeNotifier {
   SemanticDocument? _lastValid;
   TreeNavigator? _navigator;
   SpeechMode _mode = SpeechMode.structural;
+  double _fontSize = CodeReaderSettings.defaultFontSize;
   VerticalMode _verticalMode;
   bool _showingStale = false;
   bool _readOnly = false;
@@ -115,6 +132,19 @@ class CodeReaderController extends ChangeNotifier {
   String get announcement => _announcement;
   int get announcementSerial => _announcementSerial;
   VerticalMode get verticalMode => _verticalMode;
+
+  /// Tamanho da fonte do editor e da árvore.
+  double get fontSize => _fontSize;
+
+  /// Preferências atuais, no formato guardado entre sessões.
+  CodeReaderSettings get settings => CodeReaderSettings(
+        languageId: language?.id,
+        mode: _mode,
+        soundsEnabled: earcons.enabled,
+        volume: earcons.masterGain,
+        verticalMode: _verticalMode,
+        fontSize: _fontSize,
+      );
   CstNode? get cst => _cst;
 
   SemanticNode? get focusedNode => _navigator?.focused;
@@ -385,6 +415,7 @@ class CodeReaderController extends ChangeNotifier {
     _literalOverride.clear();
     _rebuildDocument();
     _play(Earcon.modeSwitch);
+    _settingsChanged();
     _notify();
   }
 
@@ -395,6 +426,7 @@ class CodeReaderController extends ChangeNotifier {
     if (on == earcons.enabled) return;
     earcons.enabled = on;
     _announce(on ? 'Sons de navegação ligados' : 'Sons de navegação desligados');
+    _settingsChanged();
     _notify();
   }
 
@@ -407,14 +439,28 @@ class CodeReaderController extends ChangeNotifier {
     if (v == earcons.masterGain) return;
     earcons.masterGain = v;
     _play(Earcon.select);
+    _settingsChanged();
     _notify();
   }
 
   set verticalMode(VerticalMode m) {
+    if (m == _verticalMode) return;
     _verticalMode = m;
     _navigator?.verticalMode = m;
+    _settingsChanged();
     _notify();
   }
+
+  /// Muda o tamanho da fonte (limitado a 12–32).
+  void setFontSize(double size) {
+    final v = size.clamp(CodeReaderSettings.minFontSize, CodeReaderSettings.maxFontSize);
+    if (v == _fontSize) return;
+    _fontSize = v;
+    _settingsChanged();
+    _notify();
+  }
+
+  void _settingsChanged() => onSettingsChanged?.call(settings);
 
   void _notify() {
     if (!_disposed) notifyListeners();

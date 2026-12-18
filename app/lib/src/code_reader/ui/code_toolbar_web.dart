@@ -7,6 +7,7 @@ import '../controller/code_reader_controller.dart';
 import '../model/semantic_node.dart';
 import '../navigation/tree_navigator.dart';
 import '../semantic/code_language.dart';
+import '../settings/code_reader_settings.dart';
 import 'html_key_passthrough.dart';
 import 'tree_focus_bridge.dart';
 
@@ -70,6 +71,7 @@ class _DomToolbarState extends State<DomToolbar> {
   web.HTMLInputElement? _sounds;
   web.HTMLInputElement? _volume;
   web.HTMLSelectElement? _vertical;
+  web.HTMLSelectElement? _font;
   web.HTMLSpanElement? _parser;
   web.ResizeObserver? _observer;
   double _height = 60;
@@ -223,6 +225,21 @@ class _DomToolbarState extends State<DomToolbar> {
       ..append(vertical));
     _vertical = vertical;
 
+    // Tamanho da fonte do editor e da árvore
+    final font = _select(<(String, String)>[
+      for (final size in CodeReaderSettings.fontSizes)
+        ('${size.round()}', '${size.round()}${size == CodeReaderSettings.defaultFontSize ? ' (padrão)' : ''}'),
+    ]);
+    font.addEventListener(
+        'change',
+        ((web.Event _) {
+          c.setFontSize(double.tryParse(font.value) ?? CodeReaderSettings.defaultFontSize);
+        }).toJS);
+    bar.append(_el('label')
+      ..append(_text('Tamanho da fonte'))
+      ..append(font));
+    _font = font;
+
     // Parser e atalhos
     final parser = web.document.createElement('span') as web.HTMLSpanElement;
     bar.append(parser);
@@ -277,6 +294,7 @@ class _DomToolbarState extends State<DomToolbar> {
     _volume?.setAttribute('aria-valuetext', '$vol%');
     _volume?.disabled = !c.soundsEnabled;
     _vertical?.value = c.verticalMode.name;
+    _font?.value = '${c.fontSize.round()}';
     final text = 'Parser: ${c.parserName}${c.readOnly ? ' (somente leitura)' : ''}';
     if (_parser != null && _parser!.textContent != text) _parser!.textContent = text;
   }
