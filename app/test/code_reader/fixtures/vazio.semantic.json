@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "language": "javascript",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-javascript"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "programa, vazio",
+    "rawCode": "",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 0,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 0
+    },
+    "children": []
+  }
+}

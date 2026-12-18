@@ -1,0 +1,77 @@
+{
+ "source": "// Arquivo só com comentários.\n/** Documentação\n * de várias linhas. */\n// Fim.\n",
+ "language": "java",
+ "root": {
+  "type": "program",
+  "named": true,
+  "field": null,
+  "error": false,
+  "missing": false,
+  "start": {
+   "line": 0,
+   "column": 0
+  },
+  "end": {
+   "line": 4,
+   "column": 0
+  },
+  "startOffset": 0,
+  "endOffset": 80,
+  "children": [
+   {
+    "type": "line_comment",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 0,
+     "column": 0
+    },
+    "end": {
+     "line": 0,
+     "column": 30
+    },
+    "startOffset": 0,
+    "endOffset": 30,
+    "children": []
+   },
+   {
+    "type": "block_comment",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 1,
+     "column": 0
+    },
+    "end": {
+     "line": 2,
+     "column": 23
+    },
+    "startOffset": 31,
+    "endOffset": 71,
+    "children": []
+   },
+   {
+    "type": "line_comment",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 3,
+     "column": 0
+    },
+    "end": {
+     "line": 3,
+     "column": 7
+    },
+    "startOffset": 72,
+    "endOffset": 79,
+    "children": []
+   }
+  ]
+ }
+}

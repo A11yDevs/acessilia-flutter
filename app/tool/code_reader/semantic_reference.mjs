@@ -318,7 +318,15 @@ export class SpeechRuleEngine {
       case 'name': { const n = this.field(cst, 'name'); return n ? this.text(n) : ''; }
       case 'num': return this.text(cst).replace('.', this.pack.decimalSeparator ?? '.');
       case 'str': return strValue(this.text(cst));
-      case 'comment': return this.text(cst).replace(/^\/\/\s?|^\/\*+\s?|\s?\*+\/$|^#+\s?/g, '').trim();
+      case 'comment': return this.text(cst).replace(/^\/\/\s?|^\/\*+\s?|\s?\*+\/$|^#+\s?/g, '')
+        .replace(/\n[ \t]*\*(?!\/)[ \t]?/g, '\n').trim();
+      case 'comments': {
+        const [, one, many, zero] = splitTop(rest, '|');
+        const n = cst.children.filter((c) => isComment(c)).length;
+        if (one === undefined) return String(n);
+        const form = n === 0 ? (zero ?? many ?? one) : n === 1 ? one : (many ?? one);
+        return sub(form.replace(/#/g, String(n)));
+      }
       case 'op': { const op = this.opText(cst); return this.pack.operators[op] ?? op ?? ''; }
       case 'count': {
         const [field, one, many, zero] = splitTop(rest, '|');

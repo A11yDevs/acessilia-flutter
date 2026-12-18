@@ -80,7 +80,7 @@
     "program"
    ],
    "context": "summary",
-   "template": "arquivo Java, {count:.|1 declaração|# declarações|vazio}"
+   "template": "arquivo Java, {count:.|1 declaração|# declarações|vazio}{comments:|, 1 comentário|, # comentários|}"
   },
   {
    "id": "package",

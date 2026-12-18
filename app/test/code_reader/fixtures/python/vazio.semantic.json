@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "language": "python",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-python"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "module",
+    "type": "module",
+    "speechSummary": "módulo, vazio",
+    "rawCode": "",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 0,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 0
+    },
+    "children": []
+  }
+}

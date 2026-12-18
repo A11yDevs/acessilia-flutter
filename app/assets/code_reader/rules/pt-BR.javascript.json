@@ -8,7 +8,7 @@
     "program"
    ],
    "context": "summary",
-   "template": "programa, {count:.|1 instrução|# instruções|vazio}"
+   "template": "programa, {count:.|1 instrução|# instruções|vazio}{comments:|, 1 comentário|, # comentários|}"
   },
   {
    "id": "function.async",

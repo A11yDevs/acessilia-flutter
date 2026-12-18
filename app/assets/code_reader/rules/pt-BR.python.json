@@ -51,7 +51,7 @@
     "module"
    ],
    "context": "summary",
-   "template": "módulo, {count:.|1 instrução|# instruções|vazio}"
+   "template": "módulo, {count:.|1 instrução|# instruções|vazio}{comments:|, 1 comentário|, # comentários|}"
   },
   {
    "id": "function.async.method",

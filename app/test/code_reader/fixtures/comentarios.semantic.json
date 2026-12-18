@@ -1,0 +1,88 @@
+{
+  "version": "1.0",
+  "language": "javascript",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-javascript"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "programa, vazio, 3 comentários",
+    "rawCode": "// Arquivo só com comentários.\n/* Um comentário\n   de várias linhas. */\n// Fim.\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 4,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 80
+    },
+    "children": [
+      {
+        "id": "program/comment:0",
+        "type": "comment",
+        "speechSummary": "comentário: Arquivo só com comentários.",
+        "rawCode": "// Arquivo só com comentários.",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 30
+          },
+          "startOffset": 0,
+          "endOffset": 30
+        },
+        "children": []
+      },
+      {
+        "id": "program/comment:1",
+        "type": "comment",
+        "speechSummary": "comentário: Um comentário de várias linhas.",
+        "rawCode": "/* Um comentário\n   de várias linhas. */",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 23
+          },
+          "startOffset": 31,
+          "endOffset": 71
+        },
+        "children": []
+      },
+      {
+        "id": "program/comment:2",
+        "type": "comment",
+        "speechSummary": "comentário: Fim.",
+        "rawCode": "// Fim.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 0
+          },
+          "end": {
+            "line": 3,
+            "column": 7
+          },
+          "startOffset": 72,
+          "endOffset": 79
+        },
+        "children": []
+      }
+    ]
+  }
+}

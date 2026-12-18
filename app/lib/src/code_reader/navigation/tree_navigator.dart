@@ -162,9 +162,12 @@ class TreeNavigator {
   NavOutcome last() => _edge(first: false);
 
   NavOutcome _edge({required bool first}) {
-    final target = verticalMode == VerticalMode.visible
-        ? (first ? visibleItems().first.node : visibleItems().last.node)
-        : (first ? _siblings(_focusedId).first : _siblings(_focusedId).last);
+    final candidates = verticalMode == VerticalMode.visible
+        ? visibleItems().map((v) => v.node).toList()
+        : _siblings(_focusedId);
+    // Arquivo vazio: não há item para onde ir.
+    if (candidates.isEmpty) return _boundary();
+    final target = first ? candidates.first : candidates.last;
     if (target.id == _focusedId) return _boundary();
     return _moveTo(target, Earcon.depth);
   }

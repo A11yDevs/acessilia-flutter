@@ -11,7 +11,7 @@
   "root": {
     "id": "program",
     "type": "program",
-    "speechSummary": "programa, 11 instruções",
+    "speechSummary": "programa, 11 instruções, 1 comentário",
     "rawCode": "// comentário\nclass Pedido extends Base {\n  total(itens) { return itens.reduce((s, i) => s + i.preco, 0); }\n}\nfor (let i = 0; i < n; i++) { soma += lista[i]; }\nfor (const item of itens) { console.log(item); }\nwhile (!pronto) { pronto = verificar(); }\ndo { x--; } while (x > 0);\nconst r = ok ? \"sim\" : `não ${x}`;\ntry { f(); } catch (e) { throw new Erro(e); } finally { fechar(); }\nswitch (cor) { case \"azul\": pintar(); break; default: nada(); }\nasync function carregar() { const d = await buscar({ id: 1, nome }); return [...d, null, true]; }\nlet a = typeof b === \"string\";\nx = obj?.campo ?? 3;\n",
     "range": {
       "start": {

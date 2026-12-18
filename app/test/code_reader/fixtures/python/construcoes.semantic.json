@@ -11,7 +11,7 @@
   "root": {
     "id": "module",
     "type": "module",
-    "speechSummary": "módulo, 18 instruções",
+    "speechSummary": "módulo, 18 instruções, 1 comentário",
     "rawCode": "# comentário\nimport os\nfrom math import sqrt as raiz, pi\nclass Pedido(Base):\n    \"\"\"Um pedido.\"\"\"\n    def total(self, itens, *extras, desconto=0, **kw):\n        return sum(i.preco for i in itens) - desconto\nfor i in range(n):\n    soma += lista[i]\nfor chave, valor in itens.items():\n    print(chave, valor)\nwhile not pronto:\n    pronto = verificar()\nr = \"sim\" if ok else f\"não {x}\"\ntry:\n    f()\nexcept ValueError as e:\n    raise Erro(e) from e\nfinally:\n    fechar()\nwith open(\"a.txt\") as arq:\n    dados = arq.read()\nasync def carregar():\n    d = await buscar({\"id\": 1, \"nome\": nome})\n    return [*d, None, True]\n@decorador\ndef anotada(x: int, y: str = \"a\") -> bool:\n    pass\na = b is not None and \"z\" not in c\nx = obj.campo or 3\npares = [n * 2 for n in lista if n % 2 == 0]\nassert x > 0, \"negativo\"\ndel d[0]\nglobal_var: int = 5\nmatch cor:\n    case \"azul\":\n        pintar()\n    case _:\n        nada()\n",
     "range": {
       "start": {

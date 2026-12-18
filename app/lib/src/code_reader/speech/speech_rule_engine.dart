@@ -293,7 +293,22 @@ class SpeechRuleEngine {
       case 'str':
         return _strValue(text(n));
       case 'comment':
-        return text(n).replaceAll(RegExp(r'^//\s?|^/\*+\s?|\s?\*+/$|^#+\s?'), '').trim();
+        // Tira os marcadores (`//`, `/* */`, `#`) e o `*` que abre cada linha
+        // de um comentário em bloco (estilo Javadoc).
+        return text(n)
+            .replaceAll(RegExp(r'^//\s?|^/\*+\s?|\s?\*+/$|^#+\s?'), '')
+            .replaceAll(RegExp(r'\n[ \t]*\*(?!/)[ \t]?'), '\n')
+            .trim();
+      case 'comments':
+        // Quantos comentários são filhos diretos: `{comments:|, 1 comentário|, # comentários|}`.
+        final parts = splitTop(rest, '|');
+        final c = n.children.where((x) => x.isComment).length;
+        if (parts.length == 1) return '$c';
+        final one = parts[1];
+        final many = parts.length > 2 ? parts[2] : one;
+        final zero = parts.length > 3 ? parts[3] : many;
+        final form = c == 0 ? zero : (c == 1 ? one : many);
+        return _sub(form.replaceAll('#', '$c'), n, depth, ctx);
       case 'op':
         final op = opText(n);
         return op == null ? '' : (pack.operators[op] ?? op);
