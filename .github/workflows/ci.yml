@@ -249,15 +249,57 @@ jobs:
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
-      - name: Package Linux build with version
+      # Empacota o bundle Flutter Linux como .deb (Debian/Ubuntu):
+      # bundle completo em /opt/acessilia, atalho em /usr/bin, .desktop e ícone.
+      - name: Package Linux build as .deb with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
-          tar -czf "acessilia-linux-v${VERSION}.tar.gz" -C build/linux/x64/release/bundle .
+          DEB="acessilia-linux-v${VERSION}_amd64.deb"
+          PKG_ROOT="$(mktemp -d)/acessilia"
+          install -d "$PKG_ROOT/opt/acessilia" "$PKG_ROOT/usr/bin" \
+            "$PKG_ROOT/usr/share/applications" "$PKG_ROOT/DEBIAN"
+          cp -a build/linux/x64/release/bundle/. "$PKG_ROOT/opt/acessilia/"
+          # Nome do binário vem de BINARY_NAME em linux/CMakeLists.txt;
+          # falha alto se mudar, em vez de gerar .deb com atalho quebrado.
+          test -x "$PKG_ROOT/opt/acessilia/acessilia_app"
+          ln -s /opt/acessilia/acessilia_app "$PKG_ROOT/usr/bin/acessilia"
+          # Ícone do app, se houver no repo
+          if [ -f web/icons/Icon-512.png ]; then
+            install -Dm644 web/icons/Icon-512.png \
+              "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps/acessilia.png"
+          fi
+          cat > "$PKG_ROOT/usr/share/applications/com.acessilia.acessilia_app.desktop" <<DESKTOP
+          [Desktop Entry]
+          Type=Application
+          Name=Acessília
+          Comment=Materiais de estudo acessíveis, com leitura por voz e alto contraste
+          Exec=/usr/bin/acessilia
+          Icon=acessilia
+          Terminal=false
+          Categories=Education;Accessibility;
+          StartupWMClass=com.acessilia.acessilia_app
+          DESKTOP
+          INSTALLED_SIZE=$(du -sk "$PKG_ROOT/opt" "$PKG_ROOT/usr" | awk '{s += $1} END {print s}')
+          cat > "$PKG_ROOT/DEBIAN/control" <<CONTROL
+          Package: acessilia
+          Version: ${VERSION}
+          Section: education
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6
+          Installed-Size: ${INSTALLED_SIZE}
+          Maintainer: A11yDevs
+          Homepage: https://github.com/A11yDevs/acessilia-flutter
+          Description: Acessília — materiais de estudo acessíveis
+           Leitura por voz, alto contraste, fonte para dislexia e régua de leitura.
+          CONTROL
+          dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB"
+          dpkg-deb --info "$DEB"
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
-          path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}.tar.gz
+          path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
           retention-days: 90
 
   create-release:
@@ -302,7 +344,7 @@ jobs:
             release/acessilia-v${{ needs.version.outputs.full_version }}.apk
             release/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
             release/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
-            release/acessilia-linux-v${{ needs.version.outputs.full_version }}.tar.gz
+            release/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
 
   coverage-report:
     timeout-minutes: 10
