@@ -125,6 +125,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   final FocusNode _preferencesButtonFocusNode = FocusNode(
     debugLabel: 'preferencias-acessibilidade',
   );
+  final FocusNode _forgotPasswordFocusNode = FocusNode(
+    debugLabel: 'esqueci-minha-senha',
+  );
 
   /// Formulário da tela: validação de todos os campos no submit, com erro
   /// associado a cada campo e foco no primeiro inválido.
@@ -141,15 +144,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     super.initState();
     _preferences = widget.preferences;
     _runtime = Runtime()
-      ..update(_coreWidgetsName, createCoreWidgets())
-      ..update(_materialWidgetsName, createMaterialWidgets())
+      ..update(_coreWidgetsName, createAcessiliaCoreWidgets())
+      ..update(_materialWidgetsName, createAcessiliaMaterialWidgets())
       ..update(_accessibilityWidgetsName, createAcessiliaAccessibilityWidgets())
       ..update(_formWidgetsName, createAcessiliaFormWidgets());
     _playerStateSubscription = _audioPlayer.playerStateStream.listen((state) {
       if (!mounted) return;
       final playing =
-          state.playing &&
-          state.processingState != ProcessingState.completed;
+          state.playing && state.processingState != ProcessingState.completed;
       if (playing != _isPlaying) {
         setState(() => _isPlaying = playing);
       }
@@ -196,11 +198,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _audioPlayFocusNode.dispose();
     _audioRetryFocusNode.dispose();
     _preferencesButtonFocusNode.dispose();
+    _forgotPasswordFocusNode.dispose();
     super.dispose();
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // Atalhos desligados nas preferências (WCAG 2.1.4): nenhuma tecla
+    // é interceptada; recarregar/ajuda continuam nos botões da AppBar
+    // e voltar continua no botão voltar do sistema/AppBar.
+    if (!_preferences.keyboardShortcutsEnabled) {
+      return KeyEventResult.ignored;
+    }
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.f5) {
       _loadScreen(isRefresh: true);
@@ -237,12 +246,66 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     final title = _result?.screen.title.trim() ?? '';
     _announce(
       title.isEmpty
-          ? 'Conteúdo principal'
-          : 'Conteúdo principal: $title',
+          ? 'Conteúdo principal${_listCountSuffix()}'
+          : 'Conteúdo principal: $title${_listCountSuffix()}',
     );
   }
 
+  /// Contagem da lista principal da tela, quando o contrato SDUI a
+  /// expõe (`data.items`): " 42 itens na lista." para a pessoa saber
+  /// o tamanho da lista antes de percorrê-la item a item. Só no
+  /// estado de conteúdo (ready/sem estado): em loading/error/empty a
+  /// tela já anuncia o próprio estado, e items pode vir de reserva.
+  String _listCountSuffix() {
+    final data = _result?.screen.initialData;
+    if (data == null) return '';
+    final state = data['state'];
+    if (state != null && state != 'ready') return '';
+    final items = data['items'];
+    if (items is! List || items.isEmpty) return '';
+    return items.length == 1
+        ? ' 1 item na lista.'
+        : ' ${items.length} itens na lista.';
+  }
+
   void _showKeyboardHelp() {
+    final shortcutsOn = _preferences.keyboardShortcutsEnabled;
+    final text = shortcutsOn
+        ? 'Tab e Shift+Tab: navegar entre elementos interativos.\n'
+              'Enter ou Espaço: ativar botão ou item selecionado.\n'
+              'Alt+1: ir direto ao conteúdo principal.\n'
+              'Alt+Seta para a esquerda: voltar à tela anterior.\n'
+              'F5: recarregar a tela.\n'
+              'Alt+H ou F1: mostrar esta ajuda.\n'
+              'Alt+R: mostrar ou esconder a régua de leitura (quando '
+              'ativada nas preferências).\n'
+              'Alt+Seta para cima/baixo: mover a régua de leitura '
+              '(com Shift, passo maior).\n'
+              'Alt+Home / Alt+End: régua para o topo ou fim da tela.\n'
+              '\n'
+              'Você pode desligar estes atalhos em Preferências de '
+              'acessibilidade, no botão acima do conteúdo de qualquer '
+              'tela.\n'
+              '\n'
+              'Precisa de ajuda?\n'
+              'Depois de entrar na sua conta, use Solicitações de '
+              'Acessibilidade no menu principal para pedir ajuda com um '
+              'material. Se não conseguir entrar na conta, procure a '
+              'equipe de acessibilidade da sua instituição.'
+        : 'Os atalhos de teclado (F5, F1 e combinações com Alt) estão '
+              'desligados nas suas preferências. Tab e Shift+Tab '
+              'continuam navegando entre elementos interativos, e '
+              'Enter ou Espaço ativa o elemento selecionado. '
+              'Recarregar e esta ajuda continuam nos botões da barra '
+              'superior. Para religar os atalhos, use Preferências de '
+              'acessibilidade, no botão acima do conteúdo de qualquer '
+              'tela.\n'
+              '\n'
+              'Precisa de ajuda?\n'
+              'Depois de entrar na sua conta, use Solicitações de '
+              'Acessibilidade no menu principal para pedir ajuda com um '
+              'material. Se não conseguir entrar na conta, procure a '
+              'equipe de acessibilidade da sua instituição.';
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -251,27 +314,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           headingLevel: 2,
           child: const Text('Atalhos de teclado'),
         ),
-        content: const SingleChildScrollView(
-          child: Text(
-            'Tab e Shift+Tab: navegar entre elementos interativos.\n'
-            'Enter ou Espaço: ativar botão ou item selecionado.\n'
-            'Alt+1: ir direto ao conteúdo principal.\n'
-            'Alt+Seta para a esquerda: voltar à tela anterior.\n'
-            'F5: recarregar a tela.\n'
-            'Alt+H ou F1: mostrar esta ajuda.\n'
-            'Alt+R: mostrar ou esconder a régua de leitura (quando ativada '
-            'nas preferências).\n'
-            'Alt+Seta para cima/baixo: mover a régua de leitura '
-            '(com Shift, passo maior).\n'
-            'Alt+Home / Alt+End: régua para o topo ou fim da tela.\n'
-            '\n'
-            'Precisa de ajuda?\n'
-            'Depois de entrar na sua conta, use Solicitações de '
-            'Acessibilidade no menu principal para pedir ajuda com um '
-            'material. Se não conseguir entrar na conta, procure a '
-            'equipe de acessibilidade da sua instituição.',
-          ),
-        ),
+        content: SingleChildScrollView(child: Text(text)),
         actions: <Widget>[
           TextButton(
             autofocus: true,
@@ -326,9 +369,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       // título da tela é anunciado, para o leitor de tela não ficar preso
       // no elemento da tela anterior.
       final title = result.screen.title.trim();
-      final announcement = isRefresh || _hasLoadedOnce
-          ? 'Tela atualizada: $title'
-          : title;
+      final announcement =
+          (isRefresh || _hasLoadedOnce ? 'Tela atualizada: $title' : title) +
+          _listCountSuffix();
       final shouldFocus = widget.focusContentOnLoad || isRefresh;
       _hasLoadedOnce = true;
       if (shouldFocus) {
@@ -492,7 +535,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             _contentFocusNode.requestFocus();
-            if (title.isNotEmpty) _announce('Voltou para: $title');
+            if (title.isNotEmpty) {
+              _announce('Voltou para: $title${_listCountSuffix()}');
+            }
           });
         }
       case 'back':
@@ -558,6 +603,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       case 'readingRuler':
         if (value is bool) {
           _applyPreferences(_preferences.copyWith(readingRuler: value));
+        }
+      case 'keyboardShortcutsEnabled':
+        if (value is bool) {
+          _applyPreferences(
+            _preferences.copyWith(keyboardShortcutsEnabled: value),
+          );
         }
       case 'preferredDownloadFormat':
         if (value is String) {
@@ -854,8 +905,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
     // Remover função de um usuário é destrutivo: confirmar antes de
     // enviar, com Cancelar focado (Enter acidental não remove).
-    if (Uri.tryParse(endpoint)?.path ==
-        '/api/v1/admin/user-roles/remove') {
+    if (Uri.tryParse(endpoint)?.path == '/api/v1/admin/user-roles/remove') {
       final confirmed = await _confirmRoleRemoval();
       if (!confirmed || !mounted) return;
     }
@@ -1192,16 +1242,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     widget.onPreferencesChanged?.call(next);
   }
 
-  /// Telas públicas (pré-login): preferências de acessibilidade
-  /// acessíveis ANTES de autenticar (contraste, fonte, régua), sem
-  /// depender do servidor. Inclui details/form, que também são
-  /// alcançáveis sem conta a partir da home.
-  bool get _isPublicScreen => const <String>{
-    'home',
-    'login',
-    'details',
-    'form',
-  }.contains(widget.screenId);
+  /// Preferências de acessibilidade acessíveis em TODA tela: antes do
+  /// login, no dashboard e nas telas profundas autenticadas (onde o
+  /// conteúdo SDUI nem sempre traz o caminho até a tela de
+  /// preferências). O botão rotulado fica acima do conteúdo, na
+  /// mesma posição em qualquer tela (consistência, WCAG 3.2.3).
 
   /// "Sair da conta" na AppBar sempre que há sessão (menos na própria
   /// tela de login): sair não pode exigir voltar ao dashboard.
@@ -1229,7 +1274,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: availableWidth);
-    final needed = painter.height + 24;
+    // Folga generosa: a altura real da linha no AppBar (leading do
+    // tema + alinhamento) passa da medida do TextPainter e a 200%
+    // faltavam 9px (overflow na base do título).
+    final needed = painter.height + 40;
     painter.dispose();
     return needed < 56 ? 56 : needed;
   }
@@ -1242,7 +1290,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     final appBarHeight = _appBarHeight(title);
 
     // Ordem de Tab explícita: 0 = skip link (primeira parada, antes dos
-    // botões da AppBar), 1 = conteúdo da tela, 2 = ações da AppBar.
+    // botões da AppBar), 1 = barra de preferências, 2 = conteúdo da
+    // tela, 3 = ações da AppBar. A barra de preferências fica ANTES do
+    // conteúdo na ordem para o skip link pular os dois blocos
+    // repetidos (AppBar e preferências): depois do Enter no skip link,
+    // o Tab seguinte é o primeiro interativo do conteúdo.
     // Focus externo só escuta atalhos (canRequestFocus: false).
     return Focus(
       focusNode: _focusNode,
@@ -1257,37 +1309,47 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           appBar: PreferredSize(
             preferredSize: Size.fromHeight(appBarHeight),
             child: FocusTraversalOrder(
-              order: const NumericFocusOrder(2),
+              order: const NumericFocusOrder(3),
               child: AppBar(
                 toolbarHeight: appBarHeight,
+                // O AppBar já envolve o título num Semantics(header)
+                // sem nível; sem excluir, sobram DOIS cabeçalhos (um
+                // vazio, um com o texto e o nível 1 abaixo).
+                excludeHeaderSemantics: true,
                 title: Semantics(
                   header: true,
                   headingLevel: 1,
-                  // Sem ellipsis nem maxLines (softWrap padrão): a 200%
-                  // o título quebra linha e a AppBar cresce
-                  // (_appBarHeight), nunca corta.
-                  child: Text(title),
+                  // Sem ellipsis nem maxLines, e softWrap explícito:
+                  // o AppBar envolve o título num DefaultTextStyle
+                  // com softWrap:false, então sem isto o título era
+                  // cortado com ellipsis em vez de quebrar linha a
+                  // 200% (a AppBar cresce via _appBarHeight).
+                  child: Text(
+                    title,
+                    softWrap: true,
+                    overflow: TextOverflow.visible,
+                  ),
                 ),
                 actions: <Widget>[
                   IconButton(
-                    tooltip: 'Atalhos de teclado (Alt+H)',
+                    tooltip: _preferences.keyboardShortcutsEnabled
+                        ? 'Atalhos de teclado (Alt+H)'
+                        : 'Atalhos de teclado',
                     icon: const Icon(Icons.keyboard_outlined),
                     onPressed: _showKeyboardHelp,
                   ),
                   IconButton(
-                    tooltip: 'Recarregar tela (F5)',
+                    tooltip: _preferences.keyboardShortcutsEnabled
+                        ? 'Recarregar tela (F5)'
+                        : 'Recarregar tela',
                     icon: const Icon(Icons.refresh),
                     onPressed: () => _loadScreen(isRefresh: true),
                   ),
                   if (_showLogoutAction)
                     IconButton(
                       tooltip: 'Sair da conta',
-                      icon: const ExcludeSemantics(
-                        child: Icon(Icons.logout),
-                      ),
-                      onPressed: _isLoggingOut
-                          ? null
-                          : () => _handleLogout(),
+                      icon: const ExcludeSemantics(child: Icon(Icons.logout)),
+                      onPressed: _isLoggingOut ? null : () => _handleLogout(),
                     ),
                 ],
               ),
@@ -1300,14 +1362,31 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 child: _buildSkipLink(),
               ),
               Expanded(
-                child: FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: Column(
-                    children: <Widget>[
-                      if (_isPublicScreen) _buildPreLoginPreferencesBar(),
-                      Expanded(child: _buildBody(screen)),
-                    ],
-                  ),
+                child: Column(
+                  children: <Widget>[
+                    // Na própria tela de preferências a barra some:
+                    // o botão abriria um diálogo com os mesmos
+                    // ajustes da tela e repetiria o título H1
+                    // ("Preferências de Acessibilidade") na leitura.
+                    if (widget.screenId != 'preferences')
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(1),
+                        child: _buildPreferencesBar(),
+                      ),
+                    Expanded(
+                      child: FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        child: _buildBody(screen),
+                      ),
+                    ),
+                    // Depois do formulário, como na web (Entrar, depois
+                    // "Esqueci minha senha"): última parada do conteúdo.
+                    if (widget.screenId == 'login')
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        child: _buildForgotPasswordBar(),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -1358,8 +1437,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
-  /// Acesso visível e rotulado às preferências antes do login.
-  Widget _buildPreLoginPreferencesBar() {
+  /// Acesso visível e rotulado às preferências, em qualquer tela.
+  Widget _buildPreferencesBar() {
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
@@ -1372,6 +1451,63 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         ),
       ),
     );
+  }
+
+  /// "Esqueci minha senha" no login, consistente com a web: lá é um
+  /// link para a página que explica que não há recuperação automática
+  /// por e-mail e que a administração/coordenação redefine. No app,
+  /// o mesmo texto num diálogo (sem inventar fluxo de e-mail que o
+  /// servidor não tem). Fica abaixo do formulário, como na web.
+  Widget _buildForgotPasswordBar() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: TextButton(
+          focusNode: _forgotPasswordFocusNode,
+          onPressed: _showForgotPassword,
+          child: const Text('Esqueci minha senha'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showForgotPassword() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: const Text('Esqueci minha senha'),
+        ),
+        content: const SingleChildScrollView(
+          child: Text(
+            'A Acessília ainda não tem recuperação de senha automática '
+            'por e-mail. Para redefinir a sua senha, peça ajuda à '
+            'administração do sistema ou à coordenação do seu curso, '
+            'informando o seu e-mail institucional. Depois da '
+            'redefinição, você recebe uma senha temporária e pode '
+            'entrar normalmente.',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+    // Foco de volta ao link que abriu o diálogo.
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _forgotPasswordFocusNode.context != null) {
+          _forgotPasswordFocusNode.requestFocus();
+        }
+      });
+    }
   }
 
   /// Diálogo local de preferências (vale pré-login e offline): contraste,
@@ -1434,8 +1570,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     const Text(
-                      'Valem já nesta tela, antes de entrar na conta, e '
-                      'ficam salvas neste aparelho.',
+                      'Valem já nesta tela e ficam salvas neste '
+                      'aparelho.',
                     ),
                     const SizedBox(height: 16),
                     switchTile(
@@ -1465,6 +1601,19 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       value: prefs.readingRuler,
                       onChanged: (value) =>
                           update(prefs.copyWith(readingRuler: value)),
+                    ),
+                    switchTile(
+                      title: 'Atalhos de teclado',
+                      subtitle:
+                          'F5 recarrega, F1 e Alt+H mostram a ajuda, '
+                          'Alt+1 vai ao conteúdo e Alt+R controla a '
+                          'régua. Desligue se essas teclas conflitam '
+                          'com outro software que você usa; as ações '
+                          'continuam nos botões da tela.',
+                      value: prefs.keyboardShortcutsEnabled,
+                      onChanged: (value) => update(
+                        prefs.copyWith(keyboardShortcutsEnabled: value),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     ExcludeSemantics(
@@ -1527,7 +1676,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       builder: (context, constraints) {
         return SingleChildScrollView(
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight.isFinite
+                  ? constraints.maxHeight
+                  : 0,
+            ),
             child: Center(
               child: Padding(padding: const EdgeInsets.all(24), child: child),
             ),
@@ -1592,12 +1745,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         (_result?.isFromCache ?? false) ||
         (_result?.isOfflineFallback ?? false);
 
-    // Telas cuja raiz remota não rola (home/details: Center/Column)
-    // ganham rolagem do cliente para não cortar com fonte grande. As
-    // demais já são ListView no servidor e não podem aninhar rolagem.
-    final needsClientScroll =
-        widget.screenId == 'home' || widget.screenId == 'details';
-    Widget remote = Form(
+    // Contrato SDUI: a raiz de TODA tela rola sozinha (ListView no
+    // servidor, inclusive home/details e o fallback offline do
+    // cliente). Envolver a tela num SingleChildScrollView do cliente
+    // quebrava home/details com "Vertical viewport was given
+    // unbounded height" (ListView dentro de rolagem) e gerava
+    // milhares de exceções de layout por teste.
+    final Widget remote = Form(
       key: _formKey,
       autovalidateMode: _formAttempted
           ? AutovalidateMode.onUserInteraction
@@ -1613,18 +1767,6 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         ),
       ),
     );
-    if (needsClientScroll) {
-      remote = LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: remote,
-            ),
-          );
-        },
-      );
-    }
 
     return Column(
       children: <Widget>[
@@ -1682,8 +1824,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               _result!.isFromCache
                   ? 'Sem conexão. Mostrando a última versão desta tela '
                         'guardada neste aparelho.'
-                  : 'Sem conexão no momento. Verifique sua internet e '
-                        'toque em Reconectar.',
+                  : 'Sem conexão no momento. Verifique sua internet.',
               style: TextStyle(color: scheme.onSecondaryContainer),
             ),
           ),
@@ -1799,8 +1940,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   final maxSeconds = total.inMilliseconds / 1000.0;
                   final valueSeconds = maxSeconds <= 0
                       ? 0.0
-                      : (_seekDragSeconds ??
-                                position.inMilliseconds / 1000.0)
+                      : (_seekDragSeconds ?? position.inMilliseconds / 1000.0)
                             .clamp(0.0, maxSeconds);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1853,26 +1993,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 runSpacing: 8,
                 children: <Widget>[
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        _seekAudioBy(const Duration(seconds: -10)),
-                    icon: const ExcludeSemantics(
-                      child: Icon(Icons.replay_10),
-                    ),
+                    onPressed: () => _seekAudioBy(const Duration(seconds: -10)),
+                    icon: const ExcludeSemantics(child: Icon(Icons.replay_10)),
                     label: const Text('Voltar 10 segundos'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        _seekAudioBy(const Duration(seconds: 10)),
-                    icon: const ExcludeSemantics(
-                      child: Icon(Icons.forward_10),
-                    ),
+                    onPressed: () => _seekAudioBy(const Duration(seconds: 10)),
+                    icon: const ExcludeSemantics(child: Icon(Icons.forward_10)),
                     label: const Text('Avançar 10 segundos'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _cyclePlaybackSpeed,
-                    icon: const ExcludeSemantics(
-                      child: Icon(Icons.speed),
-                    ),
+                    icon: const ExcludeSemantics(child: Icon(Icons.speed)),
                     label: Text('Velocidade: $_speedLabel'),
                   ),
                   OutlinedButton.icon(

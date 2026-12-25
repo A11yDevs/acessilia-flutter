@@ -517,23 +517,20 @@ import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
-widget root = Padding(
+widget root = ListView(
   padding: [24.0],
-  child: Column(
-    crossAxisAlignment: "start",
-    children: [
+  children: [
       SemanticHeader(text: "Modo Offline"),
       SizedBox(height: 12.0),
       Text(
-        text: "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e toque em Tentar novamente.",
+        text: "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente de novo.",
       ),
       SizedBox(height: 20.0),
       ElevatedButton(
         onPressed: event "refresh" {},
         child: Text(text: "Tentar novamente"),
       ),
-    ],
-  ),
+  ],
 );
 ''',
     );

@@ -13,11 +13,14 @@ class AccessibilityPreferences {
     this.readingRuler = false,
     this.contrastMode = 'normal',
     this.preferredDownloadFormat = 'HTML',
+    this.keyboardShortcutsEnabled = true,
   });
 
   final bool highContrast;
 
-  /// Tamanho base da fonte em px (12–28). Aplicado como fator sobre o tema.
+  /// Tamanho base da fonte em px (12–28). Aplicado como fator do
+  /// textScaler (não só do tema): texto com fontSize explícito da tela
+  /// remota (ex.: metadado de 12px) também respeita a preferência.
   final double fontSize;
 
   /// Usa a fonte OpenDyslexic empacotada em `assets/fonts/`.
@@ -31,6 +34,14 @@ class AccessibilityPreferences {
 
   final String preferredDownloadFormat;
 
+  /// Atalhos de tecla única/combinação do cliente (F5, F1, Alt+1,
+  /// Alt+H, Alt+Seta, Alt+R da régua). Desligável nas preferências
+  /// (WCAG 2.1.4): quem usa comando de voz ou outro software que
+  /// conflita com essas teclas pode desativar; as mesmas ações
+  /// continuam nos botões visíveis da AppBar. Preferência só local
+  /// (o servidor não tem esse campo no contrato).
+  final bool keyboardShortcutsEnabled;
+
   AccessibilityPreferences copyWith({
     bool? highContrast,
     double? fontSize,
@@ -38,6 +49,7 @@ class AccessibilityPreferences {
     bool? readingRuler,
     String? contrastMode,
     String? preferredDownloadFormat,
+    bool? keyboardShortcutsEnabled,
   }) {
     return AccessibilityPreferences(
       highContrast: highContrast ?? this.highContrast,
@@ -47,6 +59,8 @@ class AccessibilityPreferences {
       contrastMode: contrastMode ?? this.contrastMode,
       preferredDownloadFormat:
           preferredDownloadFormat ?? this.preferredDownloadFormat,
+      keyboardShortcutsEnabled:
+          keyboardShortcutsEnabled ?? this.keyboardShortcutsEnabled,
     );
   }
 
@@ -58,7 +72,8 @@ class AccessibilityPreferences {
       other.dyslexiaFont == dyslexiaFont &&
       other.readingRuler == readingRuler &&
       other.contrastMode == contrastMode &&
-      other.preferredDownloadFormat == preferredDownloadFormat;
+      other.preferredDownloadFormat == preferredDownloadFormat &&
+      other.keyboardShortcutsEnabled == keyboardShortcutsEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -68,6 +83,7 @@ class AccessibilityPreferences {
         readingRuler,
         contrastMode,
         preferredDownloadFormat,
+        keyboardShortcutsEnabled,
       );
 }
 

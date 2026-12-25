@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rfw/rfw.dart';
@@ -262,8 +263,7 @@ class AcessiliaFormRegistry {
         return true;
       }
     }
-    return focusFieldContaining('senha') ||
-        focusFieldContaining('password');
+    return focusFieldContaining('senha') || focusFieldContaining('password');
   }
 
   /// Foco no campo de e-mail (por tipo, com o rótulo como reserva;
@@ -304,6 +304,161 @@ class AcessiliaFormScope extends InheritedWidget {
     return registry != oldWidget.registry ||
         onSubmitRequested != oldWidget.onSubmitRequested;
   }
+}
+
+/// `core.widgets` do RFW com o `ListView` substituído.
+///
+/// O ListView do RFW é um `ListView.builder`: os filhos só são
+/// resolvidos durante o layout do sliver, e resolver um filho que lê
+/// `data.*` assina a fonte de dados e chama `setState` num ancestral
+/// no meio do build/layout — "setState() or markNeedsBuild() called
+/// during build" em toda tela SDUI cuja lista usa dados (dashboard,
+/// materiais, cursos...). Aqui os filhos são resolvidos de uma vez,
+/// durante o build, como numa Column: a lista continua rolando igual
+/// (as telas têm dezenas de itens, não milhares) e nenhum filho é
+/// construído durante o layout.
+LocalWidgetLibrary createAcessiliaCoreWidgets() {
+  return LocalWidgetLibrary(<String, LocalWidgetBuilder>{
+    ...createCoreWidgets().widgets,
+    'ListView': (BuildContext context, DataSource source) {
+      return ListView(
+        scrollDirection:
+            ArgumentDecoders.enumValue<Axis>(Axis.values, source, <Object>[
+              'scrollDirection',
+            ]) ??
+            Axis.vertical,
+        reverse: source.v<bool>(<Object>['reverse']) ?? false,
+        primary: source.v<bool>(<Object>['primary']),
+        shrinkWrap: source.v<bool>(<Object>['shrinkWrap']) ?? false,
+        padding: ArgumentDecoders.edgeInsets(source, <Object>['padding']),
+        itemExtent: _rfwNumber(source, <Object>['itemExtent']),
+        prototypeItem: source.optionalChild(<Object>['prototypeItem']),
+        clipBehavior:
+            ArgumentDecoders.enumValue<Clip>(Clip.values, source, <Object>[
+              'clipBehavior',
+            ]) ??
+            Clip.hardEdge,
+        addAutomaticKeepAlives:
+            source.v<bool>(<Object>['addAutomaticKeepAlives']) ?? true,
+        addRepaintBoundaries:
+            source.v<bool>(<Object>['addRepaintBoundaries']) ?? true,
+        addSemanticIndexes:
+            source.v<bool>(<Object>['addSemanticIndexes']) ?? true,
+        cacheExtent: _rfwNumber(source, <Object>['cacheExtent']),
+        semanticChildCount: source.v<int>(<Object>['semanticChildCount']),
+        dragStartBehavior:
+            ArgumentDecoders.enumValue<DragStartBehavior>(
+              DragStartBehavior.values,
+              source,
+              <Object>['dragStartBehavior'],
+            ) ??
+            DragStartBehavior.start,
+        keyboardDismissBehavior:
+            ArgumentDecoders.enumValue<ScrollViewKeyboardDismissBehavior>(
+              ScrollViewKeyboardDismissBehavior.values,
+              source,
+              <Object>['keyboardDismissBehavior'],
+            ) ??
+            ScrollViewKeyboardDismissBehavior.manual,
+        restorationId: source.v<String>(<Object>['restorationId']),
+        children: source.childList(<Object>['children']),
+      );
+    },
+  });
+}
+
+/// `core.material` do RFW com os botões substituídos pelos do
+/// package:flutter/material do app.
+///
+/// Os botões do RFW vêm do package:material_ui, que procura o tema
+/// dele — inexistente aqui — e cai no esquema padrão claro/roxo:
+/// no tema escuro do app, OutlinedButton/TextButton das telas SDUI
+/// ficavam com contraste 2,88:1 (WCAG pede 4,5:1) e fora da marca.
+/// Com os botões do app, eles seguem o tema (claro/escuro/alto
+/// contraste) e ganham o estilo acessível (alvo de 48px e contorno
+/// de foco de 3px).
+LocalWidgetLibrary createAcessiliaMaterialWidgets() {
+  LocalWidgetBuilder button(
+    Widget Function({
+      required VoidCallback? onPressed,
+      required VoidCallback? onLongPress,
+      required bool autofocus,
+      required Clip clipBehavior,
+      required ButtonStyle style,
+      required Widget child,
+    })
+    build,
+  ) {
+    return (BuildContext context, DataSource source) {
+      return build(
+        onPressed: source.voidHandler(<Object>['onPressed']),
+        onLongPress: source.voidHandler(<Object>['onLongPress']),
+        autofocus: source.v<bool>(<Object>['autofocus']) ?? false,
+        clipBehavior:
+            ArgumentDecoders.enumValue<Clip>(Clip.values, source, <Object>[
+              'clipBehavior',
+            ]) ??
+            Clip.none,
+        style: accessibleButtonStyle(context),
+        child: source.child(<Object>['child']),
+      );
+    };
+  }
+
+  return LocalWidgetLibrary(<String, LocalWidgetBuilder>{
+    ...createMaterialWidgets().widgets,
+    'ElevatedButton': button(
+      ({
+        required onPressed,
+        required onLongPress,
+        required autofocus,
+        required clipBehavior,
+        required style,
+        required child,
+      }) => ElevatedButton(
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        autofocus: autofocus,
+        clipBehavior: clipBehavior,
+        style: style,
+        child: child,
+      ),
+    ),
+    'OutlinedButton': button(
+      ({
+        required onPressed,
+        required onLongPress,
+        required autofocus,
+        required clipBehavior,
+        required style,
+        required child,
+      }) => OutlinedButton(
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        autofocus: autofocus,
+        clipBehavior: clipBehavior,
+        style: style,
+        child: child,
+      ),
+    ),
+    'TextButton': button(
+      ({
+        required onPressed,
+        required onLongPress,
+        required autofocus,
+        required clipBehavior,
+        required style,
+        required child,
+      }) => TextButton(
+        onPressed: onPressed,
+        onLongPress: onLongPress,
+        autofocus: autofocus,
+        clipBehavior: clipBehavior,
+        style: style,
+        child: child,
+      ),
+    ),
+  });
 }
 
 /// Biblioteca de widgets de acessibilidade (cabeçalhos, cards, textos).
@@ -377,8 +532,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       // caminho de chaves, nunca v<Object> (asserção do RFW).
       final margin = _edgeInsetsFromSource(source, 'margin');
       final padding =
-          _edgeInsetsFromSource(source, 'padding') ??
-          const EdgeInsets.all(16);
+          _edgeInsetsFromSource(source, 'padding') ?? const EdgeInsets.all(16);
       final content = Padding(
         padding: padding,
         child: source.child(<Object>['child']),
@@ -406,22 +560,29 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
           elevation: elevation,
           margin: margin,
           clipBehavior: Clip.antiAlias,
-          child: Semantics(
-            button: true,
-            label: label,
-            hint: hint,
-            onTap: onTap,
-            // Sem rótulo explícito, os textos internos compõem o nome do
-            // botão (MergeSemantics); com rótulo, eles são excluídos para
-            // não serem lidos de novo fora do botão.
-            child: label != null
-                ? ExcludeSemantics(
-                    child: InkWell(onTap: onTap, child: content),
-                  )
-                : MergeSemantics(
+          // Com rótulo explícito, os textos internos são excluídos para
+          // não serem lidos de novo fora do botão. Sem rótulo, o nome
+          // vem do texto interno: `container: true` (o mesmo padrão do
+          // ButtonStyleButton) funde nome, papel de botão, foco e ação
+          // de toque num nó só. MergeSemantics aqui duplicava: o nó
+          // focável do InkWell não funde e sobrava um segundo nó com o
+          // mesmo nome, sem papel de botão.
+          child: label != null
+              ? Semantics(
+                  button: true,
+                  label: label,
+                  hint: hint,
+                  onTap: onTap,
+                  child: ExcludeSemantics(
                     child: InkWell(onTap: onTap, child: content),
                   ),
-          ),
+                )
+              : Semantics(
+                  container: true,
+                  button: true,
+                  hint: hint,
+                  child: InkWell(onTap: onTap, child: content),
+                ),
         ),
       );
     },
@@ -443,8 +604,11 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       Widget tile = ListTile(
         title: Text(title),
         subtitle: subtitle != null ? Text(subtitle) : null,
-        leading: leading,
-        trailing: trailing,
+        // Ícones laterais são decorativos: quem nomeia o item é o
+        // título/subtítulo. Sem excluir, um Icon cru da tela remota
+        // (ex.: notificações) entra na árvore sem nome.
+        leading: leading == null ? null : ExcludeSemantics(child: leading),
+        trailing: trailing == null ? null : ExcludeSemantics(child: trailing),
         onTap: enabled ? onTap : null,
         enabled: enabled,
         selected: selected,
@@ -622,8 +786,13 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
         suffixIcon: source.optionalChild(<Object>['suffixIcon']),
       );
     },
-    // Interruptor: o SwitchListTile já anuncia título, subtítulo e estado
-    // ligado/desligado; não envolver em Semantics duplicado.
+    // Interruptor: UM nó semântico com título, subtítulo, estado
+    // ligado/desligado e ação de toque. O SwitchListTile sozinho
+    // deixava dois nós (o tile rotulado e o Switch sem nome, porque o
+    // nó focável do Switch não funde no MergeSemantics dele), então a
+    // semântica interna é excluída e o nó único fica aqui fora —
+    // mesmo padrão do card clicável com rótulo. O foco de teclado e o
+    // Enter/Espaço continuam no tile.
     'AccessibleSwitchTile': (BuildContext context, DataSource source) {
       final title = source.v<String>(<Object>['title']) ?? '';
       final subtitle = source.v<String>(<Object>['subtitle']);
@@ -639,32 +808,43 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       // SwitchListTile não tem mais `focusColor` (removido no Flutter
       // atual): o foco de teclado aparece pelo overlayColor no estado
       // focused + contorno forte do VisibleFocusOutline.
-      return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: VisibleFocusOutline(
-          borderRadius: BorderRadius.circular(8),
-          child: SwitchListTile(
-            title: Text(title),
-            subtitle: subtitle != null ? Text(subtitle) : null,
-            value: value,
-            onChanged: enabled ? onChanged : null,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 8,
-            ),
-            dense: false,
-            overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-              if (states.contains(WidgetState.focused)) {
-                return scheme.primary.withValues(alpha: 0.22);
-              }
-              if (states.contains(WidgetState.hovered)) {
-                return scheme.primary.withValues(alpha: 0.08);
-              }
-              return null;
-            }),
-            hoverColor: scheme.primary.withValues(alpha: 0.08),
-            shape: RoundedRectangleBorder(
+      return Semantics(
+        container: true,
+        label: subtitle == null || subtitle.isEmpty
+            ? title
+            : '$title\n$subtitle',
+        toggled: value,
+        enabled: enabled,
+        onTap: enabled && onChanged != null ? () => onChanged(!value) : null,
+        child: ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: VisibleFocusOutline(
               borderRadius: BorderRadius.circular(8),
+              child: SwitchListTile(
+                title: Text(title),
+                subtitle: subtitle != null ? Text(subtitle) : null,
+                value: value,
+                onChanged: enabled ? onChanged : null,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                dense: false,
+                overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+                  if (states.contains(WidgetState.focused)) {
+                    return scheme.primary.withValues(alpha: 0.22);
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return scheme.primary.withValues(alpha: 0.08);
+                  }
+                  return null;
+                }),
+                hoverColor: scheme.primary.withValues(alpha: 0.08),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
             ),
           ),
         ),
@@ -816,6 +996,10 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
   /// campo ou tentou enviar). Antes disso, campo obrigatório vazio
   /// NÃO é anunciado como inválido: aria-invalid só com erro visível.
   bool _errorVisible = false;
+
+  /// Senha visível a pedido da pessoa ("Mostrar senha", como na web).
+  /// Começa oculta; alternar não muda o valor nem tira o foco do campo.
+  bool _passwordVisible = false;
   final FocusNode _focusNode = FocusNode();
   AcessiliaFormRegistry? _registry;
   late final AcessiliaFormFieldRegistration _registration;
@@ -996,19 +1180,41 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     final scheme = Theme.of(context).colorScheme;
     // Erro exibido agora: o que a tela mandou (errorText) ou a
     // validação local depois que a pessoa interagiu/tentou enviar.
+    // Mesma prioridade do visual: o erro da validação local (quando
+    // já visível) sobrescreve o que a tela mandou, como o
+    // TextFormField faz com o decoration.error.
     final displayedError =
-        widget.errorText ??
-        (_errorVisible ? _validate(_controller.text) : null);
+        (_errorVisible ? _validate(_controller.text) : null) ??
+        widget.errorText;
     final hasError = displayedError != null && displayedError.isNotEmpty;
     // Obrigatório e inválido também como estado programático
     // (aria-required / aria-invalid), não só no texto do rótulo e do
     // erro: é o que o leitor de tela anuncia ao focar o campo. As
     // propriedades fundem no nó do próprio campo (sem container),
     // junto de rótulo e isTextField.
+    // Erro visual fora da semântica: com `errorText` o InputDecorator
+    // anuncia o erro DUAS vezes (hint do campo + nó liveRegion do
+    // texto abaixo). Aqui o texto visível é excluído e o erro entra
+    // uma vez só, como hint do próprio campo (abaixo), associado a
+    // ele como o aria-describedby da web. Ao enviar, o foco vai para
+    // o primeiro campo inválido e o leitor anuncia rótulo + erro.
+    Widget? errorWidget;
+    if (widget.errorText != null && widget.errorText!.isNotEmpty) {
+      errorWidget = ExcludeSemantics(
+        child: Text(
+          widget.errorText!,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.error),
+        ),
+      );
+    }
     return Semantics(
       // API atual: isRequired é bool? (não ui.Tristate); validationResult
       // continua sendo o enum ui.SemanticsValidationResult.
       isRequired: widget.required,
+      hint: hasError ? displayedError : null,
       validationResult: hasError
           ? ui.SemanticsValidationResult.invalid
           : ui.SemanticsValidationResult.none,
@@ -1017,7 +1223,7 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
         child: TextFormField(
           controller: _controller,
           focusNode: _focusNode,
-          obscureText: _isPassword,
+          obscureText: _isPassword && !_passwordVisible,
           maxLines: _isPassword ? 1 : widget.maxLines,
           enabled: widget.enabled,
           keyboardType: keyboardType,
@@ -1037,21 +1243,67 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
             hintText: widget.hint,
             helperText: widget.helperText,
             helperMaxLines: 3,
-            errorText: widget.errorText,
-            errorMaxLines: 3,
+            // Sem errorText (ver errorWidget acima): o erro do
+            // servidor e o da validação local entram pelo mesmo
+            // caminho visual excluído da semântica.
+            error: errorWidget,
             border: const OutlineInputBorder(),
             // Foco de teclado inconfundível também no campo.
             focusedBorder: OutlineInputBorder(
               borderSide: BorderSide(color: scheme.primary, width: 3),
             ),
             prefixIcon: widget.prefixIcon,
-            suffixIcon: widget.suffixIcon,
+            // Campo de senha ganha "Mostrar/Ocultar senha" do cliente
+            // (consistente com o checkbox da web), mesmo que a tela
+            // remota não mande sufixo. Rótulo textual via tooltip,
+            // estado anunciado pela troca do rótulo, alvo de 48px e
+            // foco visível pelo tema de IconButton. Se a tela mandar
+            // um sufixo próprio, ele continua ao lado do alternador.
+            suffixIcon: _isPassword
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (widget.suffixIcon != null) widget.suffixIcon!,
+                      IconButton(
+                        tooltip: _passwordVisible
+                            ? 'Ocultar senha'
+                            : 'Mostrar senha',
+                        icon: ExcludeSemantics(
+                          child: Icon(
+                            _passwordVisible
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: widget.enabled
+                            ? () => setState(
+                                () => _passwordVisible = !_passwordVisible,
+                              )
+                            : null,
+                      ),
+                    ],
+                  )
+                : widget.suffixIcon,
             filled: true,
             fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
           ),
           onChanged: _handleChanged,
           onFieldSubmitted: _handleSubmitted,
           validator: _formValidator,
+          errorBuilder: (BuildContext context, String errorText) =>
+              ExcludeSemantics(
+                child: Text(
+                  errorText,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
         ),
       ),
     );
@@ -1125,30 +1377,34 @@ class _AccessibleSliderState extends State<_AccessibleSlider> {
                   ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
-        Semantics(
-          label: widget.label.isEmpty ? null : widget.label,
-          // Mesmo contorno forte de foco dos botões (3px): o Slider só
-          // tinge a trilha/thumb e o foco de teclado sumia.
-          child: VisibleFocusOutline(
-            borderRadius: BorderRadius.circular(8),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Slider(
-                value: _value,
-                min: widget.min,
-                max: widget.max,
-                divisions: widget.divisions,
-                label: valueText,
-                semanticFormatterCallback: _valueText,
-                onChangeStart: (_) => _dragging = true,
-                onChangeEnd: (_) => _dragging = false,
-                onChanged: widget.enabled && widget.onChanged != null
-                    ? (next) {
-                        setState(() => _value = next);
-                        widget.onChanged!(next);
-                      }
-                    : null,
-              ),
+        // Nome acessível pelo próprio Slider: o `label` dele é o
+        // rótulo semântico do nó do slider (e o texto do balão ao
+        // arrastar). Envolver em Semantics(label:) criava um nó de
+        // texto solto ao lado de um slider sem nome, e
+        // MergeSemantics duplicava o valor. "Nome: valor" no label +
+        // valor formatado no semanticFormatterCallback anunciam
+        // nome, papel de slider e valor num nó só.
+        VisibleFocusOutline(
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Slider(
+              value: _value,
+              min: widget.min,
+              max: widget.max,
+              divisions: widget.divisions,
+              label: widget.label.isEmpty
+                  ? valueText
+                  : '${widget.label}: $valueText',
+              semanticFormatterCallback: _valueText,
+              onChangeStart: (_) => _dragging = true,
+              onChangeEnd: (_) => _dragging = false,
+              onChanged: widget.enabled && widget.onChanged != null
+                  ? (next) {
+                      setState(() => _value = next);
+                      widget.onChanged!(next);
+                    }
+                  : null,
             ),
           ),
         ),

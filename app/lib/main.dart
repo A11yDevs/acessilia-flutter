@@ -55,6 +55,8 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         contrastMode: prefs.getString('contrastMode') ?? 'normal',
         preferredDownloadFormat:
             prefs.getString('preferredDownloadFormat') ?? 'HTML',
+        keyboardShortcutsEnabled:
+            prefs.getBool('keyboardShortcutsEnabled') ?? true,
       );
       _userId = prefs.getString('acessilia_user_id');
     });
@@ -92,6 +94,10 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     await prefs.setString(
       'preferredDownloadFormat',
       _preferences.preferredDownloadFormat,
+    );
+    await prefs.setBool(
+      'keyboardShortcutsEnabled',
+      _preferences.keyboardShortcutsEnabled,
     );
   }
 
@@ -144,9 +150,25 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
       // A régua envolve o Navigator inteiro (builder), não só a home:
       // continua valendo nas telas navegadas e em diálogos.
       builder: (context, child) {
-        return ReadingRulerOverlay(
-          enabled: prefs.readingRuler,
-          child: child ?? const SizedBox.shrink(),
+        // Tamanho da fonte como textScaler, não como fator do tema:
+        // assim TODO texto escala com a preferência, inclusive o que a
+        // tela remota manda com fontSize explícito (metadado de 12px
+        // nas notificações/avaliações ignorava a preferência quando a
+        // escala vivia só no TextTheme). O scaler do sistema continua
+        // valendo por cima (composto, não substituído).
+        final mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: _PreferenceTextScaler(
+              system: mediaQuery.textScaler,
+              factor: prefs.fontSize / 16.0,
+            ),
+          ),
+          child: ReadingRulerOverlay(
+            enabled: prefs.readingRuler,
+            shortcutsEnabled: prefs.keyboardShortcutsEnabled,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: RfwScreenPage(
@@ -170,9 +192,10 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     // OpenDyslexic empacotada em assets/fonts/ e declarada no pubspec.yaml.
     final baseTextTheme =
         isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
+    // Sem fontSizeFactor aqui: o tamanho vem do textScaler no builder
+    // (ver acima), para alcançar também fontSize explícito da tela.
     final scaledTextTheme = baseTextTheme.apply(
       fontFamily: prefs.dyslexiaFont ? 'OpenDyslexic' : null,
-      fontSizeFactor: prefs.fontSize / 16.0,
     );
     // TextTheme.apply não tem fontWeightDelta (só TextStyle.apply tem):
     // o negrito do sistema operacional é aplicado estilo a estilo.
@@ -353,6 +376,34 @@ ButtonStyle accessibleButtonStyleForScheme(
   );
 }
 
+/// textScaler que compõe a preferência de tamanho da fonte do app
+/// com o scaler do sistema operacional: primeiro o tamanho nominal é
+/// multiplicado pelo fator da preferência (fontSize/16) e depois o
+/// sistema aplica a própria escala (que pode ser não linear).
+/// É isso que faz texto com fontSize explícito da tela remota
+/// (metadado de 12px) respeitar a preferência, não só o tema.
+class _PreferenceTextScaler extends TextScaler {
+  const _PreferenceTextScaler({required this.system, required this.factor});
+
+  final TextScaler system;
+  final double factor;
+
+  @override
+  double scale(double fontSize) => system.scale(fontSize * factor);
+
+  @override
+  double get textScaleFactor => system.textScaleFactor * factor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PreferenceTextScaler &&
+      other.system == system &&
+      other.factor == factor;
+
+  @override
+  int get hashCode => Object.hash(system, factor);
+}
+
 /// Régua de leitura: linha guia horizontal controlável por mouse, toque E
 /// teclado, sem roubar foco nem criar parada de Tab.
 ///
@@ -366,10 +417,16 @@ class ReadingRulerOverlay extends StatefulWidget {
     super.key,
     required this.enabled,
     required this.child,
+    this.shortcutsEnabled = true,
   });
 
   final bool enabled;
   final Widget child;
+
+  /// Atalhos Alt+R/setas/Home/End desligáveis nas preferências
+  /// (WCAG 2.1.4). Desligados, a régua continua seguindo o foco e
+  /// pode ser arrastada com mouse/toque.
+  final bool shortcutsEnabled;
 
   @override
   State<ReadingRulerOverlay> createState() => _ReadingRulerOverlayState();
@@ -440,6 +497,10 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
+    if (!widget.shortcutsEnabled) {
+      // Sem Shortcuts: nenhuma tecla é interceptada (2.1.4).
+      return _buildRulerStack(context);
+    }
 
     // Shortcuts/Actions não criam nó de foco: os atalhos são resolvidos a
     // partir do elemento focado, sem autofocus e sem parada de Tab extra.
@@ -482,44 +543,48 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
             },
           ),
         },
-        child: Stack(
-          children: <Widget>[
-            widget.child,
-            if (_showRuler)
-              Positioned.fill(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final height = constraints.maxHeight;
-                    // Listener (não GestureDetector): não disputa a arena de
-                    // gestos, então rolagem e cliques sob a régua continuam
-                    // funcionando; arrastar com botão/toque pressionado
-                    // move a régua.
-                    return Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerMove: (event) {
-                        if (height <= 0 || event.buttons == 0) return;
-                        setState(() {
-                          _rulerFraction =
-                              (_rulerFraction + event.delta.dy / height)
-                                  .clamp(0.0, 1.0);
-                        });
-                      },
-                      child: ExcludeSemantics(
-                        child: CustomPaint(
-                          painter: _ReadingRulerPainter(
-                            rulerY: _rulerFraction * height,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
+        child: _buildRulerStack(context),
       ),
+    );
+  }
+
+  Widget _buildRulerStack(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        widget.child,
+        if (_showRuler)
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final height = constraints.maxHeight;
+                // Listener (não GestureDetector): não disputa a arena de
+                // gestos, então rolagem e cliques sob a régua continuam
+                // funcionando; arrastar com botão/toque pressionado
+                // move a régua.
+                return Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerMove: (event) {
+                    if (height <= 0 || event.buttons == 0) return;
+                    setState(() {
+                      _rulerFraction =
+                          (_rulerFraction + event.delta.dy / height)
+                              .clamp(0.0, 1.0);
+                    });
+                  },
+                  child: ExcludeSemantics(
+                    child: CustomPaint(
+                      painter: _ReadingRulerPainter(
+                        rulerY: _rulerFraction * height,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     );
   }
 }
