@@ -31,6 +31,7 @@ import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
 import '../integrations/bot_acess/bot_acess_client.dart';
 import '../integrations/bot_acess/bot_acess_service.dart';
+import '../web/accessible_pages.dart';
 
 /// Especificação OpenAPI carregada do arquivo lib/src/data/openapi.json.
 final Map<String, dynamic> openApiSpec =
@@ -45,47 +46,17 @@ String? _stringValue(Map<String, dynamic> data, String key) {
   return value is String ? value : null;
 }
 
-/// Base path the browser sees in front of the routed path, e.g. `/app`
-/// in production (`https://www.acessilia3.inf.ufg.br/app/login`).
-///
-/// Two deployments are covered:
-/// * the prefix reaches this server and `pathPrefixRewrite` strips it
-///   from [Request.url] while [Request.requestedUri] keeps it, so the
-///   prefix is the difference between the two paths;
-/// * a reverse proxy strips the prefix before forwarding and reports
-///   it in `X-Forwarded-Prefix`.
-///
-/// Returns `''` when no prefix is detectable (plain localhost, or a
-/// stripping proxy that sends no header).
-String _requestBasePath(Request request) {
-  final forwarded = request.headers['x-forwarded-prefix']?.trim() ?? '';
-  if (forwarded.startsWith('/') &&
-      !forwarded.startsWith('//') &&
-      RegExp(r'^/[A-Za-z0-9._~/-]*$').hasMatch(forwarded)) {
-    return forwarded.replaceAll(RegExp(r'/+$'), '');
-  }
-  final requestedPath = request.requestedUri.path;
-  final routedPath = request.url.path;
-  if (routedPath.isNotEmpty && requestedPath.endsWith('/$routedPath')) {
-    return requestedPath.substring(
-      0,
-      requestedPath.length - routedPath.length - 1,
-    );
-  }
-  return '';
-}
+/// URL of the web login page as the browser must resolve it
+/// (see `siblingPageUrl` in web/accessible_pages.dart: absolute
+/// under a detected `/app` prefix, relative otherwise, so it never
+/// escapes the deployment prefix).
+String _loginUrl(Request request, [String query = '']) =>
+    loginPageUrl(request, query);
 
-/// URL of the web login page as the browser must resolve it.
-///
-/// With a detected base path the URL is absolute under that prefix
-/// (`/app/login`); without one it stays relative (`login`), which the
-/// browser resolves against the current page URL — so it also works
-/// behind a proxy that strips `/app` without telling us, where an
-/// absolute `/login` would escape the prefix and 404.
-String _loginUrl(Request request, [String query = '']) {
-  final basePath = _requestBasePath(request);
-  return basePath.isEmpty ? 'login$query' : '$basePath/login$query';
-}
+/// URL of another browser page (e.g. password recovery), resolved
+/// the same way as [_loginUrl].
+String _siblingUrl(Request request, String page) =>
+    siblingPageUrl(request, page);
 
 /// Parses an id that may arrive as int or as a form string ("3").
 int? _intValue(Map<String, dynamic> data, String key) {
@@ -132,8 +103,7 @@ List<String> _roleCodesValue(Map<String, dynamic> data) {
   final seen = <String>{};
   return [
     for (final value in values)
-      if (value.toString().trim().isNotEmpty &&
-          seen.add(normalize(value)))
+      if (value.toString().trim().isNotEmpty && seen.add(normalize(value)))
         normalize(value),
   ];
 }
@@ -236,10 +206,6 @@ Router createSduiRouter({
     users: users,
     materials: materials,
   );
-  final materialDownload = MaterialDownloadService(
-    users: users,
-    materials: materials,
-  );
   final reviewService = ReviewService(
     users: users,
     reviews: reviews,
@@ -289,6 +255,12 @@ Router createSduiRouter({
     materials: materials,
     botAcessClient: botAcessClient,
     uploadDir: 'uploads',
+  );
+  final materialDownload = MaterialDownloadService(
+    users: users,
+    materials: materials,
+    processedDocuments: processedDocumentService,
+    tts: ttsService,
   );
 
   /// Helper para dividir HTML em chunks de texto para TTS (portado do JSON store).
@@ -359,9 +331,12 @@ Router createSduiRouter({
       );
     } on ArgumentError catch (e) {
       return _jsonResponse(400, <String, dynamic>{'error': e.message});
-    } catch (e) {
+    } on StateError catch (e) {
+      // Mensagens do serviço de TTS são pt-BR e seguras (sem caminho).
+      return _jsonResponse(503, <String, dynamic>{'error': e.message});
+    } catch (_) {
       return _jsonResponse(500, <String, dynamic>{
-        'error': 'Falha ao sintetizar áudio: $e',
+        'error': 'Não foi possível sintetizar o áudio agora.',
       });
     }
   }
@@ -684,8 +659,7 @@ Router createSduiRouter({
           // Menu mirrors each screen's own permission check in this
           // switch: the dashboard only offers screens the signed-in
           // user can actually open (no dead-end forbidden entries).
-          bool canAnyOf(List<String> permissions) =>
-              permissions.any(user.can);
+          bool canAnyOf(List<String> permissions) => permissions.any(user.can);
           Map<String, Object> menuEntry(String screenId, String label) =>
               <String, Object>{'screenId': screenId, 'label': label};
           final menuItems = <Map<String, Object>>[
@@ -732,10 +706,7 @@ Router createSduiRouter({
             if (user.can('auditoria.visualizar'))
               menuEntry('admin_audit_logs', 'Logs de Auditoria'),
             if (user.can('processing_jobs.gerenciar'))
-              menuEntry(
-                'admin_processing_jobs',
-                'Processamentos de Materiais',
-              ),
+              menuEntry('admin_processing_jobs', 'Processamentos de Materiais'),
             if (user.can('auditoria.visualizar'))
               menuEntry('admin_backups', 'Backups do Sistema'),
             if (user.can('configuracoes.gerenciar'))
@@ -1641,11 +1612,11 @@ Router createSduiRouter({
       final describedBy = errorField == null || errorField == field
           ? ' aria-describedby="login-error"'
           : '';
-      // No-JS fallback: focus the wrong field (or the first field for
-      // the generic error). With JS, the script below moves focus to
-      // the error summary itself.
-      final autofocus = (errorField ?? 'email') == field ? ' autofocus' : '';
-      return '$invalid$describedBy$autofocus';
+      // Single focus target on error: the script below moves focus
+      // to the error summary itself. No `autofocus` on a field as
+      // well — two competing focus moves make screen readers
+      // announce the error twice / land in the wrong place.
+      return '$invalid$describedBy';
     }
 
     return Response.ok(
@@ -1668,8 +1639,14 @@ Router createSduiRouter({
       color: #fff; font-weight: 600; cursor: pointer; }
     /* #b45309 on the white card is 5.02:1 (WCAG 1.4.11 needs 3:1);
        the previous pale amber outline was only 1.64:1. */
-    button:focus-visible, input:focus-visible { outline: 3px solid #b45309;
-      outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 3px solid #b45309; outline-offset: 2px; }
+    .show-password { display: flex; align-items: center; gap: .5rem;
+      margin: 0 0 1rem; }
+    .show-password input { width: auto; margin: 0; }
+    .show-password label { width: auto; }
+    .recovery { margin: 1rem 0 0; }
+    a { color: #0b5cad; }
   </style>
 </head>
 <body>
@@ -1682,10 +1659,64 @@ Router createSduiRouter({
       <label for="password">Senha</label>
       <input id="password" name="password" type="password"
         autocomplete="current-password" required${fieldAttrs('password')}>
+      <div class="show-password">
+        <input id="show-password" type="checkbox">
+        <label for="show-password">Mostrar senha</label>
+      </div>
       <button type="submit">Entrar</button>
     </form>
+    <p class="recovery"><a href="${_siblingUrl(request, 'recuperar-senha')}">Esqueci minha senha</a></p>
   </main>
+  <script>
+    document.getElementById('show-password')
+      .addEventListener('change', function () {
+        document.getElementById('password').type =
+          this.checked ? 'text' : 'password';
+      });
+  </script>
 ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</script>\n' : ''}</body>
+</html>''',
+      headers: const {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    );
+  });
+
+  // Password recovery: there is no self-service reset (no e-mail
+  // flow); an administrator resets the password. Say so honestly
+  // instead of linking to a dead end.
+  router.get('/recuperar-senha', (Request request) {
+    return Response.ok(
+      '''<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recuperar senha — Acessília</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f7f7f5;
+      color: #1b1b1b; display: grid; place-items: center;
+      min-height: 100vh; margin: 0; }
+    main { background: #fff; padding: 2rem; border-radius: .75rem;
+      max-width: 32rem; width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,.08); line-height: 1.6; }
+    a { color: #0b5cad; }
+    a:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Esqueci minha senha</h1>
+    <p>A Acessília ainda não tem recuperação de senha automática
+      por e-mail. Para redefinir a sua senha, peça ajuda à
+      administração do sistema ou à coordenação do seu curso,
+      informando o seu e-mail institucional. Depois da redefinição,
+      você recebe uma senha temporária e pode entrar normalmente.</p>
+    <p><a href="${_loginUrl(request)}">Voltar para a página de entrada</a></p>
+  </main>
+</body>
 </html>''',
       headers: const {
         'content-type': 'text/html; charset=utf-8',
@@ -2321,9 +2352,12 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       );
     } on ArgumentError catch (e) {
       return _jsonResponse(400, <String, dynamic>{'error': e.message});
-    } catch (e) {
+    } on StateError catch (e) {
+      // Mensagens do serviço de TTS são pt-BR e seguras (sem caminho).
+      return _jsonResponse(503, <String, dynamic>{'error': e.message});
+    } catch (_) {
       return _jsonResponse(500, <String, dynamic>{
-        'error': 'Falha ao sintetizar áudio: $e',
+        'error': 'Não foi possível sintetizar o áudio agora.',
       });
     }
   });
@@ -4152,24 +4186,40 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         materialId,
         format,
       );
+      // ASCII fallback + RFC 5987 UTF-8 name (titles have accents);
+      // a raw non-ASCII header value can break the download.
+      final asciiName = filename.replaceAll(RegExp(r'[^\x20-\x7E]'), '_');
       return Response.ok(
         bytes,
         headers: {
           'content-type': format.contentType,
-          'content-disposition': 'attachment; filename="$filename"',
+          'content-disposition':
+              'attachment; filename="$asciiName"; '
+              "filename*=UTF-8''${Uri.encodeComponent(filename)}",
         },
       );
-    } on UnsupportedError catch (e) {
-      return _jsonResponse(501, {
+    } on DownloadUnavailableException catch (e) {
+      return _jsonResponse(503, {
         'success': false,
-        'error': 'not_implemented',
+        'error': 'format_unavailable',
         'message': e.message,
       });
-    } catch (e) {
+    } on StateError catch (e) {
+      // StateError messages from the download service are pt-BR and
+      // user-safe (no internal paths).
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_available',
+        'message': e.message,
+      });
+    } catch (_) {
+      // Never echo the exception: it can carry internal paths.
       return _jsonResponse(500, {
         'success': false,
         'error': 'internal_error',
-        'message': 'Erro ao gerar download: $e',
+        'message':
+            'Não foi possível gerar o download agora. '
+            'Tente novamente em instantes.',
       });
     }
   });
@@ -6252,6 +6302,27 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 </html>''',
       headers: const {'content-type': 'text/html; charset=utf-8'},
     );
+  });
+
+  // Catch-all 404. Browser navigations — the site root under the
+  // prefix (`/app`, `/app/`), `/login/` with a trailing slash, any
+  // unknown page — get an accessible pt-BR page with links home and
+  // to the login, never shelf_router's bare "Route not found".
+  // Unknown API routes keep the JSON contract.
+  Response notFound(Request request) {
+    if (request.url.path.startsWith('api/')) {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Recurso não encontrado.',
+      });
+    }
+    return notFoundPageResponse(request);
+  }
+
+  router.all('/', notFound);
+  router.all('/<path|.*>', (Request request, String path) {
+    return notFound(request);
   });
 
   return router;

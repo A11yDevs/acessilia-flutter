@@ -263,7 +263,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             'nas preferências).\n'
             'Alt+Seta para cima/baixo: mover a régua de leitura '
             '(com Shift, passo maior).\n'
-            'Alt+Home / Alt+End: régua para o topo ou fim da tela.',
+            'Alt+Home / Alt+End: régua para o topo ou fim da tela.\n'
+            '\n'
+            'Precisa de ajuda?\n'
+            'Depois de entrar na sua conta, use Solicitações de '
+            'Acessibilidade no menu principal para pedir ajuda com um '
+            'material. Se não conseguir entrar na conta, procure a '
+            'equipe de acessibilidade da sua instituição.',
           ),
         ),
         actions: <Widget>[
@@ -369,17 +375,36 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// [assertive] mantém o aviso mais tempo na tela. Com
   /// [focusContent], o foco também volta ao conteúdo principal
   /// (sucesso/erro de envio), sem anúncio extra do título.
+  ///
+  /// Tempo ajustável (WCAG 2.2.1): toda mensagem tem a ação "Manter",
+  /// que a fixa na tela até a pessoa fechar no ícone de fechar — quem
+  /// lê devagar ou navega por Tab/leitor de tela não perde o aviso.
+  /// `persist: false` é explícito porque, no Flutter atual, SnackBar
+  /// com ação já nasce persistente; aqui quem decide manter é a
+  /// pessoa. Mensagem nova substitui a anterior em vez de enfileirar
+  /// atrás de uma mantida.
   void _showMessage(
     String message, {
     bool assertive = false,
     bool focusContent = false,
+    bool keepOpen = false,
   }) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
       SnackBar(
         content: Semantics(liveRegion: true, child: Text(message)),
         duration: Duration(seconds: assertive ? 10 : 6),
+        persist: keepOpen,
         showCloseIcon: true,
+        action: keepOpen
+            ? null
+            : SnackBarAction(
+                label: 'Manter',
+                onPressed: () =>
+                    _showMessage(message, assertive: assertive, keepOpen: true),
+              ),
       ),
     );
     if (focusContent) {
@@ -827,6 +852,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       await _handleLogout();
       return;
     }
+    // Remover função de um usuário é destrutivo: confirmar antes de
+    // enviar, com Cancelar focado (Enter acidental não remove).
+    if (Uri.tryParse(endpoint)?.path ==
+        '/api/v1/admin/user-roles/remove') {
+      final confirmed = await _confirmRoleRemoval();
+      if (!confirmed || !mounted) return;
+    }
     // Nenhum envio sai com campo inválido: erro no campo, anúncio do
     // resumo e foco no primeiro campo com erro.
     if (!_validateFormBeforeSubmit()) return;
@@ -934,6 +966,38 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     } finally {
       _setSubmitting(false);
     }
+  }
+
+  /// Confirmação da remoção de função: título como cabeçalho, efeito
+  /// explicado em texto e Cancelar como ação focada ao abrir.
+  Future<bool> _confirmRoleRemoval() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: const Text('Remover função?'),
+        ),
+        content: const Text(
+          'A função será removida deste usuário e ele perderá o acesso '
+          'correspondente. Você poderá adicionar a função de novo '
+          'depois, se necessário.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remover função'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   Future<void> _submitPreferences(ApiService api) async {
@@ -1412,16 +1476,20 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                     ),
                     Semantics(
                       label: 'Tamanho da fonte',
-                      child: Slider(
-                        value: prefs.fontSize,
-                        min: 12,
-                        max: 28,
-                        divisions: 16,
-                        label: '${prefs.fontSize.round()}px',
-                        semanticFormatterCallback: (value) =>
-                            '${value.round()}px',
-                        onChanged: (value) =>
-                            update(prefs.copyWith(fontSize: value)),
+                      // Contorno de foco forte igual ao dos botões.
+                      child: VisibleFocusOutline(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Slider(
+                          value: prefs.fontSize,
+                          min: 12,
+                          max: 28,
+                          divisions: 16,
+                          label: '${prefs.fontSize.round()}px',
+                          semanticFormatterCallback: (value) =>
+                              '${value.round()}px',
+                          onChanged: (value) =>
+                              update(prefs.copyWith(fontSize: value)),
+                        ),
                       ),
                     ),
                   ],
@@ -1745,31 +1813,35 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       ),
                       Semantics(
                         label: 'Posição do áudio',
-                        child: Slider(
-                          value: valueSeconds,
-                          min: 0,
-                          max: maxSeconds <= 0 ? 1 : maxSeconds,
-                          semanticFormatterCallback: (value) {
-                            final at = Duration(
-                              milliseconds: (value * 1000).round(),
-                            );
-                            return '${_formatAudioTime(at)} de '
-                                '${_formatAudioTime(total)}';
-                          },
-                          onChanged: maxSeconds <= 0
-                              ? null
-                              : (value) =>
-                                    setState(() => _seekDragSeconds = value),
-                          onChangeEnd: maxSeconds <= 0
-                              ? null
-                              : (value) {
-                                  setState(() => _seekDragSeconds = null);
-                                  _seekAudio(
-                                    Duration(
-                                      milliseconds: (value * 1000).round(),
-                                    ),
-                                  );
-                                },
+                        // Contorno de foco forte igual ao dos botões.
+                        child: VisibleFocusOutline(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Slider(
+                            value: valueSeconds,
+                            min: 0,
+                            max: maxSeconds <= 0 ? 1 : maxSeconds,
+                            semanticFormatterCallback: (value) {
+                              final at = Duration(
+                                milliseconds: (value * 1000).round(),
+                              );
+                              return '${_formatAudioTime(at)} de '
+                                  '${_formatAudioTime(total)}';
+                            },
+                            onChanged: maxSeconds <= 0
+                                ? null
+                                : (value) =>
+                                      setState(() => _seekDragSeconds = value),
+                            onChangeEnd: maxSeconds <= 0
+                                ? null
+                                : (value) {
+                                    setState(() => _seekDragSeconds = null);
+                                    _seekAudio(
+                                      Duration(
+                                        milliseconds: (value * 1000).round(),
+                                      ),
+                                    );
+                                  },
+                          ),
                         ),
                       ),
                     ],

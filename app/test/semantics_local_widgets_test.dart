@@ -332,6 +332,55 @@ widget root = AccessibleCard(
       expect(node.hasAction(SemanticsAction.tap), isTrue);
     });
 
+    // Regressão do 4º re-julgamento: margin/padding/style são valores
+    // compostos e NÃO podem ser lidos com v<Object>/v<Map> (asserção do
+    // RFW derrubava toda tela com card). Número, lista e mapa valem.
+    testWidgets('card aceita margin/padding compostos e texto com style', (
+      WidgetTester tester,
+    ) async {
+      await _pumpRfw(tester, '''
+$_imports
+widget root = Column(children: [
+  AccessibleCard(
+    margin: 8.0,
+    padding: [20.0, 10.0],
+    child: Text(text: "Card um"),
+  ),
+  AccessibleCard(
+    margin: {left: 4.0, top: 6.0, right: 4.0, bottom: 6.0},
+    padding: [12.0],
+    child: Text(text: "Card dois"),
+  ),
+  AccessibleText(
+    text: "Destaque",
+    style: {fontSize: 20.0, fontWeight: "w600", color: "#0B57D0"},
+  ),
+]);
+''');
+
+      expect(tester.takeException(), isNull);
+      final cards = tester.widgetList<Card>(find.byType(Card)).toList();
+      expect(cards, hasLength(2));
+      expect(cards[0].margin, const EdgeInsets.all(8));
+      expect(
+        cards[1].margin,
+        const EdgeInsets.fromLTRB(4, 6, 4, 6),
+      );
+      final paddings = tester
+          .widgetList<Padding>(find.byType(Padding))
+          .map((padding) => padding.padding)
+          .toList();
+      expect(
+        paddings,
+        contains(const EdgeInsets.symmetric(horizontal: 20, vertical: 10)),
+      );
+      expect(paddings, contains(const EdgeInsets.all(12)));
+      final destaque = tester.widget<Text>(find.text('Destaque'));
+      expect(destaque.style?.fontSize, 20);
+      expect(destaque.style?.fontWeight, FontWeight.w600);
+      expect(destaque.style?.color, const Color(0xFF0B57D0));
+    });
+
     testWidgets('AccessibleListTile anuncia título/subtítulo uma vez e toca', (
       WidgetTester tester,
     ) async {

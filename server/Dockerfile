@@ -7,6 +7,12 @@ ENV BUILD_TIME=${BUILD_TIME}
 
 WORKDIR /app
 
+# MP3 download: espeak-ng synthesizes pt-BR speech (Piper is used
+# instead when its binary/model are mounted) and ffmpeg encodes it.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends espeak-ng ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY pubspec.* ./
 RUN dart pub get
 

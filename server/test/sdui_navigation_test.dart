@@ -334,11 +334,14 @@ void main() {
     expect('aria-invalid="true"'.allMatches(emailHtml), hasLength(1));
     expect(
       emailHtml,
-      contains(
-        'required aria-invalid="true" '
-        'aria-describedby="login-error" autofocus>',
-      ),
+      contains('required aria-invalid="true" aria-describedby="login-error">'),
     );
+    // Foco único no erro: script no alerta, sem autofocus no campo.
+    expect(emailHtml, isNot(contains('autofocus')));
+    expect(emailHtml, contains("getElementById('login-error').focus()"));
+    // Mostrar senha e recuperação visíveis no login web.
+    expect(okHtml, contains('Mostrar senha'));
+    expect(okHtml, contains('Esqueci minha senha'));
     final passwordError = await handler(
       Request('GET', Uri.parse('http://localhost/login?error=password')),
     );

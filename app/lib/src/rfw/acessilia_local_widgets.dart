@@ -103,18 +103,86 @@ class _VisibleFocusOutlineState extends State<VisibleFocusOutline> {
   }
 }
 
-/// Lê uma lista RFW `[esquerda, topo, direita, baixo]` (ou `[valor]`) como
-/// [EdgeInsets]; retorna null se ausente/inválida.
-EdgeInsets? _edgeInsetsFrom(Object? raw) {
-  if (raw is num) return EdgeInsets.all(raw.toDouble());
-  if (raw is List && raw.isNotEmpty && raw.every((e) => e is num)) {
-    final values = raw.map((e) => (e as num).toDouble()).toList();
-    if (values.length == 1) return EdgeInsets.all(values[0]);
-    if (values.length >= 4) {
-      return EdgeInsets.fromLTRB(values[0], values[1], values[2], values[3]);
+/// Número RFW (int ou double) no caminho [key]; null se ausente ou de
+/// outro tipo. `v<T>` só aceita int|double|bool|String E o tipo precisa
+/// bater com o valor enviado: um `16` (int) lido com `v<double>` volta
+/// null, e `v<Object>`/`v<Map>` disparam a asserção do RFW e derrubam a
+/// tela inteira. Valor composto (lista/mapa) se lê campo a campo pelo
+/// caminho de chaves, com [DataSource.isList]/[DataSource.isMap]/
+/// [DataSource.length] para saber o formato antes.
+double? _rfwNumber(DataSource source, List<Object> key) {
+  return source.v<double>(key) ?? source.v<int>(key)?.toDouble();
+}
+
+/// [EdgeInsets] de um argumento RFW [name], nos formatos que a tela pode
+/// enviar: número (`margin: 12.0`), lista (`[todos]`, `[horizontal,
+/// vertical]` ou `[esquerda, topo, direita, baixo]`, como o `padding`
+/// do core.widgets) ou mapa (`{all: ...}`, `{horizontal: ..., vertical:
+/// ...}`, `{left: ..., top: ..., right: ..., bottom: ...}`).
+/// Null se ausente ou inválido.
+EdgeInsets? _edgeInsetsFromSource(DataSource source, String name) {
+  final single = _rfwNumber(source, <Object>[name]);
+  if (single != null) return EdgeInsets.all(single);
+  if (source.isList(<Object>[name])) {
+    final values = <double>[];
+    for (var i = 0; i < source.length(<Object>[name]); i++) {
+      final value = _rfwNumber(source, <Object>[name, i]);
+      if (value == null) return null;
+      values.add(value);
     }
+    return switch (values.length) {
+      1 => EdgeInsets.all(values[0]),
+      2 => EdgeInsets.symmetric(horizontal: values[0], vertical: values[1]),
+      4 => EdgeInsets.fromLTRB(values[0], values[1], values[2], values[3]),
+      _ => null,
+    };
+  }
+  if (source.isMap(<Object>[name])) {
+    double? side(String key) => _rfwNumber(source, <Object>[name, key]);
+    final all = side('all');
+    if (all != null) return EdgeInsets.all(all);
+    final horizontal = side('horizontal');
+    final vertical = side('vertical');
+    final left = side('left');
+    final top = side('top');
+    final right = side('right');
+    final bottom = side('bottom');
+    if (horizontal == null &&
+        vertical == null &&
+        left == null &&
+        top == null &&
+        right == null &&
+        bottom == null) {
+      return null;
+    }
+    return EdgeInsets.fromLTRB(
+      left ?? horizontal ?? 0,
+      top ?? vertical ?? 0,
+      right ?? horizontal ?? 0,
+      bottom ?? vertical ?? 0,
+    );
   }
   return null;
+}
+
+/// Cor de um mapa de estilo RFW (`style: {color: ...}`): inteiro ARGB
+/// (convenção do core.material) ou texto hexadecimal `#RRGGBB`/
+/// `#AARRGGBB`. Null se ausente ou inválida — nunca lança.
+Color? _rfwStyleColor(DataSource source) {
+  final argb = source.v<int>(<Object>['style', 'color']);
+  if (argb != null) return Color(argb);
+  final hex = source
+      .v<String>(<Object>['style', 'color'])
+      ?.trim()
+      .replaceFirst('#', '');
+  if (hex == null || hex.isEmpty) return null;
+  final value = int.tryParse(hex, radix: 16);
+  if (value == null) return null;
+  return switch (hex.length) {
+    6 => Color(0xFF000000 | value),
+    8 => Color(value),
+    _ => null,
+  };
 }
 
 /// Registro de um campo de formulário montado na tela.
@@ -304,10 +372,12 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       final label = source.v<String>(<Object>['label']);
       final hint = source.v<String>(<Object>['hint']);
       final onTap = source.voidHandler(<Object>['onTap']);
-      final elevation = source.v<double>(<Object>['elevation']) ?? 2;
-      final margin = _edgeInsetsFrom(source.v<Object>(<Object>['margin']));
+      final elevation = _rfwNumber(source, <Object>['elevation']) ?? 2;
+      // margin/padding são compostos (número, lista ou mapa): ler pelo
+      // caminho de chaves, nunca v<Object> (asserção do RFW).
+      final margin = _edgeInsetsFromSource(source, 'margin');
       final padding =
-          _edgeInsetsFrom(source.v<Object>(<Object>['padding'])) ??
+          _edgeInsetsFromSource(source, 'padding') ??
           const EdgeInsets.all(16);
       final content = Padding(
         padding: padding,
@@ -417,26 +487,32 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
     // alternativo (label) substitui o texto na leitura sem duplicar.
     'AccessibleText': (BuildContext context, DataSource source) {
       final text = source.v<String>(<Object>['text']) ?? '';
-      final style = source.v<Map<String, dynamic>>(<Object>['style']);
       final label = source.v<String>(<Object>['label']);
       final hint = source.v<String>(<Object>['hint']);
       final isLiveRegion = source.v<bool>(<Object>['liveRegion']) ?? false;
 
+      // `style` é um mapa: ler campo a campo pelo caminho de chaves.
+      // v<Map> dispara a asserção do RFW e derruba a tela.
       TextStyle? textStyle;
-      if (style != null) {
+      if (source.isMap(<Object>['style'])) {
         textStyle = TextStyle(
-          fontSize: (style['fontSize'] as num?)?.toDouble(),
-          fontWeight: style['fontWeight'] != null
-              ? FontWeight.values.firstWhere(
-                  (e) => e.toString() == 'FontWeight.${style['fontWeight']}',
-                  orElse: () => FontWeight.normal,
-                )
-              : null,
-          color: style['color'] != null
-              ? Color(
-                  int.parse(style['color'].toString().replaceAll('#', '0xFF')),
-                )
-              : null,
+          fontSize: _rfwNumber(source, <Object>['style', 'fontSize']),
+          fontWeight: switch (source.v<String>(<Object>[
+            'style',
+            'fontWeight',
+          ])) {
+            'w100' => FontWeight.w100,
+            'w200' => FontWeight.w200,
+            'w300' => FontWeight.w300,
+            'w400' || 'normal' => FontWeight.normal,
+            'w500' => FontWeight.w500,
+            'w600' => FontWeight.w600,
+            'w700' || 'bold' => FontWeight.bold,
+            'w800' => FontWeight.w800,
+            'w900' => FontWeight.w900,
+            _ => null,
+          },
+          color: _rfwStyleColor(source),
         );
       }
 
@@ -454,7 +530,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
     'AccessibleIcon': (BuildContext context, DataSource source) {
       final label = source.v<String>(<Object>['label']);
       final iconName = source.v<String>(<Object>['icon']) ?? '';
-      final size = source.v<double>(<Object>['size']) ?? 24;
+      final size = _rfwNumber(source, <Object>['size']) ?? 24;
       final icon = Icon(_iconByName(iconName), size: size);
       if (label == null || label.isEmpty) {
         return ExcludeSemantics(child: icon);
@@ -664,9 +740,10 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
     'AccessibleSlider': (BuildContext context, DataSource source) {
       return _AccessibleSlider(
         label: source.v<String>(<Object>['label']) ?? '',
-        value: source.v<double>(<Object>['value']) ?? 0,
-        min: source.v<double>(<Object>['min']) ?? 0,
-        max: source.v<double>(<Object>['max']) ?? 1,
+        // Valor vindo de data.* pode ser int no JSON: aceitar os dois.
+        value: _rfwNumber(source, <Object>['value']) ?? 0,
+        min: _rfwNumber(source, <Object>['min']) ?? 0,
+        max: _rfwNumber(source, <Object>['max']) ?? 1,
         divisions: source.v<int>(<Object>['divisions']),
         unit: source.v<String>(<Object>['unit']) ?? '',
         enabled: source.v<bool>(<Object>['enabled']) ?? true,
@@ -1050,23 +1127,28 @@ class _AccessibleSliderState extends State<_AccessibleSlider> {
           ),
         Semantics(
           label: widget.label.isEmpty ? null : widget.label,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Slider(
-              value: _value,
-              min: widget.min,
-              max: widget.max,
-              divisions: widget.divisions,
-              label: valueText,
-              semanticFormatterCallback: _valueText,
-              onChangeStart: (_) => _dragging = true,
-              onChangeEnd: (_) => _dragging = false,
-              onChanged: widget.enabled && widget.onChanged != null
-                  ? (next) {
-                      setState(() => _value = next);
-                      widget.onChanged!(next);
-                    }
-                  : null,
+          // Mesmo contorno forte de foco dos botões (3px): o Slider só
+          // tinge a trilha/thumb e o foco de teclado sumia.
+          child: VisibleFocusOutline(
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Slider(
+                value: _value,
+                min: widget.min,
+                max: widget.max,
+                divisions: widget.divisions,
+                label: valueText,
+                semanticFormatterCallback: _valueText,
+                onChangeStart: (_) => _dragging = true,
+                onChangeEnd: (_) => _dragging = false,
+                onChanged: widget.enabled && widget.onChanged != null
+                    ? (next) {
+                        setState(() => _value = next);
+                        widget.onChanged!(next);
+                      }
+                    : null,
+              ),
             ),
           ),
         ),

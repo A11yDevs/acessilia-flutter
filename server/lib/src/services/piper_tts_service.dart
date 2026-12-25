@@ -479,8 +479,15 @@ class PiperTtsService {
     }
 
     final modelPath = '${voicesDir.path}/$voiceId.onnx';
-    if (!File(modelPath).existsSync()) {
-      throw ArgumentError('Modelo de voz Piper não encontrado: $modelPath');
+    if (!piperBin.existsSync() || !File(modelPath).existsSync()) {
+      // Piper não instalado (imagem de produção não traz binário/
+      // modelo): espeak-ng fala pt-BR de verdade. Sem nenhum dos
+      // dois, erro honesto e sem caminho interno.
+      final wav = await _synthesizeEspeak(text, rate: finalRate);
+      try {
+        await cacheFile.writeAsBytes(wav);
+      } catch (_) {}
+      return wav;
     }
 
     final tempOutputFile = File(
@@ -509,7 +516,7 @@ class PiperTtsService {
       var stderrText = '';
       process.stderr.transform(utf8.decoder).listen((data) => stderrText += data);
 
-      process.stdin.write(utf8.encode(text));
+      process.stdin.add(utf8.encode(text));
       await process.stdin.close();
 
       final exitCode = await process.exitCode.timeout(const Duration(seconds: 20));
@@ -540,6 +547,41 @@ class PiperTtsService {
       try {
         await tempOutputFile.delete();
       } catch (_) {}
+    }
+  }
+
+  /// Fallback de síntese com espeak-ng (pt-BR) quando o Piper não
+  /// está instalado. Retorna WAV PCM.
+  Future<Uint8List> _synthesizeEspeak(String text, {required double rate}) async {
+    final wordsPerMinute = (150 * rate).round().clamp(80, 300);
+    try {
+      final process = await Process.start('espeak-ng', [
+        '-v',
+        'pt-br',
+        '-s',
+        '$wordsPerMinute',
+        '--stdout',
+      ]);
+      final stdoutFuture = process.stdout.fold<BytesBuilder>(
+        BytesBuilder(),
+        (builder, data) => builder..add(data),
+      );
+      final stderrFuture = process.stderr.drain<void>();
+      process.stdin.add(utf8.encode(text));
+      await process.stdin.close();
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 60),
+      );
+      final wav = (await stdoutFuture).takeBytes();
+      await stderrFuture;
+      if (exitCode != 0 || wav.length <= 44) {
+        throw StateError('Não foi possível sintetizar o áudio agora.');
+      }
+      return wav;
+    } on ProcessException {
+      throw StateError(
+        'A síntese de voz não está disponível neste servidor.',
+      );
     }
   }
 

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:shelf/shelf.dart';
 
 import '../data/repositories/user_repository.dart';
+import '../web/accessible_pages.dart';
 import 'rate_limiter.dart';
 import 'sessions.dart';
 
@@ -97,6 +98,28 @@ Middleware rateLimit(RateLimiter limiter) {
       final ip = clientIp(request);
       final result = limiter.check(ip);
       if (!result.allowed) {
+        final retryAfterSeconds = result.retryAfter.inSeconds;
+        // A browser navigation (e.g. the web login form) gets an
+        // accessible pt-BR page, never raw JSON; API clients keep
+        // the JSON contract.
+        if (wantsHtml(request)) {
+          final minutes = (retryAfterSeconds / 60).ceil();
+          final wait = retryAfterSeconds >= 60
+              ? 'cerca de $minutes ${minutes == 1 ? 'minuto' : 'minutos'}'
+              : '$retryAfterSeconds '
+                    '${retryAfterSeconds == 1 ? 'segundo' : 'segundos'}';
+          return accessibleErrorResponse(
+            request,
+            statusCode: 429,
+            title: 'Muitas tentativas',
+            heading: 'Muitas tentativas em pouco tempo',
+            message:
+                'Você fez muitas requisições seguidas e o acesso foi '
+                'pausado por instantes para proteger a sua conta. '
+                'Aguarde $wait e tente novamente.',
+            extraHeaders: {'retry-after': retryAfterSeconds.toString()},
+          );
+        }
         return Response(
           429,
           body: jsonEncode({
@@ -106,7 +129,7 @@ Middleware rateLimit(RateLimiter limiter) {
           }),
           headers: {
             'content-type': 'application/json; charset=utf-8',
-            'retry-after': result.retryAfter.inSeconds.toString(),
+            'retry-after': retryAfterSeconds.toString(),
           },
         );
       }

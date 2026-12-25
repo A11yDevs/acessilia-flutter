@@ -137,9 +137,19 @@ class UploadResult {
 enum DownloadFormat { html, txt, docx, pdf, pdfUa, mp3, zip }
 
 /// Parse a string to DownloadFormat.
+///
+/// Accepts `pdf_ua`, `pdf-ua`, `pdfua` and `PDF/UA` spellings for
+/// [DownloadFormat.pdfUa] (the enum name is camelCase, so the
+/// comparison must lower-case both sides — `pdf_ua` used to 400).
 DownloadFormat? parseDownloadFormat(String value) {
+  final normalized = value
+      .trim()
+      .toLowerCase()
+      .replaceAll('_', '')
+      .replaceAll('-', '')
+      .replaceAll('/', '');
   final formats = DownloadFormat.values.where(
-    (f) => f.name == value.toLowerCase().replaceAll('_', ''),
+    (f) => f.name.toLowerCase() == normalized,
   );
   return formats.isEmpty ? null : formats.first;
 }
@@ -183,12 +193,8 @@ extension DownloadFormatExt on DownloadFormat {
     }
   }
 
-  static DownloadFormat? fromString(String value) {
-    final formats = DownloadFormat.values.where(
-      (f) => f.name == value.toLowerCase().replaceAll('_', ''),
-    );
-    return formats.isEmpty ? null : formats.first;
-  }
+  static DownloadFormat? fromString(String value) =>
+      parseDownloadFormat(value);
 }
 
 /// Multipart upload configuration.
