@@ -3,12 +3,27 @@ name: CI
 on:
   push:
     branches: [main]
+    # Docs-only pushes não geram build/release (ex.: v1.0.0+91 foi só roadmap)
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
     branches: [main]
   workflow_dispatch:  # Allow manual trigger
 
+# Menor privilégio: só o job de release eleva para contents: write
+permissions:
+  contents: read
+
+# Cancela runs obsoletos do mesmo ref (PR/push rápido), sem cancelar release em andamento na main
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  SDUI_BASE_URL: https://www.acessilia3.inf.ufg.br/app
+
 jobs:
   server-tests:
+    timeout-minutes: 15
     name: Server Analyze & Test
     runs-on: ubuntu-latest
     defaults:
@@ -33,6 +48,7 @@ jobs:
           retention-days: 7
 
   app-tests:
+    timeout-minutes: 20
     name: Flutter Analyze & Test
     runs-on: ubuntu-latest
     defaults:
@@ -59,6 +75,7 @@ jobs:
 
   # Generate version info (build number = GitHub run number)
   version:
+    timeout-minutes: 5
     name: Generate Version
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -69,8 +86,6 @@ jobs:
       tag_name: ${{ steps.set_version.outputs.tag_name }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # Need full history for version calculation
       - id: set_version
         run: |
           # Use GitHub run number as build number (versionCode)
@@ -91,6 +106,7 @@ jobs:
           echo "Tag: ${TAG_NAME}"
 
   build-apk:
+    timeout-minutes: 30
     name: Build Release APK
     needs: [server-tests, app-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -112,7 +128,7 @@ jobs:
           flutter build apk --release --no-tree-shake-icons \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
       - name: Rename APK with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
@@ -125,6 +141,7 @@ jobs:
           retention-days: 90
 
   build-windows:
+    timeout-minutes: 40
     name: Build Release Windows
     needs: [server-tests, app-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -149,7 +166,7 @@ jobs:
           flutter build windows --release --no-tree-shake-icons `
             --build-name=${{ needs.version.outputs.version_name }} `
             --build-number=${{ needs.version.outputs.version_code }} `
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
       - name: Zip Windows build with version
         run: |
           $VERSION = "${{ needs.version.outputs.full_version }}"
@@ -164,6 +181,7 @@ jobs:
           retention-days: 90
 
   build-web:
+    timeout-minutes: 30
     name: Build Release Web
     needs: [server-tests, app-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -187,7 +205,7 @@ jobs:
           flutter build web --release \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }} \
             --base-href=/app/
       - name: Zip Web build with version
         run: |
@@ -202,6 +220,7 @@ jobs:
           retention-days: 90
 
   create-release:
+    timeout-minutes: 15
     name: Create GitHub Release
     needs: [build-apk, build-windows, build-web, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -239,6 +258,7 @@ jobs:
             release/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
 
   coverage-report:
+    timeout-minutes: 10
     name: Coverage Report
     needs: [server-tests, app-tests]
     runs-on: ubuntu-latest
@@ -270,7 +290,7 @@ jobs:
             echo "### App (Flutter)" >> $GITHUB_STEP_SUMMARY
             genhtml app/coverage/lcov.info -o app/coverage/html --quiet 2>/dev/null || true
             if [ -f app/coverage/html/index.html ]; then
-              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' app/coverage/html/index.html | head-1 | grep -oP '\d+\.\d+')
+              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' app/coverage/html/index.html | head -1 | grep -oP '\d+\.\d+')
               echo "- Lines: ${COV}%" >> $GITHUB_STEP_SUMMARY
             fi
           fi
