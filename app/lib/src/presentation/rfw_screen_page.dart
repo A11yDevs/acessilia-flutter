@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/api_service.dart';
 import '../data/file_download.dart';
@@ -113,6 +114,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   bool _skipLinkFocused = false;
   bool _contentFocused = false;
 
+  /// Há sessão salva neste aparelho (token): mostra "Sair da conta" na
+  /// AppBar de QUALQUER tela autenticada, inclusive as profundas, onde
+  /// o conteúdo SDUI não traz botão de sair (só o dashboard trazia).
+  bool _hasSession = false;
+
+  /// Botão que abre o diálogo de preferências: ao fechar o diálogo, o
+  /// foco volta para ele (não para o conteúdo), para a pessoa retomar
+  /// a navegação de onde estava.
+  final FocusNode _preferencesButtonFocusNode = FocusNode(
+    debugLabel: 'preferencias-acessibilidade',
+  );
+
   /// Formulário da tela: validação de todos os campos no submit, com erro
   /// associado a cada campo e foco no primeiro inválido.
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
@@ -141,7 +154,23 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         setState(() => _isPlaying = playing);
       }
     });
+    unawaited(_refreshSession());
     _loadScreen();
+  }
+
+  /// Relê a sessão salva: login/logout feitos em outra tela (ou a
+  /// expiração do token) refletem na AppBar desta tela também.
+  Future<void> _refreshSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(ApiService.tokenPrefsKey);
+      final hasSession = token != null && token.isNotEmpty;
+      if (mounted && hasSession != _hasSession) {
+        setState(() => _hasSession = hasSession);
+      }
+    } catch (_) {
+      // Sem acesso às preferências: mantém o estado atual da AppBar.
+    }
   }
 
   @override
@@ -166,6 +195,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _errorFocusNode.dispose();
     _audioPlayFocusNode.dispose();
     _audioRetryFocusNode.dispose();
+    _preferencesButtonFocusNode.dispose();
     super.dispose();
   }
 
@@ -316,6 +346,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       });
     } finally {
       _loadInProgress = false;
+      unawaited(_refreshSession());
     }
   }
 
@@ -430,6 +461,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         );
         // Voltou para esta tela: foco e anúncio de onde a pessoa está,
         // em vez de foco perdido no elemento que abriu a outra tela.
+        unawaited(_refreshSession());
         if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
           final title = _result?.screen.title.trim() ?? '';
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -705,6 +737,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   Future<void> _handleLogout() async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
+    if (mounted) setState(() {});
     try {
       await _audioPlayer.stop();
     } catch (_) {
@@ -1095,17 +1128,54 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     widget.onPreferencesChanged?.call(next);
   }
 
-  /// Telas públicas: preferências de acessibilidade acessíveis ANTES de
-  /// autenticar (contraste, fonte, régua), sem depender do servidor.
-  bool get _isPreLoginScreen =>
-      widget.screenId == 'home' || widget.screenId == 'login';
+  /// Telas públicas (pré-login): preferências de acessibilidade
+  /// acessíveis ANTES de autenticar (contraste, fonte, régua), sem
+  /// depender do servidor. Inclui details/form, que também são
+  /// alcançáveis sem conta a partir da home.
+  bool get _isPublicScreen => const <String>{
+    'home',
+    'login',
+    'details',
+    'form',
+  }.contains(widget.screenId);
+
+  /// "Sair da conta" na AppBar sempre que há sessão (menos na própria
+  /// tela de login): sair não pode exigir voltar ao dashboard.
+  bool get _showLogoutAction => _hasSession && widget.screenId != 'login';
+
+  /// Altura da AppBar para o título INTEIRO, quebrando linha: mede o
+  /// título com a fonte/escala reais na largura que sobra (menos botão
+  /// voltar e ações) em vez de cortar com ellipsis a 200% de fonte.
+  double _appBarHeight(String title) {
+    final theme = Theme.of(context);
+    final style =
+        theme.appBarTheme.titleTextStyle ??
+        theme.textTheme.titleLarge ??
+        const TextStyle(fontSize: 20);
+    final actionCount = _showLogoutAction ? 3 : 2;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    var availableWidth =
+        MediaQuery.sizeOf(context).width -
+        actionCount * 48 -
+        (canPop ? 56 : 0) -
+        32;
+    if (availableWidth < 96) availableWidth = 96;
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: availableWidth);
+    final needed = painter.height + 24;
+    painter.dispose();
+    return needed < 56 ? 56 : needed;
+  }
 
   @override
   Widget build(BuildContext context) {
     final screen = _result?.screen;
-    // AppBar cresce com a fonte em vez de cortar o título (reflow).
-    final titleScale = MediaQuery.textScalerOf(context).scale(20);
-    final appBarHeight = titleScale + 36 < 56 ? 56.0 : titleScale + 36;
+    final title = screen?.title ?? 'Carregando…';
+    // AppBar cresce com o título quebrado em linhas, sem ellipsis.
+    final appBarHeight = _appBarHeight(title);
 
     // Ordem de Tab explícita: 0 = skip link (primeira parada, antes dos
     // botões da AppBar), 1 = conteúdo da tela, 2 = ações da AppBar.
@@ -1129,10 +1199,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 title: Semantics(
                   header: true,
                   headingLevel: 1,
-                  child: Text(
-                    screen?.title ?? 'Carregando…',
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  // Sem ellipsis nem maxLines (softWrap padrão): a 200%
+                  // o título quebra linha e a AppBar cresce
+                  // (_appBarHeight), nunca corta.
+                  child: Text(title),
                 ),
                 actions: <Widget>[
                   IconButton(
@@ -1145,6 +1215,16 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                     icon: const Icon(Icons.refresh),
                     onPressed: () => _loadScreen(isRefresh: true),
                   ),
+                  if (_showLogoutAction)
+                    IconButton(
+                      tooltip: 'Sair da conta',
+                      icon: const ExcludeSemantics(
+                        child: Icon(Icons.logout),
+                      ),
+                      onPressed: _isLoggingOut
+                          ? null
+                          : () => _handleLogout(),
+                    ),
                 ],
               ),
             ),
@@ -1160,7 +1240,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   order: const NumericFocusOrder(1),
                   child: Column(
                     children: <Widget>[
-                      if (_isPreLoginScreen) _buildPreLoginPreferencesBar(),
+                      if (_isPublicScreen) _buildPreLoginPreferencesBar(),
                       Expanded(child: _buildBody(screen)),
                     ],
                   ),
@@ -1221,6 +1301,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: OutlinedButton.icon(
+          focusNode: _preferencesButtonFocusNode,
           onPressed: _showAccessibilityPreferences,
           icon: const ExcludeSemantics(child: Icon(Icons.accessibility_new)),
           label: const Text('Preferências de acessibilidade'),
@@ -1357,10 +1438,17 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         );
       },
     );
-    // Ao fechar, foco de volta ao conteúdo e anúncio do retorno.
+    // Ao fechar, foco de volta ao botão que abriu o diálogo (retoma a
+    // navegação de onde a pessoa estava) e anúncio do retorno. Pós-frame:
+    // durante a animação de saída o escopo do diálogo ainda detém o foco.
     if (mounted) {
-      _contentFocusNode.requestFocus();
-      _announce('Preferências de acessibilidade fechadas.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_preferencesButtonFocusNode.context != null) {
+          _preferencesButtonFocusNode.requestFocus();
+        }
+        _announce('Preferências de acessibilidade fechadas.');
+      });
     }
   }
 

@@ -45,6 +45,48 @@ String? _stringValue(Map<String, dynamic> data, String key) {
   return value is String ? value : null;
 }
 
+/// Base path the browser sees in front of the routed path, e.g. `/app`
+/// in production (`https://www.acessilia3.inf.ufg.br/app/login`).
+///
+/// Two deployments are covered:
+/// * the prefix reaches this server and `pathPrefixRewrite` strips it
+///   from [Request.url] while [Request.requestedUri] keeps it, so the
+///   prefix is the difference between the two paths;
+/// * a reverse proxy strips the prefix before forwarding and reports
+///   it in `X-Forwarded-Prefix`.
+///
+/// Returns `''` when no prefix is detectable (plain localhost, or a
+/// stripping proxy that sends no header).
+String _requestBasePath(Request request) {
+  final forwarded = request.headers['x-forwarded-prefix']?.trim() ?? '';
+  if (forwarded.startsWith('/') &&
+      !forwarded.startsWith('//') &&
+      RegExp(r'^/[A-Za-z0-9._~/-]*$').hasMatch(forwarded)) {
+    return forwarded.replaceAll(RegExp(r'/+$'), '');
+  }
+  final requestedPath = request.requestedUri.path;
+  final routedPath = request.url.path;
+  if (routedPath.isNotEmpty && requestedPath.endsWith('/$routedPath')) {
+    return requestedPath.substring(
+      0,
+      requestedPath.length - routedPath.length - 1,
+    );
+  }
+  return '';
+}
+
+/// URL of the web login page as the browser must resolve it.
+///
+/// With a detected base path the URL is absolute under that prefix
+/// (`/app/login`); without one it stays relative (`login`), which the
+/// browser resolves against the current page URL — so it also works
+/// behind a proxy that strips `/app` without telling us, where an
+/// absolute `/login` would escape the prefix and 404.
+String _loginUrl(Request request, [String query = '']) {
+  final basePath = _requestBasePath(request);
+  return basePath.isEmpty ? 'login$query' : '$basePath/login$query';
+}
+
 /// Parses an id that may arrive as int or as a form string ("3").
 int? _intValue(Map<String, dynamic> data, String key) {
   final value = data[key];
@@ -965,20 +1007,25 @@ Router createSduiRouter({
               ? null
               : materials.findById(selectedMaterialId);
           final materialOptions = identity.user.can('materiais.visualizar')
-              ? materials
-                    .list(limit: 50)
-                    .map(
-                      (m) => <String, Object>{
-                        'id': m.id.toString(),
-                        'label': 'Selecionar ${m.title}',
-                      },
-                    )
-                    .toList()
+              ? materials.list(limit: 50).map((m) {
+                  final selected = m.id == selectedMaterial?.id;
+                  return <String, Object>{
+                    'id': m.id.toString(),
+                    // Programmatic selected state for the picker
+                    // (AccessibleListTile `selected`), mirrored in
+                    // the visible label so it is never color-only.
+                    'selected': selected,
+                    'label': selected
+                        ? '${m.title} (selecionado)'
+                        : 'Selecionar ${m.title}',
+                  };
+                }).toList()
               : const <Map<String, Object>>[];
           return <String, Object>{
             'state': 'ready',
             'listState': items.isEmpty ? 'empty' : 'ready',
             'items': items,
+            'selectedMaterialId': selectedMaterial?.id.toString() ?? '',
             'selectedMaterialState': selectedMaterial == null
                 ? 'empty'
                 : 'ready',
@@ -987,9 +1034,7 @@ Router createSduiRouter({
                 : 'Material selecionado: ${selectedMaterial.title} '
                       '(código ${selectedMaterial.id})',
             'materialOptions': materialOptions,
-            'materialPickerState': materialOptions.isEmpty
-                ? 'empty'
-                : 'ready',
+            'materialPickerState': materialOptions.isEmpty ? 'empty' : 'ready',
             'form': <String, Object>{
               'materialId': selectedMaterial?.id.toString() ?? '',
             },
@@ -1565,17 +1610,44 @@ Router createSduiRouter({
   router.get('/login', (Request request) {
     final status = request.url.queryParameters['status'];
     final error = request.url.queryParameters['error'];
-    final hasError = error == 'invalid';
+    // Which field is wrong, when the server can tell without leaking
+    // whether the account exists: a malformed e-mail or an empty
+    // password is a field error; a credential mismatch stays generic
+    // ('invalid'), so neither field is singled out as aria-invalid.
+    final errorField = switch (error) {
+      'email' => 'email',
+      'password' => 'password',
+      _ => null,
+    };
+    final hasError = errorField != null || error == 'invalid';
+    final errorText = switch (error) {
+      'email' => 'Informe um e-mail válido.',
+      'password' => 'Informe a sua senha.',
+      _ =>
+        'E-mail ou senha inválidos. '
+            'Confira os dois campos e tente novamente.',
+    };
     final message = status == 'ok'
         ? '<p role="status">Login realizado. O aplicativo Flutter continua a '
               'navegação via SDUI.</p>'
         : hasError
-        ? '<p role="alert" id="login-error">E-mail ou senha inválidos. '
-              'Confira os dois campos e tente novamente.</p>'
+        ? '<p role="alert" id="login-error" tabindex="-1">$errorText</p>'
         : '';
-    final invalidAttrs = hasError
-        ? ' aria-invalid="true" aria-describedby="login-error"'
-        : '';
+    // aria-invalid only on the field that is actually wrong; the
+    // generic credential error is described by both fields instead.
+    String fieldAttrs(String field) {
+      if (!hasError) return '';
+      final invalid = errorField == field ? ' aria-invalid="true"' : '';
+      final describedBy = errorField == null || errorField == field
+          ? ' aria-describedby="login-error"'
+          : '';
+      // No-JS fallback: focus the wrong field (or the first field for
+      // the generic error). With JS, the script below moves focus to
+      // the error summary itself.
+      final autofocus = (errorField ?? 'email') == field ? ' autofocus' : '';
+      return '$invalid$describedBy$autofocus';
+    }
+
     return Response.ok(
       '''<!doctype html>
 <html lang="pt-BR">
@@ -1594,7 +1666,9 @@ Router createSduiRouter({
       border-radius: .4rem; box-sizing: border-box; }
     button { padding: .75rem; border: 0; border-radius: .4rem; background: #0b5cad;
       color: #fff; font-weight: 600; cursor: pointer; }
-    button:focus-visible, input:focus-visible { outline: 3px solid #ffbf47;
+    /* #b45309 on the white card is 5.02:1 (WCAG 1.4.11 needs 3:1);
+       the previous pale amber outline was only 1.64:1. */
+    button:focus-visible, input:focus-visible { outline: 3px solid #b45309;
       outline-offset: 2px; }
   </style>
 </head>
@@ -1602,16 +1676,16 @@ Router createSduiRouter({
   <main>
     <h1>Entrar na sua conta</h1>
     $message
-    <form method="post" action="/login">
+    <form method="post" action="${_loginUrl(request)}">
       <label for="email">E-mail institucional</label>
-      <input id="email" name="email" type="email" autocomplete="username" required$invalidAttrs>
+      <input id="email" name="email" type="email" autocomplete="username" required${fieldAttrs('email')}>
       <label for="password">Senha</label>
       <input id="password" name="password" type="password"
-        autocomplete="current-password" required$invalidAttrs>
+        autocomplete="current-password" required${fieldAttrs('password')}>
       <button type="submit">Entrar</button>
     </form>
   </main>
-</body>
+${hasError ? '  <script>document.getElementById(\'login-error\').focus();</script>\n' : ''}</body>
 </html>''',
       headers: const {
         'content-type': 'text/html; charset=utf-8',
@@ -1632,18 +1706,34 @@ Router createSduiRouter({
       data = await _readJsonObject(request) ?? const {};
     }
 
+    if (isForm) {
+      // Field errors the browser form should have caught (no-JS or
+      // bypassed validation): point aria-invalid at that one field.
+      // A credential mismatch below stays generic on purpose, so the
+      // response never reveals whether the account exists.
+      final email = _stringValue(data, 'email')?.trim() ?? '';
+      final password = _stringValue(data, 'password') ?? '';
+      final fieldError = !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+          ? 'email'
+          : password.isEmpty
+          ? 'password'
+          : null;
+      if (fieldError != null) {
+        return Response.found(_loginUrl(request, '?error=$fieldError'));
+      }
+    }
     final outcome = performLogin(request, data, useCookie: true);
     if (!isForm) {
       return authResponse(outcome);
     }
     if (!outcome.isSuccess) {
       return Response.found(
-        '/login?error=invalid',
+        _loginUrl(request, '?error=invalid'),
         headers: {if (outcome.cookie != null) 'set-cookie': outcome.cookie!},
       );
     }
     return Response.found(
-      '/login?status=ok',
+      _loginUrl(request, '?status=ok'),
       headers: {if (outcome.cookie != null) 'set-cookie': outcome.cookie!},
     );
   });
@@ -1660,7 +1750,7 @@ Router createSduiRouter({
     final wantsHtml = (request.headers['accept'] ?? '').contains('text/html');
     if (wantsHtml) {
       return Response.found(
-        '/login',
+        _loginUrl(request),
         headers: {'set-cookie': sessions.clearCookieHeader()},
       );
     }

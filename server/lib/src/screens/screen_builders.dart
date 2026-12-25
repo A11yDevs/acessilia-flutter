@@ -1403,6 +1403,7 @@ widget contentState = ListView(
         // Material the request is about: pre-filled (and visible in
         // the form) when arriving from a material, otherwise chosen
         // from the picker buttons or typed by code below.
+        'selectedMaterialId': materialId,
         'selectedMaterialState': materialId.isEmpty ? 'empty' : 'ready',
         'selectedMaterialLabel': materialId.isEmpty
             ? ''
@@ -1470,8 +1471,9 @@ widget contentState = ListView(
             "ready": Column(
               crossAxisAlignment: "start",
               children: [
-                Text(
+                AccessibleText(
                   text: data.selectedMaterialLabel,
+                  liveRegion: true,
                   style: { fontWeight: "w600" },
                 ),
                 SizedBox(height: 12.0),
@@ -1489,12 +1491,13 @@ widget contentState = ListView(
                 SizedBox(height: 12.0),
                 ...for option in data.materialOptions: Padding(
                   padding: [0.0, 0.0, 0.0, 12.0],
-                  child: OutlinedButton(
-                    onPressed: event "navigate" {
+                  child: AccessibleListTile(
+                    title: option.label,
+                    selected: option.selected,
+                    onTap: event "navigate" {
                       screenId: "accessibility_requests",
                       materialId: option.id
                     },
-                    child: Text(text: option.label),
                   ),
                 ),
               ],

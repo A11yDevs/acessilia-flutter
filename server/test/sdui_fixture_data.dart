@@ -415,7 +415,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'subtitle': 'maria.silva@ufg.br - Ativo',
           'editLabel': 'Editar Maria Silva',
           'rolesLabel': 'Funções de Maria Silva',
-          'label': 'Maria Silva, maria.silva@ufg.br, status ACTIVE',
+          'label': 'Maria Silva, maria.silva@ufg.br, status Ativo',
         },
         <String, Object>{
           'id': '8',
@@ -423,7 +423,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'subtitle': 'joao.santos@ufg.br - Inativo',
           'editLabel': 'Editar João Pedro Santos',
           'rolesLabel': 'Funções de João Pedro Santos',
-          'label': 'João Pedro Santos, joao.santos@ufg.br, status INACTIVE',
+          'label': 'João Pedro Santos, joao.santos@ufg.br, status Inativo',
         },
       ];
     case 'admin_user_roles':
@@ -570,14 +570,23 @@ Map<String, Object> _dataFor(String screenId, String variant) {
   if (screenId == 'accessibility_requests') {
     // Material pré-selecionado + opções de escolha.
     data.addAll(<String, Object>{
-    'selectedMaterialState': 'ready',
-    'selectedMaterialLabel':
-        'Material selecionado: Cálculo Diferencial e Integral (código 42)',
-    'materialOptions': <Map<String, Object>>[
-      {'id': '42', 'label': 'Selecionar Cálculo Diferencial e Integral'},
-      {'id': '43', 'label': 'Selecionar História do Brasil Colonial'},
-    ],
-    'materialPickerState': 'ready',
+      'selectedMaterialId': '42',
+      'selectedMaterialState': 'ready',
+      'selectedMaterialLabel':
+          'Material selecionado: Cálculo Diferencial e Integral (código 42)',
+      'materialOptions': <Map<String, Object>>[
+        {
+          'id': '42',
+          'selected': true,
+          'label': 'Cálculo Diferencial e Integral (selecionado)',
+        },
+        {
+          'id': '43',
+          'selected': false,
+          'label': 'Selecionar História do Brasil Colonial',
+        },
+      ],
+      'materialPickerState': 'ready',
     });
   }
   switch (variant) {

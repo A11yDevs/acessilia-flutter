@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:acessilia_app/src/data/api_service.dart';
 import 'package:acessilia_app/src/data/rfw_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -17,13 +18,18 @@ import 'support/sdui_test_harness.dart';
 ///   telas e em todos os estados servidos (ready/loading/error/
 ///   errorAnonymous/empty/listEmpty), mais erro de carga do cliente,
 ///   offline e diálogos (preferências e ajuda de teclado);
-/// - contraste de texto (textContrastGuideline, WCAG) nas telas
-///   principais na página completa, nos diálogos e no erro/offline
-///   (o conteúdo de todas as variantes já é medido em
+/// - contraste de texto (textContrastGuideline, WCAG) na página
+///   completa de TODAS as telas (ready), nas principais em tema
+///   escuro e alto contraste (claro/escuro), nos diálogos e no
+///   erro/offline (o conteúdo de todas as variantes já é medido em
 ///   semantics_sdui_screens_test.dart);
 /// - reflow: viewport estreita 360x640 com texto a 200% sem overflow
-///   em todas as telas (ready) e no erro anônimo das principais —
-///   a viewport alta 1200x5000 do harness mascara corte;
+///   em todas as telas (ready, errorAnonymous, empty e listEmpty) e
+///   nos diálogos — a viewport alta 1200x5000 do harness mascara corte;
+/// - cliente: título da AppBar sem ellipsis a 200%, diálogo de
+///   preferências devolvendo o foco ao botão que abriu, preferências
+///   pré-login também em details/form e "Sair da conta" na AppBar de
+///   telas profundas quando há sessão;
 /// - anúncio NÃO duplicado somando os dois canais de fala: anúncio
 ///   pelo canal de acessibilidade (`sendAnnouncement`) + nós
 ///   liveRegion. Um aviso = uma fala.
@@ -42,6 +48,38 @@ const List<String> _mainScreens = <String>[
   'notifications',
   'admin_users',
 ];
+
+/// O foco de teclado está no botão "Preferências de acessibilidade"
+/// (destino obrigatório ao fechar o diálogo de preferências).
+bool _preferencesButtonHasFocus(WidgetTester tester) {
+  final element = tester.element(
+    find.text('Preferências de acessibilidade'),
+  );
+  return Focus.of(element).hasPrimaryFocus;
+}
+
+/// Título da AppBar (H1) sem corte: nada de ellipsis a 200% — o texto
+/// quebra linha e a barra cresce.
+void _expectAppBarTitleNotCut(WidgetTester tester, String context) {
+  final title = tester.widget<Text>(
+    find.descendant(of: find.byType(AppBar), matching: find.byType(Text)),
+  );
+  expect(
+    title.overflow,
+    isNot(TextOverflow.ellipsis),
+    reason: '$context: título da AppBar cortado com ellipsis',
+  );
+  expect(
+    title.softWrap,
+    isNot(false),
+    reason: '$context: título da AppBar precisa quebrar linha',
+  );
+  expect(
+    title.maxLines,
+    isNull,
+    reason: '$context: título da AppBar sem limite de linhas',
+  );
+}
 
 void main() {
   final screens = loadSduiFixtures();
@@ -110,6 +148,13 @@ void main() {
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        _preferencesButtonHasFocus(tester),
+        isTrue,
+        reason:
+            'fechar o diálogo de preferências devolve o foco ao botão '
+            'que abriu, não ao conteúdo da tela',
+      );
       expectSingleH1(tester, 'página home após fechar o diálogo');
       expectSpokenOnce(
         tester,
@@ -139,14 +184,22 @@ void main() {
     });
   });
 
-  group('contraste na página completa (telas principais)', () {
-    for (final screenId in _mainScreens) {
-      testWidgets('$screenId: textContrastGuideline', (
+  group('contraste na página completa', () {
+    for (final screen in screens) {
+      testWidgets('${screen.screenId}/ready: textContrastGuideline', (
         WidgetTester tester,
       ) async {
         ensureSemantics(tester);
-        await pumpScreenPage(tester, screenId);
+        await pumpScreenPage(tester, screen.screenId);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
+      });
+    }
+
+    for (final screenId in _mainScreens) {
+      testWidgets('$screenId: escuro e alto contraste (claro/escuro)', (
+        WidgetTester tester,
+      ) async {
+        ensureSemantics(tester);
         // Tema escuro também: contraste não pode depender do modo.
         await pumpScreenPage(
           tester,
@@ -157,6 +210,19 @@ void main() {
           ),
         );
         await expectLater(tester, meetsGuideline(textContrastGuideline));
+        // Alto contraste ligado nas preferências: claro e escuro.
+        for (final brightness in Brightness.values) {
+          await pumpScreenPage(
+            tester,
+            screenId,
+            theme: acessiliaTestTheme(
+              brightness: brightness,
+              highContrast: true,
+              platform: TargetPlatform.linux,
+            ),
+          );
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        }
       });
     }
   });
@@ -177,37 +243,69 @@ void main() {
           tester,
           '${screen.screenId}/ready 360x640@200%',
         );
+        _expectAppBarTitleNotCut(
+          tester,
+          '${screen.screenId}/ready 360x640@200%',
+        );
         // Reflow não pode quebrar a estrutura de títulos.
         expectSingleH1(tester, '${screen.screenId}/ready 360x640@200%');
       });
     }
 
-    for (final screenId in _mainScreens) {
-      final hasAnonymousError = screens.any(
-        (SduiFixtureScreen s) =>
-            s.screenId == screenId && s.variants.containsKey('errorAnonymous'),
-      );
-      if (!hasAnonymousError) continue;
-      testWidgets('$screenId/errorAnonymous sem overflow', (
+    for (final screen in screens) {
+      if (!screen.variants.containsKey('errorAnonymous')) continue;
+      testWidgets('${screen.screenId}/errorAnonymous sem overflow', (
         WidgetTester tester,
       ) async {
         ensureSemantics(tester);
         await pumpScreenPage(
           tester,
-          screenId,
+          screen.screenId,
           variant: 'errorAnonymous',
           viewportSize: const Size(360, 640),
           textScale: 2.0,
         );
         await expectNoOverflowScrolling(
           tester,
-          '$screenId/errorAnonymous 360x640@200%',
+          '${screen.screenId}/errorAnonymous 360x640@200%',
         );
-        expectSingleH1(tester, '$screenId/errorAnonymous 360x640@200%');
+        expectSingleH1(
+          tester,
+          '${screen.screenId}/errorAnonymous 360x640@200%',
+        );
         // O botão de entrada continua alcançável e nomeado.
         final entrar = exactAnnouncement(tester, 'Entrar');
         expect(entrar.hasAction(SemanticsAction.tap), isTrue);
       });
+    }
+
+    // Estado vazio também é tela de verdade: sem overflow a 200% e
+    // com a estrutura de títulos intacta.
+    for (final screen in screens) {
+      for (final variant in <String>['empty', 'listEmpty']) {
+        if (!screen.variants.containsKey(variant)) continue;
+        testWidgets('${screen.screenId}/$variant sem overflow', (
+          WidgetTester tester,
+        ) async {
+          ensureSemantics(tester);
+          await pumpScreenPage(
+            tester,
+            screen.screenId,
+            variant: variant,
+            viewportSize: const Size(360, 640),
+            textScale: 2.0,
+          );
+          await expectNoOverflowScrolling(
+            tester,
+            '${screen.screenId}/$variant 360x640@200%',
+          );
+          _expectAppBarTitleNotCut(
+            tester,
+            '${screen.screenId}/$variant 360x640@200%',
+          );
+          expectSingleH1(tester, '${screen.screenId}/$variant 360x640@200%');
+        });
+      }
     }
   });
 
@@ -290,6 +388,241 @@ widget root = Column(children: [
         'resumo de erro do login vazio',
       );
       await tester.pump(const Duration(seconds: 7));
+    });
+  });
+
+  group('diálogos em 360x640 com texto a 200%', () {
+    testWidgets('preferências: sem overflow, contraste e foco de volta', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      await pumpScreenPage(
+        tester,
+        'home',
+        viewportSize: const Size(360, 640),
+        textScale: 2.0,
+      );
+
+      await tester.ensureVisible(
+        find.text('Preferências de acessibilidade'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preferências de acessibilidade'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expectSingleH1(tester, 'diálogo de preferências 360x640@200%');
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      // Conteúdo do diálogo rola até o fim sem overflow (o slider é a
+      // última parada; Fechar continua alcançável nas ações).
+      final dialogScroll = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      );
+      await tester.drag(dialogScroll, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(
+        _preferencesButtonHasFocus(tester),
+        isTrue,
+        reason: 'foco volta ao botão que abriu o diálogo também a 200%',
+      );
+    });
+
+    testWidgets('atalhos de teclado: sem overflow e contraste', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      await pumpScreenPage(
+        tester,
+        'home',
+        viewportSize: const Size(360, 640),
+        textScale: 2.0,
+      );
+
+      await tester.tap(find.byTooltip('Atalhos de teclado (Alt+H)'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expectSingleH1(tester, 'diálogo de atalhos 360x640@200%');
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      await tester.ensureVisible(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('preferências em alto contraste (claro e escuro)', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      for (final brightness in Brightness.values) {
+        await pumpScreenPage(
+          tester,
+          'home',
+          theme: acessiliaTestTheme(
+            brightness: brightness,
+            highContrast: true,
+            platform: TargetPlatform.linux,
+          ),
+        );
+        await tester.tap(find.text('Preferências de acessibilidade'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expectSingleH1(tester, 'diálogo de preferências alto contraste');
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        await tester.tap(find.text('Fechar'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(_preferencesButtonHasFocus(tester), isTrue);
+      }
+    });
+  });
+
+  group('cliente: preferências públicas, logout e título', () {
+    for (final screenId in <String>['details', 'form']) {
+      testWidgets(
+        '$screenId pública: preferências pré-login e foco de volta',
+        (WidgetTester tester) async {
+          ensureSemantics(tester);
+          final announcements = captureAnnouncements(tester);
+          await pumpScreenPage(tester, screenId);
+
+          // Sem conta (mock vazio) o acesso às preferências existe.
+          expect(
+            find.text('Preferências de acessibilidade'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Preferências de acessibilidade'));
+          await tester.pumpAndSettle();
+          expect(find.byType(AlertDialog), findsOneWidget);
+          expectSingleH1(tester, 'diálogo de preferências em $screenId');
+
+          announcements.clear();
+          await tester.tap(find.text('Fechar'));
+          await tester.pumpAndSettle();
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(
+            _preferencesButtonHasFocus(tester),
+            isTrue,
+            reason:
+                'fechar o diálogo em $screenId devolve o foco ao botão '
+                'que abriu',
+          );
+          expectSpokenOnce(
+            tester,
+            announcements,
+            'Preferências de acessibilidade fechadas',
+            'fechamento do diálogo em $screenId',
+          );
+        },
+      );
+    }
+
+    testWidgets('título longo da AppBar quebra linha a 200%, sem cortar', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      // Com sessão a AppBar tem uma ação a mais (sair): o título
+      // continua inteiro mesmo com menos largura sobrando.
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ApiService.tokenPrefsKey: 'token-da-sessao',
+        'acessilia_user_id': '1',
+      });
+      await pumpScreenPage(
+        tester,
+        'accessibility_requests',
+        viewportSize: const Size(360, 640),
+        textScale: 2.0,
+      );
+      expect(find.byTooltip('Sair da conta'), findsOneWidget);
+
+      _expectAppBarTitleNotCut(tester, 'título longo 360x640@200%');
+      expect(tester.takeException(), isNull);
+      // Mais de uma linha renderizada: a barra cresceu em vez de cortar
+      // "Solicitações de Acessibilidade" com ellipsis.
+      final titleSize = tester.getSize(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(titleSize.height, greaterThan(56));
+      expect(titleSize.width, lessThanOrEqualTo(360));
+      expectSingleH1(tester, 'título longo 360x640@200%');
+    });
+
+    for (final screenId in <String>[
+      'material_detail',
+      'admin_users_form',
+      'accessibility_requests',
+    ]) {
+      testWidgets('$screenId profunda com sessão: sair na AppBar', (
+        WidgetTester tester,
+      ) async {
+        ensureSemantics(tester);
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          ApiService.tokenPrefsKey: 'token-da-sessao',
+          'acessilia_user_id': '1',
+        });
+        await pumpScreenPage(tester, screenId);
+
+        // Consistente com as demais ações da AppBar (tooltip = nome
+        // acessível) e anunciado uma única vez como botão acionável.
+        expect(find.byTooltip('Sair da conta'), findsOneWidget);
+        expect(announcementCount(tester, 'Sair da conta'), 1);
+        final sair = allSemantics(tester).singleWhere(
+          (data) => data.tooltip == 'Sair da conta',
+        );
+        expect(sair.flagsCollection.isButton, isTrue);
+        expect(sair.hasAction(SemanticsAction.tap), isTrue);
+        expectSingleH1(tester, '$screenId com sessão');
+      });
+    }
+
+    testWidgets('sem sessão não há ação de sair na AppBar', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      await pumpScreenPage(tester, 'material_detail');
+      expect(find.byTooltip('Sair da conta'), findsNothing);
+    });
+
+    testWidgets('sair da AppBar volta ao login e limpa a sessão', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ApiService.tokenPrefsKey: 'token-da-sessao',
+        'acessilia_user_id': '1',
+      });
+      await pumpScreenPage(tester, 'material_detail');
+      expect(find.byTooltip('Sair da conta'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sair da conta'));
+      await tester.pumpAndSettle();
+
+      // Pilha descartada, tela de login (com preferências pré-login),
+      // sessão apagada do aparelho e nenhuma ação de sair sobrando.
+      expect(find.text('Acesse sua conta'), findsOneWidget);
+      expect(find.text('Preferências de acessibilidade'), findsOneWidget);
+      expect(find.byTooltip('Sair da conta'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(ApiService.tokenPrefsKey), isNull);
+      expect(prefs.getString('acessilia_user_id'), isNull);
     });
   });
 }
