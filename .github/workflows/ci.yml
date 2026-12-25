@@ -219,10 +219,51 @@ jobs:
           path: app/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
           retention-days: 90
 
+  build-linux:
+    timeout-minutes: 30
+    name: Build Release Linux
+    needs: [server-tests, app-tests, version]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Build Linux
+        run: |
+          flutter build linux --release --no-tree-shake-icons \
+            --build-name=${{ needs.version.outputs.version_name }} \
+            --build-number=${{ needs.version.outputs.version_code }} \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      - name: Package Linux build with version
+        run: |
+          VERSION="${{ needs.version.outputs.full_version }}"
+          tar -czf "acessilia-linux-v${VERSION}.tar.gz" -C build/linux/x64/release/bundle .
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: acessilia-linux-v${{ needs.version.outputs.full_version }}
+          path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}.tar.gz
+          retention-days: 90
+
   create-release:
     timeout-minutes: 15
     name: Create GitHub Release
-    needs: [build-apk, build-windows, build-web, version]
+    needs: [build-apk, build-windows, build-web, build-linux, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -244,6 +285,11 @@ jobs:
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: release/
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: acessilia-linux-v${{ needs.version.outputs.full_version }}
+          path: release/
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
@@ -256,6 +302,7 @@ jobs:
             release/acessilia-v${{ needs.version.outputs.full_version }}.apk
             release/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
             release/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
+            release/acessilia-linux-v${{ needs.version.outputs.full_version }}.tar.gz
 
   coverage-report:
     timeout-minutes: 10
