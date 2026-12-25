@@ -1272,12 +1272,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     final painter = TextPainter(
       text: TextSpan(text: title, style: style),
       textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      // O AppBar limita o scaler do título a 1,34x (spec Material);
+      // medir com o scaler cheio (2x) estimava uma barra de 488px
+      // num título real de 185px e espremia o corpo da tela até
+      // transbordar.
+      textScaler: MediaQuery.textScalerOf(
+        context,
+      ).clamp(maxScaleFactor: 1.34),
     )..layout(maxWidth: availableWidth);
-    // Folga generosa: a altura real da linha no AppBar (leading do
-    // tema + alinhamento) passa da medida do TextPainter e a 200%
-    // faltavam 9px (overflow na base do título).
-    final needed = painter.height + 40;
+    final needed = painter.height + 24;
     painter.dispose();
     return needed < 56 ? 56 : needed;
   }
