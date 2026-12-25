@@ -711,7 +711,7 @@ widget root = ListView(children: [
         // texto. Sem isto o teste reprovava um campo focado de
         // verdade como se o Tab nunca chegasse nele.
         var inTextField = false;
-        (context as Element).visitAncestorElements((Element ancestor) {
+        context.visitAncestorElements((Element ancestor) {
           if (ancestor.widget is EditableText) inTextField = true;
           return !inTextField;
         });
