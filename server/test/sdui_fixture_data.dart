@@ -1,0 +1,618 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
+
+/// Gera as fixtures das 36 telas SDUI consumidas pelos testes de
+/// semântica do cliente (`app/test/fixtures/sdui_screens.json`).
+///
+/// As fixtures são GERADAS a partir do servidor de verdade
+/// ([ScreenBuilders.buildScreen] com query params e `data`
+/// representativos, no mesmo formato que `sdui_routes.dart` injeta:
+/// `state`/`listState`/`errorMessage`/`items`/`form`, com `item.label`
+/// composto como nas rotas). Não são rfwtxt escritos à mão: se uma tela
+/// mudar no servidor, `sdui_fixtures_sync_test.dart` falha até a
+/// fixture ser regenerada com:
+///
+///   cd server && dart test/sdui_fixture_data.dart
+///
+/// LIMITE HONESTO: os dados são representativos, não vêm do banco nem
+/// das rotas HTTP (sem servidor no teste). O formato e os textos de
+/// `label` imitam `screenData()` em `sdui_routes.dart`; se o formato
+/// dos itens mudar lá sem mudar aqui, a fixture pode ficar otimista —
+/// por isso os valores abaixo copiam as composições das rotas.
+///
+/// Variantes por tela: `ready` sempre; `loading`/`error`/`empty`
+/// quando o rfwtxt tem esse caso no `switch data.state`; `listEmpty`
+/// quando há `switch data.listState`.
+
+/// As 36 telas do switch de [ScreenBuilders.buildScreen]. O teste de
+/// sincronia confere esta lista contra o código-fonte, para tela nova
+/// não ficar fora da cobertura de semântica em silêncio.
+const List<String> sduiFixtureScreenIds = <String>[
+  'home',
+  'dashboard',
+  'preferences',
+  'materials',
+  'material_detail',
+  'tts_player',
+  'login',
+  'details',
+  'form',
+  'courses',
+  'course_detail',
+  'classes',
+  'enrollments',
+  'reviews',
+  'certificates',
+  'certificate_detail',
+  'accessibility_requests',
+  'notifications',
+  'admin_institutions',
+  'admin_institutions_form',
+  'admin_campuses',
+  'admin_campuses_form',
+  'admin_departments',
+  'admin_departments_form',
+  'admin_academic_periods',
+  'admin_academic_periods_form',
+  'admin_roles',
+  'admin_roles_form',
+  'admin_permissions',
+  'admin_users',
+  'admin_users_form',
+  'admin_user_roles',
+  'admin_audit_logs',
+  'admin_processing_jobs',
+  'admin_backups',
+  'admin_system_config',
+];
+
+const Map<String, String> _queryParams = <String, String>{
+  'id': '42',
+  'userId': '7',
+  'userName': 'Maria Silva',
+  'role': 'DISCENTE',
+  'courseId': '3',
+  'classId': '5',
+  'materialId': '42',
+  'certificateId': '9',
+  'institutionId': '1',
+  'campusId': '2',
+  'departmentId': '4',
+  'module': 'materials',
+  'targetUserId': '11',
+  'limit': '20',
+  'offset': '0',
+};
+
+/// Formulário preenchido representativo (união dos campos das telas).
+/// Valores distintos entre si e dos rótulos, para o teste de leitura
+/// duplicada não acusar falso positivo por dado repetido.
+Map<String, Object> _form() => <String, Object>{
+  'id': '42',
+  'code': 'UFG-01',
+  'name': 'Universidade Federal de Goiás',
+  'city': 'Goiânia',
+  'state': 'GO',
+  'startDate': '2026-02-01',
+  'endDate': '2026-06-30',
+  'description': 'Necessito do material em formato acessível para leitura.',
+  'email': 'maria.silva@ufg.br',
+  'password': '',
+  'status': 'ACTIVE',
+  'institutionId': '1',
+  'campusId': '2',
+  'departmentId': '4',
+  'roleCodes': 'DISCENTE',
+  'isActive': true,
+  'isSystem': false,
+  'type': 'Leitor de tela',
+  'materialId': '42',
+  'message': 'Gostei muito da experiência com o aplicativo.',
+  'highContrast': true,
+  'dyslexiaFont': false,
+  'readingRuler': true,
+  'contrastMode': 'high',
+  'fontSize': 18.0,
+  'preferredDownloadFormat': 'HTML',
+  'botAcessWebhookUrl': 'https://exemplo.br/webhook-bot',
+  'sduiBaseUrl': 'https://exemplo.br/app-sdui',
+};
+
+/// Dois itens representativos por tela de lista, com os mesmos campos
+/// e composições de `label` de `screenData()` em `sdui_routes.dart`.
+/// Dois (não um) para expor também botões repetidos por item
+/// (ex.: dois "Abrir" sem dizer o que abrem).
+List<Map<String, Object>> _itemsFor(String screenId) {
+  switch (screenId) {
+    case 'materials':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '42',
+          'title': 'Cálculo Diferencial e Integral',
+          'description': 'Apostila com exercícios resolvidos e gabarito.',
+          'subjectLabel': 'Disciplina de Matemática',
+          'metaLabel': 'Status: Processado',
+          'openLabel': 'Abrir Cálculo Diferencial e Integral',
+          'listenLabel': 'Ouvir Cálculo Diferencial e Integral',
+          'label':
+              'Cálculo Diferencial e Integral, Disciplina de Matemática, '
+              'status PROCESSADO',
+        },
+        <String, Object>{
+          'id': '43',
+          'title': 'História do Brasil Colonial',
+          'description': 'Texto-base sobre o período colonial brasileiro.',
+          'subjectLabel': 'Disciplina de História',
+          'metaLabel': 'Status: Pendente',
+          'openLabel': 'Abrir História do Brasil Colonial',
+          'listenLabel': 'Ouvir História do Brasil Colonial',
+          'label':
+              'História do Brasil Colonial, Disciplina de História, '
+              'status PENDENTE',
+        },
+      ];
+    case 'courses':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '3',
+          'name': 'Ciência da Computação',
+          'description': 'Presencial - 8 semestres - Instituto de Informática',
+          'codeLabel': 'Código: CC-2026',
+          'metaLabel': 'Ativo',
+          'openLabel': 'Abrir Ciência da Computação',
+          'label':
+              'Ciência da Computação, código CC-2026, Presencial - '
+              '8 semestres - Instituto de Informática',
+        },
+        <String, Object>{
+          'id': '4',
+          'name': 'Engenharia de Software',
+          'description': 'Híbrido - 10 semestres - Instituto de Informática',
+          'codeLabel': 'Código: ES-2026',
+          'metaLabel': 'Ativo',
+          'openLabel': 'Abrir Engenharia de Software',
+          'label':
+              'Engenharia de Software, código ES-2026, Híbrido - '
+              '10 semestres - Instituto de Informática',
+        },
+      ];
+    case 'course_detail':
+    case 'classes':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '5',
+          'name': 'Algoritmos e Estruturas de Dados',
+          'subtitle': 'Professor: Ana Beatriz Souza - Segundas às 8h',
+          'viewLabel': 'Ver turma Algoritmos e Estruturas de Dados',
+          'enrollmentsLabel': 'Matrículas de Algoritmos e Estruturas de Dados',
+          'label':
+              'Algoritmos e Estruturas de Dados, turma A1, '
+              'professor Ana Beatriz Souza',
+        },
+        <String, Object>{
+          'id': '6',
+          'name': 'Banco de Dados Relacionais',
+          'subtitle': 'Professor: Carlos Eduardo Lima - Quartas às 10h',
+          'viewLabel': 'Ver turma Banco de Dados Relacionais',
+          'enrollmentsLabel': 'Matrículas de Banco de Dados Relacionais',
+          'label':
+              'Banco de Dados Relacionais, turma B2, '
+              'professor Carlos Eduardo Lima',
+        },
+      ];
+    case 'enrollments':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '21',
+          'title': 'Maria Silva',
+          'subtitle': 'Matrícula em 10/02/2026',
+          'statusLabel': 'Ativa',
+          'label': 'Maria Silva, status ATIVA',
+        },
+        <String, Object>{
+          'id': '22',
+          'title': 'João Pedro Santos',
+          'subtitle': 'Matrícula em 11/02/2026',
+          'statusLabel': 'Trancada',
+          'label': 'João Pedro Santos, status TRANCADA',
+        },
+      ];
+    case 'reviews':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '31',
+          'title': 'Fernanda Oliveira',
+          'statusLabel': 'Aprovada',
+          'comment': 'Material bem estruturado e com boa descrição.',
+          'createdLabel': 'Avaliação de 01/03/2026',
+          'label': 'Avaliação de Fernanda Oliveira, status APROVADA',
+        },
+        <String, Object>{
+          'id': '32',
+          'title': 'Rafael Almeida',
+          'statusLabel': 'Rejeitada',
+          'comment': 'Faltam descrições nas figuras do capítulo dois.',
+          'createdLabel': 'Avaliação de 02/03/2026',
+          'label': 'Avaliação de Rafael Almeida, status REJEITADA',
+        },
+      ];
+    case 'certificates':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '9',
+          'title': 'Certificado do curso de Libras',
+          'subtitle': 'Emitido em 15/01/2026',
+          'viewLabel': 'Ver Certificado do curso de Libras',
+          'label': 'Certificado do curso de Libras, emitido em 2026-01-15',
+        },
+        <String, Object>{
+          'id': '10',
+          'title': 'Certificado da oficina de Braille',
+          'subtitle': 'Emitido em 20/01/2026',
+          'viewLabel': 'Ver Certificado da oficina de Braille',
+          'label': 'Certificado da oficina de Braille, emitido em 2026-01-20',
+        },
+      ];
+    case 'accessibility_requests':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '51',
+          'title': 'Apostila de Física Moderna',
+          'subtitle': 'Solicitado em 05/03/2026',
+          'statusLabel': 'Em analise',
+          'label': 'Apostila de Física Moderna, status EM_ANALISE',
+        },
+        <String, Object>{
+          'id': '52',
+          'title': 'Slides de Química Orgânica',
+          'subtitle': 'Solicitado em 06/03/2026',
+          'statusLabel': 'Concluída',
+          'label': 'Slides de Química Orgânica, status CONCLUIDA',
+        },
+      ];
+    case 'notifications':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '61',
+          'title': 'Material processado',
+          'message': 'Seu material de cálculo já está disponível. (não lida)',
+          'createdLabel': '07/03/2026',
+          'readLabel': 'Não lida',
+          'iconCode': 57534,
+          'iconColor': 4280391411,
+          'label': 'Material processado, não lida',
+        },
+        <String, Object>{
+          'id': '62',
+          'title': 'Nova turma disponível',
+          'message': 'A turma de algoritmos foi aberta para matrícula.',
+          'createdLabel': '08/03/2026',
+          'readLabel': 'Lida',
+          'iconCode': 57681,
+          'iconColor': 4288585374,
+          'label': 'Nova turma disponível, lida',
+        },
+      ];
+    case 'admin_institutions':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '1',
+          'name': 'Universidade Federal de Goiás',
+          'subtitle': 'Código: UFG - Ativa',
+          'editLabel': 'Editar Universidade Federal de Goiás',
+          'label': 'Universidade Federal de Goiás, código UFG, Ativa',
+        },
+        <String, Object>{
+          'id': '2',
+          'name': 'Instituto Federal de Goiás',
+          'subtitle': 'Código: IFG - Inativa',
+          'editLabel': 'Editar Instituto Federal de Goiás',
+          'label': 'Instituto Federal de Goiás, código IFG, Inativa',
+        },
+      ];
+    case 'admin_campuses':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '2',
+          'name': 'Campus Samambaia',
+          'subtitle': 'Código: SAM - Goiânia/GO - Ativo',
+          'editLabel': 'Editar Campus Samambaia',
+          'label': 'Campus Samambaia, código SAM, Goiânia/GO, Ativo',
+        },
+        <String, Object>{
+          'id': '3',
+          'name': 'Campus Colemar Natal e Silva',
+          'subtitle': 'Código: CNS - Goiânia/GO - Ativo',
+          'editLabel': 'Editar Campus Colemar Natal e Silva',
+          'label':
+              'Campus Colemar Natal e Silva, código CNS, Goiânia/GO, Ativo',
+        },
+      ];
+    case 'admin_departments':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '4',
+          'name': 'Instituto de Informática',
+          'subtitle': 'Código: INF - Ativo',
+          'editLabel': 'Editar Instituto de Informática',
+          'label': 'Instituto de Informática, código INF, Ativo',
+        },
+        <String, Object>{
+          'id': '5',
+          'name': 'Instituto de Matemática e Estatística',
+          'subtitle': 'Código: IME - Ativo',
+          'editLabel': 'Editar Instituto de Matemática e Estatística',
+          'label': 'Instituto de Matemática e Estatística, código IME, Ativo',
+        },
+      ];
+    case 'admin_academic_periods':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '71',
+          'name': '2026.1',
+          'subtitle': 'Início: 01/02/2026 - Fim: 30/06/2026',
+          'statusLabel': 'Ativo',
+          'label': 'Período 2026.1, Ativo',
+        },
+        <String, Object>{
+          'id': '72',
+          'name': '2026.2',
+          'subtitle': 'Início: 01/08/2026 - Fim: 15/12/2026',
+          'statusLabel': 'Inativo',
+          'label': 'Período 2026.2, Inativo',
+        },
+      ];
+    case 'admin_roles':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '81',
+          'name': 'Administrador do sistema',
+          'subtitle': 'Código: ADMIN - Acesso total à plataforma',
+          'editLabel': 'Editar Administrador do sistema',
+          'statusLabel': 'Do sistema',
+          'label': 'Administrador do sistema, código ADMIN, Sistema',
+        },
+        <String, Object>{
+          'id': '82',
+          'name': 'Aluno da graduação',
+          'subtitle': 'Código: DISCENTE - Acesso aos materiais do curso',
+          'editLabel': 'Editar Aluno da graduação',
+          'statusLabel': 'Personalizada',
+          'label': 'Aluno da graduação, código DISCENTE, Custom',
+        },
+      ];
+    case 'admin_permissions':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '91',
+          'name': 'Visualizar materiais',
+          'subtitle': 'Código: materiais.visualizar - Módulo: materials',
+          'infoLabel': 'Permissão materiais.visualizar',
+          'label': 'Visualizar materiais, código materiais.visualizar',
+        },
+        <String, Object>{
+          'id': '92',
+          'name': 'Gerenciar usuários',
+          'subtitle': 'Código: usuarios.gerenciar - Módulo: users',
+          'infoLabel': 'Permissão usuarios.gerenciar',
+          'label': 'Gerenciar usuários, código usuarios.gerenciar',
+        },
+      ];
+    case 'admin_users':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '7',
+          'name': 'Maria Silva',
+          'subtitle': 'maria.silva@ufg.br - Ativo',
+          'editLabel': 'Editar Maria Silva',
+          'label': 'Maria Silva, maria.silva@ufg.br, status ACTIVE',
+        },
+        <String, Object>{
+          'id': '8',
+          'name': 'João Pedro Santos',
+          'subtitle': 'joao.santos@ufg.br - Inativo',
+          'editLabel': 'Editar João Pedro Santos',
+          'label': 'João Pedro Santos, joao.santos@ufg.br, status INACTIVE',
+        },
+      ];
+    case 'admin_user_roles':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'name': 'Discente',
+          'subtitle': 'Código: DISCENTE',
+          'removeLabel': 'Remover Discente',
+          'removeEndpoint':
+              '/api/v1/admin/user-roles/remove'
+              '?targetUserId=11&roleCode=DISCENTE',
+          'label': 'Role DISCENTE',
+        },
+        <String, Object>{
+          'name': 'Revisor',
+          'subtitle': 'Código: REVISOR',
+          'removeLabel': 'Remover Revisor',
+          'removeEndpoint':
+              '/api/v1/admin/user-roles/remove'
+              '?targetUserId=11&roleCode=REVISOR',
+          'label': 'Role REVISOR',
+        },
+      ];
+    case 'admin_audit_logs':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '101',
+          'title': 'Maria Silva — Entrou no sistema',
+          'subtitle': '09/03/2026 às 08:00',
+          'indexLabel': '1',
+          'label': 'Log 1, Maria Silva, LOGIN',
+        },
+        <String, Object>{
+          'id': '102',
+          'title': 'João Pedro Santos — Update user',
+          'subtitle': '09/03/2026 às 09:30',
+          'indexLabel': '2',
+          'label': 'Log 2, João Pedro Santos, UPDATE_USER',
+        },
+      ];
+    case 'admin_processing_jobs':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '111',
+          'title': 'Processamento job-externo-111',
+          'subtitle': 'Versão do material: 3',
+          'statusLabel': 'Concluído',
+          'label': 'Job job-externo-111, status CONCLUIDO',
+        },
+        <String, Object>{
+          'id': '112',
+          'title': 'Processamento job-externo-112',
+          'subtitle': 'Versão do material: 1',
+          'statusLabel': 'Falhou',
+          'label': 'Job job-externo-112, status FALHOU',
+        },
+      ];
+    case 'admin_backups':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '121',
+          'title': 'backup-2026-03-01.zip',
+          'subtitle': 'Tamanho: 128 MB - 01/03/2026',
+          'downloadLabel': 'Baixar backup backup-2026-03-01.zip',
+          'downloadUrl': '/api/v1/admin/backups/121/download',
+          'label': 'Backup backup-2026-03-01.zip, 128 MB',
+        },
+        <String, Object>{
+          'id': '122',
+          'title': 'backup-2026-03-08.zip',
+          'subtitle': 'Tamanho: 132 MB - 08/03/2026',
+          'downloadLabel': 'Baixar backup backup-2026-03-08.zip',
+          'downloadUrl': '/api/v1/admin/backups/122/download',
+          'label': 'Backup backup-2026-03-08.zip, 132 MB',
+        },
+      ];
+    default:
+      return const <Map<String, Object>>[];
+  }
+}
+
+/// Dados representativos injetados na tela (como a camada de rotas).
+Map<String, Object> _dataFor(String screenId, String variant) {
+  final data = <String, Object>{
+    'state': 'ready',
+    'listState': 'ready',
+    'errorMessage': 'Falha representativa ao carregar os dados da tela.',
+    'items': _itemsFor(screenId),
+    'form': _form(),
+    // Telas de detalhe / player.
+    'materialTitle': 'Cálculo Diferencial e Integral',
+    'materialText': 'Capítulo um: limites e continuidade das funções reais.',
+    'subjectLabel': 'Disciplina de Matemática',
+    'description': 'Apostila com exercícios resolvidos e gabarito comentado.',
+    'courseName': 'Ciência da Computação',
+    'codeLabel': 'Código do curso: CC-2026',
+    'certificateTitle': 'Certificado do curso de Libras',
+    'issuedLabel': 'Emitido em: 2026-01-15',
+    'heading': 'Bem-vindo, Maria Silva',
+    'roleLabel': 'Perfil: DISCENTE',
+    'versionLabel': 'Versão do Sistema: 1.0.0',
+    'environmentLabel': 'Ambiente: production',
+    'debugLabel': 'Debug Mode: Não',
+  };
+  switch (variant) {
+    case 'loading':
+      data['state'] = 'loading';
+    case 'error':
+      data['state'] = 'error';
+    case 'empty':
+      data['state'] = 'empty';
+      data['items'] = const <Map<String, Object>>[];
+    case 'listEmpty':
+      data['listState'] = 'empty';
+      data['items'] = const <Map<String, Object>>[];
+  }
+  return data;
+}
+
+Map<String, Object?> _payloadJson(RfwScreenPayload payload) =>
+    <String, Object?>{
+      'screenId': payload.screenId,
+      'title': payload.title,
+      'rfwtxt': payload.rfwtxt,
+      'initialData': payload.initialData,
+    };
+
+/// Monta o documento completo das fixtures (determinístico).
+Map<String, Object?> buildSduiFixtures() {
+  final screens = <Map<String, Object?>>[];
+  for (final screenId in sduiFixtureScreenIds) {
+    final ready = ScreenBuilders.buildScreen(
+      screenId,
+      queryParams: _queryParams,
+      data: _dataFor(screenId, 'ready'),
+    );
+    if (ready == null) {
+      throw StateError('buildScreen retornou null para $screenId');
+    }
+    final variants = <String, Object?>{'ready': _payloadJson(ready)};
+    // Variantes só existem se o rfwtxt realmente trata aquele estado.
+    if (ready.rfwtxt.contains('"loading":')) {
+      variants['loading'] = _payloadJson(
+        ScreenBuilders.buildScreen(
+          screenId,
+          queryParams: _queryParams,
+          data: _dataFor(screenId, 'loading'),
+        )!,
+      );
+    }
+    if (ready.rfwtxt.contains('"error":')) {
+      variants['error'] = _payloadJson(
+        ScreenBuilders.buildScreen(
+          screenId,
+          queryParams: _queryParams,
+          data: _dataFor(screenId, 'error'),
+        )!,
+      );
+    }
+    if (ready.rfwtxt.contains('"empty":') &&
+        !ready.rfwtxt.contains('switch data.listState')) {
+      variants['empty'] = _payloadJson(
+        ScreenBuilders.buildScreen(
+          screenId,
+          queryParams: _queryParams,
+          data: _dataFor(screenId, 'empty'),
+        )!,
+      );
+    }
+    if (ready.rfwtxt.contains('switch data.listState')) {
+      variants['listEmpty'] = _payloadJson(
+        ScreenBuilders.buildScreen(
+          screenId,
+          queryParams: _queryParams,
+          data: _dataFor(screenId, 'listEmpty'),
+        )!,
+      );
+    }
+    screens.add(<String, Object?>{'screenId': screenId, 'variants': variants});
+  }
+  return <String, Object?>{
+    'generatedBy':
+        'server/test/sdui_fixture_data.dart (ScreenBuilders.buildScreen '
+        'com dados representativos no formato de sdui_routes.dart)',
+    'screens': screens,
+  };
+}
+
+/// Regenera `app/test/fixtures/sdui_screens.json`.
+/// Uso (a partir de `server/`): `dart test/sdui_fixture_data.dart`
+void main(List<String> args) {
+  final output = args.isNotEmpty
+      ? args.first
+      : '../app/test/fixtures/sdui_screens.json';
+  final file = File(output);
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(
+    '${const JsonEncoder.withIndent('  ').convert(buildSduiFixtures())}\n',
+  );
+  stdout.writeln('fixtures escritas em ${file.path}');
+}

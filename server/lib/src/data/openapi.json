@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Acessília SDUI API",
-    "description": "API Server-Driven UI (SDUI) com Remote Flutter Widgets (RFW) para o sistema Acessília. Conforme LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015) e WCAG 2.2 AAA.",
+    "description": "API Server-Driven UI (SDUI) com Remote Flutter Widgets (RFW) para o sistema Acessília. Desenvolvida com atenção à LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015) e às diretrizes WCAG 2.2.",
     "version": "1.0.0",
     "contact": {
       "name": "Entre em contato com o projeto através do site acessilia.org"

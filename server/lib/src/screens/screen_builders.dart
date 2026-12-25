@@ -41,6 +41,13 @@ class RfwScreenPayload {
 ///   numbers or booleans; ids are strings) rendered with a list loop.
 /// * `form`: initial form values; the client seeds its form state from
 ///   it and reports edits through `fieldChanged` events.
+/// * Per-item action labels (`openLabel`, `listenLabel`, `viewLabel`,
+///   `editLabel`, `enrollmentsLabel`, `downloadLabel`, `removeLabel`)
+///   are composed by the route layer with the item's name/title
+///   ("Abrir" seguido do título), so repeated buttons are distinct in the
+///   screen reader's button list. The item title then appears ONLY
+///   in its button, never also as a card heading/text, so it is not
+///   read twice.
 class ScreenBuilders {
   static RfwScreenPayload? buildScreen(
     String screenId, {
@@ -51,7 +58,7 @@ class ScreenBuilders {
       case 'home':
         return _buildHomeScreen();
       case 'dashboard':
-        return _buildDashboardScreen(queryParams);
+        return _buildDashboardScreen(queryParams, data);
       case 'preferences':
         return _buildPreferencesScreen(queryParams, data);
       case 'materials':
@@ -172,8 +179,12 @@ widget loadingState = Center(
 );
 ''';
 
-  /// Error state: heading, server-provided message and a retry button
-  /// (plus an optional navigation button back to a safe screen).
+  /// Error state: heading, server-provided message and ONE primary
+  /// action chosen by the route layer through `data.errorAction`:
+  /// `"login"` (anonymous on a protected screen: button "Entrar", no
+  /// retry loop), `"none"` (retrying cannot help, e.g. forbidden) or
+  /// anything else (transient failure: "Tentar novamente"). An
+  /// optional navigation button back to a safe screen follows.
   static String _errorState(
     String title, {
     String? backScreen,
@@ -195,14 +206,24 @@ widget errorState = Center(
       mainAxisAlignment: "center",
       crossAxisAlignment: "center",
       children: [
-        SemanticHeader(text: "$title", level: 1),
+        SemanticHeader(text: "$title", level: 2),
         SizedBox(height: 16.0),
         Text(text: data.errorMessage, textAlign: "center"),
         SizedBox(height: 24.0),
-        ElevatedButton(
-          onPressed: event "refresh" {},
-          child: Text(text: "Tentar Novamente"),
-        ),$backButton
+        switch data.errorAction {
+          "login": ElevatedButton(
+            onPressed: event "navigate" { screenId: "login" },
+            child: Text(text: "Entrar"),
+          ),
+          "none": OutlinedButton(
+            onPressed: event "back" {},
+            child: Text(text: "Voltar"),
+          ),
+          default: ElevatedButton(
+            onPressed: event "refresh" {},
+            child: Text(text: "Tentar novamente"),
+          ),
+        },$backButton
       ],
     ),
   ),
@@ -246,7 +267,7 @@ widget emptyState = Center(
       mainAxisAlignment: "center",
       crossAxisAlignment: "center",
       children: [
-        SemanticHeader(text: "$title", level: 1),
+        SemanticHeader(text: "$title", level: 2),
         SizedBox(height: 16.0),
         Text(text: "$message", textAlign: "center"),$action
       ],
@@ -280,7 +301,7 @@ widget root = Center(
       children: [
         SemanticHeader(
           text: "Bem-vindo ao Acessilia",
-          level: 1,
+          level: 2,
         ),
         SizedBox(height: 12.0),
         Text(
@@ -321,7 +342,7 @@ widget root = ListView(
   children: [
     SemanticHeader(
       text: "Acesse sua conta",
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -331,6 +352,8 @@ widget root = ListView(
     AccessibleTextField(
       label: "E-mail",
       hint: "exemplo@ufg.br",
+      required: true,
+      kind: "email",
       initialValue: data.form.email,
       onChanged: event "fieldChanged" { key: "email" },
     ),
@@ -338,6 +361,8 @@ widget root = ListView(
     AccessibleTextField(
       label: "Senha",
       hint: "Digite sua senha",
+      required: true,
+      kind: "password",
       obscureText: true,
       initialValue: data.form.password,
       onChanged: event "fieldChanged" { key: "password" },
@@ -366,8 +391,8 @@ widget root = ListView(
         ? 'Formulários Dinâmicos no RFW'
         : 'Acessibilidade em Primeiro Lugar';
     final description = isForms
-        ? 'Os campos enviam eventos fieldChanged para atualizar o DynamicContent no cliente e submetem os dados via POST para o servidor Dart Shelf.'
-        : 'A biblioteca local acessilia.accessibility expõe SemanticHeader e AccessibleCard com Semantics nativo do Flutter para leitores de tela.';
+        ? 'Os campos guardam o que você digita e, ao enviar, os dados vão para o servidor da Acessília.'
+        : 'As telas usam títulos, rótulos e botões identificados para leitores de tela, navegação por teclado e foco visível.';
 
     return RfwScreenPayload(
       screenId: 'details',
@@ -389,12 +414,7 @@ widget root = Padding(
     children: [
       SemanticHeader(
         text: data.heading,
-        level: 1,
-      ),
-      SizedBox(height: 12.0),
-      Text(
-        text: ["Item: ", data.itemId],
-        style: { fontWeight: "w600" },
+        level: 2,
       ),
       SizedBox(height: 12.0),
       Text(
@@ -443,11 +463,12 @@ widget root = ListView(
   children: [
     SemanticHeader(
       text: "Conte sua experiência",
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 16.0),
     AccessibleTextField(
       label: "Seu nome",
+      required: true,
       hint: "Ex.: Maria Silva",
       initialValue: data.form.name,
       onChanged: event "fieldChanged" { key: "name" },
@@ -455,6 +476,7 @@ widget root = ListView(
     SizedBox(height: 12.0),
     AccessibleTextField(
       label: "Mensagem",
+      required: true,
       hint: "Escreva seu feedback sobre o aplicativo",
       maxLines: 3,
       initialValue: data.form.message,
@@ -470,7 +492,7 @@ widget root = ListView(
     SizedBox(height: 24.0),
     ElevatedButton(
       onPressed: event "submit" { endpoint: "/api/v1/actions/submit" },
-      child: Text(text: "Enviar para o Servidor"),
+      child: Text(text: "Enviar feedback"),
     ),
   ],
 );
@@ -480,31 +502,46 @@ widget root = ListView(
 
   static RfwScreenPayload _buildDashboardScreen(
     Map<String, String> queryParams,
+    Map<String, Object> data,
   ) {
-    final userName = queryParams['userName'] ?? 'Usuário';
-    final userRole = queryParams['role'] ?? 'DISCENTE';
+    // Identity comes from the route layer (session), never from query
+    // params: an anonymous visitor gets the login error state instead
+    // of a fake "Usuário/DISCENTE" dashboard. Query values only seed
+    // the standalone defaults.
+    final userName = queryParams['userName'] ?? '';
+    final userRole = queryParams['role'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'dashboard',
       title: 'Painel do Usuário',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
+        'state': 'error',
+        'errorMessage':
+            'Você precisa entrar na sua conta para ver o seu painel.',
+        'errorAction': 'login',
         'userName': userName,
         'userRole': userRole,
         // SemanticHeader takes a single string, so compose it here.
-        'heading': 'Bem-vindo, $userName',
-        'roleLabel': 'Perfil: $userRole',
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+        'heading': userName.isEmpty ? 'Bem-vindo' : 'Bem-vindo, $userName',
+        'roleLabel': userRole.isEmpty ? '' : 'Perfil: $userRole',
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = ListView(
+${_errorState('Entre para continuar')}
+$_loadingState
+widget contentState = ListView(
   padding: [24.0],
   children: [
     SemanticHeader(
       text: data.heading,
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -516,8 +553,8 @@ widget root = ListView(
         crossAxisAlignment: "start",
         children: [
           SemanticHeader(
-            text: "Ações Rápidas",
-            level: 2,
+            text: "Ações rápidas",
+            level: 3,
           ),
           SizedBox(height: 12.0),
           ElevatedButton(
@@ -549,6 +586,11 @@ widget root = ListView(
     SizedBox(height: 24.0),
     OutlinedButton(
       onPressed: event "navigate" { screenId: "home" },
+      child: Text(text: "Voltar ao início"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "logout" {},
       child: Text(text: "Sair"),
     ),
   ],
@@ -565,29 +607,40 @@ widget root = ListView(
 
     return RfwScreenPayload(
       screenId: 'tts_player',
-      title: 'Player de Áudio',
+      title: 'Ouvir material',
       initialData: _merge(<String, Object>{
         'materialId': materialId,
-        'materialTitle': '',
+        // Without route data there is nothing to play: error state with
+        // a way back, never an empty heading or a dead play button.
+        'state': 'error',
+        'errorMessage':
+            'Não foi possível carregar o áudio deste material. '
+            'Volte e tente abrir o material novamente.',
+        'errorAction': 'none',
+        'materialTitle': 'Material sem título',
         'materialText': '',
       }, data),
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = ListView(
+${_errorState('Áudio indisponível')}
+$_loadingState
+widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Player de Áudio", level: 1),
-    SizedBox(height: 16.0),
     SemanticHeader(text: data.materialTitle, level: 2),
     SizedBox(height: 16.0),
     Text(text: data.materialText, maxLines: 8, overflow: "ellipsis"),
     SizedBox(height: 24.0),
     ElevatedButton(
       onPressed: event "tts" { text: data.materialText },
-      child: Text(text: "Sintetizar Áudio"),
+      child: Text(text: "Ouvir o texto do material"),
     ),
     SizedBox(height: 12.0),
     OutlinedButton(
@@ -618,12 +671,12 @@ widget root = ListView(
         'userId': userId,
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'form': <String, Object>{
           'contrastMode': 'normal',
           'highContrast': false,
           'dyslexiaFont': false,
           'fontSize': 16.0,
-          'fontSizeLabel': 'Tamanho da Fonte: 16px',
           'preferredDownloadFormat': 'HTML',
           'readingRuler': false,
         },
@@ -643,8 +696,8 @@ widget contentState = ListView(
   padding: [24.0],
   children: [
     SemanticHeader(
-      text: "Preferências de Acessibilidade",
-      level: 1,
+      text: "Ajustes de leitura e aparência",
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -657,7 +710,7 @@ widget contentState = ListView(
         children: [
           SemanticHeader(
             text: "Visual",
-            level: 2,
+            level: 3,
           ),
           SizedBox(height: 16.0),
           AccessibleSwitchTile(
@@ -674,11 +727,6 @@ widget contentState = ListView(
             onChanged: event "fieldChanged" { key: "dyslexiaFont" },
           ),
           SizedBox(height: 16.0),
-          Text(
-            text: data.form.fontSizeLabel,
-            style: { fontWeight: "w500" },
-          ),
-          SizedBox(height: 8.0),
           AccessibleSlider(
             label: "Tamanho da fonte",
             value: data.form.fontSize,
@@ -698,7 +746,7 @@ widget contentState = ListView(
         children: [
           SemanticHeader(
             text: "Leitura",
-            level: 2,
+            level: 3,
           ),
           SizedBox(height: 16.0),
           AccessibleSwitchTile(
@@ -736,6 +784,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -754,18 +803,20 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Materiais Acadêmicos", level: 1),
+    SemanticHeader(text: "Materiais disponíveis para estudo", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 16.0],
       child: AccessibleCard(
-        label: item.label,
         child: Column(
           crossAxisAlignment: "start",
           children: [
-            SemanticHeader(
-              text: item.title,
-              level: 2,
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "material_detail",
+                id: item.id
+              },
+              child: Text(text: item.openLabel),
             ),
             SizedBox(height: 8.0),
             Text(
@@ -774,31 +825,19 @@ widget contentState = ListView(
               overflow: "ellipsis",
             ),
             SizedBox(height: 12.0),
-            Row(
-              children: [
-                Text(
-                  text: item.subjectLabel,
-                  style: { fontWeight: "w600" },
-                ),
-                SizedBox(width: 8.0),
-                Text(text: item.metaLabel),
-                Expanded(child: SizedBox()),
-                ElevatedButton(
-                  onPressed: event "navigate" {
-                    screenId: "material_detail",
-                    id: item.id
-                  },
-                  child: Text(text: "Abrir"),
-                ),
-                SizedBox(width: 8.0),
-                ElevatedButton(
-                  onPressed: event "navigate" {
-                    screenId: "tts_player",
-                    id: item.id
-                  },
-                  child: Text(text: "Ouvir"),
-                ),
-              ],
+            Text(
+              text: item.subjectLabel,
+              style: { fontWeight: "w600" },
+            ),
+            SizedBox(height: 4.0),
+            Text(text: item.metaLabel),
+            SizedBox(height: 12.0),
+            OutlinedButton(
+              onPressed: event "navigate" {
+                screenId: "tts_player",
+                id: item.id
+              },
+              child: Text(text: item.listenLabel),
             ),
           ],
         ),
@@ -823,6 +862,7 @@ widget contentState = ListView(
         'materialId': materialId,
         'state': 'error',
         'errorMessage': 'Material não encontrado.',
+        'errorAction': 'none',
         'materialTitle': 'Sem título',
         'subjectLabel': '',
         'description': '',
@@ -843,7 +883,7 @@ widget contentState = ListView(
   children: [
     SemanticHeader(
       text: data.materialTitle,
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -875,6 +915,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -893,40 +934,30 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Meus Cursos", level: 1),
+    SemanticHeader(text: "Cursos em que você está matriculado", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 16.0],
       child: AccessibleCard(
-        label: item.label,
         child: Column(
           crossAxisAlignment: "start",
           children: [
-            SemanticHeader(
-              text: item.name,
-              level: 2,
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "course_detail",
+                id: item.id
+              },
+              child: Text(text: item.openLabel),
             ),
             SizedBox(height: 8.0),
             Text(text: item.description),
             SizedBox(height: 12.0),
-            Row(
-              children: [
-                Text(
-                  text: item.codeLabel,
-                  style: { fontWeight: "w600" },
-                ),
-                SizedBox(width: 8.0),
-                Text(text: item.metaLabel),
-                Expanded(child: SizedBox()),
-                ElevatedButton(
-                  onPressed: event "navigate" {
-                    screenId: "course_detail",
-                    id: item.id
-                  },
-                  child: Text(text: "Abrir"),
-                ),
-              ],
+            Text(
+              text: item.codeLabel,
+              style: { fontWeight: "w600" },
             ),
+            SizedBox(height: 4.0),
+            Text(text: item.metaLabel),
           ],
         ),
       ),
@@ -950,6 +981,7 @@ widget contentState = ListView(
         'courseId': courseId,
         'state': 'error',
         'errorMessage': 'Curso não encontrado.',
+        'errorAction': 'none',
         'courseName': 'Sem nome',
         'codeLabel': '',
         'description': '',
@@ -971,7 +1003,7 @@ widget contentState = ListView(
   children: [
     SemanticHeader(
       text: data.courseName,
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -981,22 +1013,24 @@ widget contentState = ListView(
     SizedBox(height: 16.0),
     Text(text: data.description),
     SizedBox(height: 24.0),
-    SemanticHeader(text: "Turmas", level: 2),
+    SemanticHeader(text: "Turmas", level: 3),
     SizedBox(height: 12.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "classes",
-              courseId: data.courseId
-            },
-            child: Text(text: "Ver Turma"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "classes",
+                courseId: data.courseId
+              },
+              child: Text(text: item.viewLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1024,6 +1058,7 @@ widget contentState = ListView(
         'courseId': courseId,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1042,22 +1077,24 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Turmas", level: 1),
+    SemanticHeader(text: "Turmas deste curso", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "enrollments",
-              id: item.id
-            },
-            child: Text(text: "Matrículas"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "enrollments",
+                id: item.id
+              },
+              child: Text(text: item.enrollmentsLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1085,6 +1122,7 @@ widget contentState = ListView(
         'classId': classId,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1103,12 +1141,11 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Matrículas", level: 1),
+    SemanticHeader(text: "Alunos matriculados nesta turma", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           title: item.title,
           subtitle: item.subtitle,
@@ -1137,6 +1174,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1155,12 +1193,11 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Avaliações", level: 1),
+    SemanticHeader(text: "Avaliações recebidas", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 16.0],
       child: AccessibleCard(
-        label: item.label,
         child: Column(
           crossAxisAlignment: "start",
           children: [
@@ -1172,15 +1209,10 @@ widget contentState = ListView(
                     style: { fontWeight: "w600" },
                   ),
                 ),
-                Icon(
-                  icon: 0xE838,
-                  fontFamily: "MaterialIcons",
-                  color: 4294951175,
-                  size: 16.0,
-                  semanticLabel: item.ratingLabel,
+                Text(
+                  text: item.statusLabel,
+                  style: { fontWeight: "w600" },
                 ),
-                SizedBox(width: 4.0),
-                Text(text: item.ratingLabel),
               ],
             ),
             SizedBox(height: 8.0),
@@ -1207,6 +1239,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1225,22 +1258,24 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Certificados", level: 1),
+    SemanticHeader(text: "Certificados emitidos para você", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.title,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "certificate_detail",
-              id: item.id
-            },
-            child: Text(text: "Ver"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "certificate_detail",
+                id: item.id
+              },
+              child: Text(text: item.viewLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1263,6 +1298,7 @@ widget contentState = ListView(
         'certificateId': certificateId,
         'state': 'error',
         'errorMessage': 'Certificado não encontrado.',
+        'errorAction': 'none',
         'certificateTitle': 'Sem nome',
         'issuedLabel': '',
         'description': '',
@@ -1283,7 +1319,7 @@ widget contentState = ListView(
   children: [
     SemanticHeader(
       text: data.certificateTitle,
-      level: 1,
+      level: 2,
     ),
     SizedBox(height: 8.0),
     Text(text: data.issuedLabel),
@@ -1292,7 +1328,7 @@ widget contentState = ListView(
     SizedBox(height: 24.0),
     ElevatedButton(
       onPressed: event "navigate" { screenId: "certificates" },
-      child: Text(text: "Ver PDF do Certificado"),
+      child: Text(text: "Voltar aos certificados"),
     ),
     SizedBox(height: 12.0),
     OutlinedButton(
@@ -1318,6 +1354,7 @@ widget contentState = ListView(
         'state': 'ready',
         'listState': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
         'form': <String, Object>{
           'materialId': materialId,
@@ -1339,13 +1376,13 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Solicitações de Acessibilidade", level: 1),
+    SemanticHeader(text: "Solicitações enviadas", level: 2),
     SizedBox(height: 16.0),
     switch data.listState {
       "empty": Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Nenhuma solicitação", level: 2),
+          SemanticHeader(text: "Nenhuma solicitação", level: 3),
           SizedBox(height: 8.0),
           Text(text: "Você não possui solicitações de acessibilidade."),
         ],
@@ -1356,7 +1393,6 @@ widget contentState = ListView(
           ...for item in data.items: Padding(
             padding: [0.0, 0.0, 0.0, 12.0],
             child: AccessibleCard(
-              label: item.label,
               child: AccessibleListTile(
                 title: item.title,
                 subtitle: item.subtitle,
@@ -1375,10 +1411,11 @@ widget contentState = ListView(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Nova Solicitação", level: 2),
+          SemanticHeader(text: "Nova Solicitação", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
             label: "Tipo de Acessibilidade",
+            required: true,
             hint: "Ex.: Leitor de tela, Alto contraste, Legendas",
             initialValue: data.form.type,
             onChanged: event "fieldChanged" { key: "type" },
@@ -1386,6 +1423,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Descrição",
+            required: true,
             hint: "Descreva sua necessidade",
             maxLines: 3,
             initialValue: data.form.description,
@@ -1412,6 +1450,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1430,18 +1469,16 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Notificações", level: 1),
+    SemanticHeader(text: "Avisos para você", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           leading: Icon(
             icon: item.iconCode,
             fontFamily: "MaterialIcons",
             color: item.iconColor,
-            semanticLabel: item.readLabel,
           ),
           title: item.title,
           subtitle: item.message,
@@ -1471,6 +1508,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1491,7 +1529,7 @@ widget emptyState = Center(
       mainAxisAlignment: "center",
       crossAxisAlignment: "center",
       children: [
-        SemanticHeader(text: "Nenhuma instituição cadastrada", level: 1),
+        SemanticHeader(text: "Nenhuma instituição cadastrada", level: 2),
         SizedBox(height: 16.0),
         Text(text: "Nenhuma instituição encontrada.", textAlign: "center"),
         SizedBox(height: 24.0),
@@ -1507,7 +1545,7 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Gerenciar Instituições", level: 1),
+    SemanticHeader(text: "Instituições cadastradas", level: 2),
     SizedBox(height: 16.0),
     ElevatedButton(
       onPressed: event "navigate" { screenId: "admin_institutions_form" },
@@ -1517,17 +1555,19 @@ widget contentState = ListView(
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_institutions_form",
-              id: item.id
-            },
-            child: Text(text: "Editar"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_institutions_form",
+                id: item.id
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1550,6 +1590,7 @@ widget contentState = ListView(
         'institutionId': institutionId,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1568,23 +1609,25 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Gerenciar Campi", level: 1),
+    SemanticHeader(text: "Campi cadastrados", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_campuses_form",
-              id: item.id,
-              institutionId: data.institutionId
-            },
-            child: Text(text: "Editar"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_campuses_form",
+                id: item.id,
+                institutionId: data.institutionId
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1612,6 +1655,7 @@ widget contentState = ListView(
         'campusId': campusId,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1630,23 +1674,25 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Gerenciar Departamentos", level: 1),
+    SemanticHeader(text: "Departamentos cadastrados", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_departments_form",
-              id: item.id,
-              campusId: data.campusId
-            },
-            child: Text(text: "Editar"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_departments_form",
+                id: item.id,
+                campusId: data.campusId
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1674,6 +1720,7 @@ widget contentState = ListView(
         'institutionId': institutionId,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1692,12 +1739,11 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Períodos Acadêmicos", level: 1),
+    SemanticHeader(text: "Períodos cadastrados", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           title: item.name,
           subtitle: item.subtitle,
@@ -1722,10 +1768,11 @@ widget contentState = ListView(
   static RfwScreenPayload _buildAdminRolesScreen(Map<String, Object> data) {
     return RfwScreenPayload(
       screenId: 'admin_roles',
-      title: 'Roles do Sistema',
+      title: 'Funções do sistema',
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1738,38 +1785,35 @@ widget root = switch data.state {
   default: contentState(),
 };
 
-${_errorState('Erro ao carregar roles')}
-${_emptyState('Nenhuma role cadastrada', 'Nenhuma role encontrada.', backAction: true)}
+${_errorState('Erro ao carregar funções')}
+${_emptyState('Nenhuma função cadastrada', 'Nenhuma função encontrada.', backAction: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Roles do Sistema", level: 1),
+    SemanticHeader(text: "Funções cadastradas", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: Row(
-            mainAxisSize: "min",
-            children: [
-              Text(
-                text: item.statusLabel,
-                style: { fontWeight: "w600" },
-              ),
-              SizedBox(width: 8.0),
-              ElevatedButton(
-                onPressed: event "navigate" {
-                  screenId: "admin_roles_form",
-                  id: item.id
-                },
-                child: Text(text: "Editar"),
-              ),
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_roles_form",
+                id: item.id
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+            SizedBox(height: 4.0),
+            Text(
+              text: item.statusLabel,
+              style: { fontWeight: "w600" },
+            ),
+          ],
         ),
       ),
     ),
@@ -1792,6 +1836,7 @@ widget contentState = ListView(
         'module': module,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1810,19 +1855,14 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Permissões", level: 1),
+    SemanticHeader(text: "Permissões por módulo", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           title: item.name,
           subtitle: item.subtitle,
-          trailing: AccessibleIcon(
-            icon: "info",
-            label: item.infoLabel,
-          ),
         ),
       ),
     ),
@@ -1839,6 +1879,7 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1857,22 +1898,24 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Gerenciar Usuários", level: 1),
+    SemanticHeader(text: "Usuários cadastrados", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: ElevatedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_users_form",
-              id: item.id
-            },
-            child: Text(text: "Editar"),
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_users_form",
+                id: item.id
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
         ),
       ),
     ),
@@ -1895,48 +1938,50 @@ widget contentState = ListView(
 
     return RfwScreenPayload(
       screenId: 'admin_user_roles',
-      title: 'Roles do Usuário',
+      title: 'Funções do usuário',
       initialData: _merge(<String, Object>{
         'targetUserId': targetUserId,
         'state': 'ready',
         'listState': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
+        'form': <String, Object>{'targetUserId': targetUserId, 'roleCode': ''},
       }, data),
       rfwtxt:
           '''
-$_imports
+$_importsForms
 widget root = switch data.state {
   "error": errorState(),
   "loading": loadingState(),
   default: contentState(),
 };
 
-${_errorState('Erro ao carregar roles do usuário')}
+${_errorState('Erro ao carregar funções do usuário')}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Roles atuais", level: 1),
+    SemanticHeader(text: "Funções atuais", level: 2),
     SizedBox(height: 16.0),
     switch data.listState {
-      "empty": Text(text: "Este usuário não possui roles atribuídas."),
+      "empty": Text(text: "Este usuário não possui funções atribuídas."),
       default: Column(
         crossAxisAlignment: "start",
         children: [
           ...for item in data.items: Padding(
             padding: [0.0, 0.0, 0.0, 12.0],
             child: AccessibleCard(
-              label: item.label,
-              child: AccessibleListTile(
-                title: item.name,
-                subtitle: item.subtitle,
-                trailing: Icon(
-                  icon: 0xE872,
-                  fontFamily: "MaterialIcons",
-                  color: 4294198070,
-                  semanticLabel: item.removeLabel,
-                ),
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  OutlinedButton(
+                    onPressed: event "submit" { endpoint: item.removeEndpoint },
+                    child: Text(text: item.removeLabel),
+                  ),
+                  SizedBox(height: 8.0),
+                  Text(text: item.subtitle),
+                ],
               ),
             ),
           ),
@@ -1944,9 +1989,29 @@ widget contentState = ListView(
       ),
     },
     SizedBox(height: 24.0),
-    SemanticHeader(text: "Adicionar Role", level: 2),
+    SemanticHeader(text: "Adicionar função", level: 3),
     SizedBox(height: 8.0),
-    Text(text: "Funcionalidade de adicionar role em desenvolvimento."),
+    Text(
+      text: "Informe o código da função, por exemplo ADMINISTRADOR, PROFESSOR, REVISOR ou ALUNO.",
+    ),
+    SizedBox(height: 12.0),
+    AccessibleTextField(
+      label: "Código da função",
+      required: true,
+      hint: "Ex.: PROFESSOR",
+      initialValue: data.form.roleCode,
+      onChanged: event "fieldChanged" { key: "roleCode" },
+    ),
+    SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "submit" { endpoint: "/api/v1/admin/user-roles/add" },
+      child: Text(text: "Adicionar a função informada"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -1968,6 +2033,7 @@ widget contentState = ListView(
         'offset': offset,
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -1986,16 +2052,14 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Logs de Auditoria", level: 1),
+    SemanticHeader(text: "Registros de auditoria", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           title: item.title,
           subtitle: item.subtitle,
-          trailing: Text(text: item.indexLabel),
         ),
       ),
     ),
@@ -2010,10 +2074,11 @@ widget contentState = ListView(
   ) {
     return RfwScreenPayload(
       screenId: 'admin_processing_jobs',
-      title: 'Jobs de Processamento (bot-acess)',
+      title: 'Processamentos de materiais',
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -2026,18 +2091,17 @@ widget root = switch data.state {
   default: contentState(),
 };
 
-${_errorState('Erro ao carregar jobs de processamento')}
-${_emptyState('Nenhum job de processamento', 'Nenhum job do bot-acess encontrado.', backAction: true)}
+${_errorState('Erro ao carregar processamentos')}
+${_emptyState('Nenhum processamento', 'Nenhum processamento de material encontrado.', backAction: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Jobs de Processamento (bot-acess)", level: 1),
+    SemanticHeader(text: "Fila de processamento", level: 2),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        label: item.label,
         child: AccessibleListTile(
           title: item.title,
           subtitle: item.subtitle,
@@ -2067,6 +2131,7 @@ widget contentState = ListView(
         'state': 'ready',
         'listState': 'empty',
         'errorMessage': '',
+        'errorAction': 'retry',
         'items': <Map<String, Object>>[],
       }, data),
       rfwtxt:
@@ -2083,7 +2148,7 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Backups do Sistema", level: 1),
+    SemanticHeader(text: "Cópias de segurança disponíveis", level: 2),
     SizedBox(height: 16.0),
     switch data.listState {
       "empty": Text(text: "Nenhum backup encontrado."),
@@ -2093,14 +2158,19 @@ widget contentState = ListView(
           ...for item in data.items: Padding(
             padding: [0.0, 0.0, 0.0, 12.0],
             child: AccessibleCard(
-              label: item.label,
-              child: AccessibleListTile(
-                title: item.title,
-                subtitle: item.subtitle,
-                trailing: AccessibleIcon(
-                  icon: "download",
-                  label: item.downloadLabel,
-                ),
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  OutlinedButton(
+                    onPressed: event "download" {
+                      url: item.downloadUrl,
+                      filename: item.title
+                    },
+                    child: Text(text: item.downloadLabel),
+                  ),
+                  SizedBox(height: 8.0),
+                  Text(text: item.subtitle),
+                ],
               ),
             ),
           ),
@@ -2132,9 +2202,10 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'versionLabel': 'Versão do Sistema: 1.0.0',
-        'environmentLabel': 'Ambiente: production',
-        'debugLabel': 'Debug Mode: Não',
+        'environmentLabel': 'Ambiente: Produção',
+        'debugLabel': 'Modo de depuração: Não',
         'form': <String, Object>{'botAcessWebhookUrl': '', 'sduiBaseUrl': ''},
       }, data),
       rfwtxt:
@@ -2151,13 +2222,13 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Configurações do Sistema", level: 1),
+    SemanticHeader(text: "Ajustes gerais da plataforma", level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Configurações Globais", level: 2),
+          SemanticHeader(text: "Configurações Globais", level: 3),
           SizedBox(height: 16.0),
           Text(text: data.versionLabel),
           SizedBox(height: 8.0),
@@ -2172,18 +2243,18 @@ widget contentState = ListView(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Parâmetros de Integração", level: 2),
+          SemanticHeader(text: "Parâmetros de Integração", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Bot-acess Webhook URL",
-            hint: "URL do webhook do bot-acess",
+            label: "URL de integração (webhook)",
+            hint: "Endereço que recebe os avisos de processamento",
             initialValue: data.form.botAcessWebhookUrl,
             onChanged: event "fieldChanged" { key: "botAcessWebhookUrl" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
-            label: "URL Base SDUI",
-            hint: "URL base do servidor SDUI",
+            label: "URL base do aplicativo",
+            hint: "Endereço base usado pelo aplicativo",
             initialValue: data.form.sduiBaseUrl,
             onChanged: event "fieldChanged" { key: "sduiBaseUrl" },
           ),
@@ -2226,8 +2297,9 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar Instituição' : 'Nova Instituição',
+        'formTitle': 'Formulário da instituição',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/institutions?id=$institutionId'
@@ -2253,16 +2325,17 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados da Instituição", level: 2),
+          SemanticHeader(text: "Dados da Instituição", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
             label: "Código",
+            required: true,
             hint: "Ex.: UFG",
             initialValue: data.form.code,
             onChanged: event "fieldChanged" { key: "code" },
@@ -2270,6 +2343,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Nome",
+            required: true,
             hint: "Ex.: Universidade Federal de Goiás",
             initialValue: data.form.name,
             onChanged: event "fieldChanged" { key: "name" },
@@ -2322,8 +2396,9 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar Campus' : 'Novo Campus',
+        'formTitle': 'Formulário do campus',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/campuses?id=$campusId'
@@ -2331,6 +2406,7 @@ widget contentState = ListView(
         'form': <String, Object>{
           'id': campusId,
           'institutionId': institutionId,
+          'institutionName': '',
           'code': '',
           'name': '',
           'city': '',
@@ -2352,23 +2428,26 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados do Campus", level: 2),
+          SemanticHeader(text: "Dados do Campus", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Instituição (ID)",
-            hint: "ID da instituição",
-            initialValue: data.form.institutionId,
-            onChanged: event "fieldChanged" { key: "institutionId" },
+            label: "Instituição",
+            required: true,
+            hint: "Nome ou código da instituição",
+            helperText: "Ex.: Universidade Federal de Goiás ou UFG",
+            initialValue: data.form.institutionName,
+            onChanged: event "fieldChanged" { key: "institutionName" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Código",
+            required: true,
             hint: "Ex.: GOI",
             initialValue: data.form.code,
             onChanged: event "fieldChanged" { key: "code" },
@@ -2376,6 +2455,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Nome",
+            required: true,
             hint: "Ex.: Campus Goiânia",
             initialValue: data.form.name,
             onChanged: event "fieldChanged" { key: "name" },
@@ -2383,6 +2463,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Cidade",
+            required: true,
             hint: "Ex.: Goiânia",
             initialValue: data.form.city,
             onChanged: event "fieldChanged" { key: "city" },
@@ -2390,6 +2471,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Estado (UF)",
+            required: true,
             hint: "Ex.: GO",
             initialValue: data.form.state,
             onChanged: event "fieldChanged" { key: "state" },
@@ -2445,8 +2527,9 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar Departamento' : 'Novo Departamento',
+        'formTitle': 'Formulário do departamento',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/departments?id=$departmentId'
@@ -2454,6 +2537,7 @@ widget contentState = ListView(
         'form': <String, Object>{
           'id': departmentId,
           'campusId': campusId,
+          'campusName': '',
           'code': '',
           'name': '',
           'isActive': true,
@@ -2473,23 +2557,26 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados do Departamento", level: 2),
+          SemanticHeader(text: "Dados do Departamento", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Campus (ID)",
-            hint: "ID do campus",
-            initialValue: data.form.campusId,
-            onChanged: event "fieldChanged" { key: "campusId" },
+            label: "Campus",
+            required: true,
+            hint: "Nome ou código do campus",
+            helperText: "Ex.: Campus Goiânia ou GOI",
+            initialValue: data.form.campusName,
+            onChanged: event "fieldChanged" { key: "campusName" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Código",
+            required: true,
             hint: "Ex.: INF",
             initialValue: data.form.code,
             onChanged: event "fieldChanged" { key: "code" },
@@ -2497,6 +2584,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Nome",
+            required: true,
             hint: "Ex.: Instituto de Informática",
             initialValue: data.form.name,
             onChanged: event "fieldChanged" { key: "name" },
@@ -2552,10 +2640,9 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing
-            ? 'Editar Período Acadêmico'
-            : 'Novo Período Acadêmico',
+        'formTitle': 'Formulário do período acadêmico',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/academic-periods?id=$periodId'
@@ -2563,6 +2650,7 @@ widget contentState = ListView(
         'form': <String, Object>{
           'id': periodId,
           'institutionId': institutionId,
+          'institutionName': '',
           'code': '',
           'startDate': '',
           'endDate': '',
@@ -2583,38 +2671,43 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados do Período", level: 2),
+          SemanticHeader(text: "Dados do Período", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Instituição (ID)",
-            hint: "ID da instituição",
-            initialValue: data.form.institutionId,
-            onChanged: event "fieldChanged" { key: "institutionId" },
+            label: "Instituição",
+            required: true,
+            hint: "Nome ou código da instituição",
+            helperText: "Ex.: Universidade Federal de Goiás ou UFG",
+            initialValue: data.form.institutionName,
+            onChanged: event "fieldChanged" { key: "institutionName" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Código",
+            required: true,
             hint: "Ex.: 2024.1",
             initialValue: data.form.code,
             onChanged: event "fieldChanged" { key: "code" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
-            label: "Data Início (YYYY-MM-DD)",
-            hint: "Ex.: 2024-02-01",
+            label: "Data de início",
+            required: true,
+            hint: "Dia/mês/ano. Ex.: 01/02/2024",
             initialValue: data.form.startDate,
             onChanged: event "fieldChanged" { key: "startDate" },
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
-            label: "Data Fim (YYYY-MM-DD)",
-            hint: "Ex.: 2024-07-31",
+            label: "Data de término",
+            required: true,
+            hint: "Dia/mês/ano. Ex.: 31/07/2024",
             initialValue: data.form.endDate,
             onChanged: event "fieldChanged" { key: "endDate" },
           ),
@@ -2664,12 +2757,13 @@ widget contentState = ListView(
 
     return RfwScreenPayload(
       screenId: 'admin_roles_form',
-      title: isEditing ? 'Editar Role' : 'Nova Role',
+      title: isEditing ? 'Editar função' : 'Nova função',
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar Role' : 'Nova Role',
+        'formTitle': 'Formulário da função',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/roles?id=$roleId'
@@ -2691,21 +2785,22 @@ widget root = switch data.state {
   default: contentState(),
 };
 
-${_errorState('Erro ao carregar role')}
+${_errorState('Erro ao carregar função')}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados da Role", level: 2),
+          SemanticHeader(text: "Dados da função", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
             label: "Código",
+            required: true,
             hint: "Ex.: ADMIN",
             initialValue: data.form.code,
             onChanged: event "fieldChanged" { key: "code" },
@@ -2713,6 +2808,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Nome",
+            required: true,
             hint: "Ex.: Administrador",
             initialValue: data.form.name,
             onChanged: event "fieldChanged" { key: "name" },
@@ -2720,14 +2816,14 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Descrição",
-            hint: "Descrição da role",
+            hint: "Descrição da função",
             initialValue: data.form.description,
             onChanged: event "fieldChanged" { key: "description" },
           ),
           SizedBox(height: 12.0),
           AccessibleSwitchTile(
-            title: "Role do Sistema",
-            subtitle: "Roles do sistema não podem ser removidas",
+            title: "Função do sistema",
+            subtitle: "Funções do sistema não podem ser removidas",
             value: data.form.isSystem,
             onChanged: event "fieldChanged" { key: "isSystem" },
           ),
@@ -2771,25 +2867,24 @@ widget contentState = ListView(
       initialData: _merge(<String, Object>{
         'state': 'ready',
         'errorMessage': '',
+        'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar Usuário' : 'Novo Usuário',
+        'formTitle': 'Formulário do usuário',
         'submitLabel': isEditing ? 'Atualizar' : 'Criar',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/users?id=$userId'
             : '/api/v1/admin/users',
-        'passwordLabel': isEditing ? 'Nova Senha (opcional)' : 'Senha',
+        'passwordLabel': isEditing ? 'Nova senha (opcional)' : 'Senha',
         'passwordHint': isEditing
             ? 'Deixe em branco para não alterar'
-            : 'Ex.: Temp@123456',
+            : 'Crie uma senha temporária forte e informe ao usuário',
+        'passwordRequired': !isEditing,
         'form': <String, Object>{
           'id': userId,
           'name': '',
           'email': '',
           'password': '',
-          'status': 'ACTIVE',
-          'institutionId': '',
-          'campusId': '',
-          'departmentId': '',
+          'status': 'Ativo',
           'roleCodes': '',
         },
       }, data),
@@ -2807,16 +2902,17 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: data.formTitle, level: 1),
+    SemanticHeader(text: data.formTitle, level: 2),
     SizedBox(height: 16.0),
     AccessibleCard(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Dados Pessoais", level: 2),
+          SemanticHeader(text: "Dados Pessoais", level: 3),
           SizedBox(height: 16.0),
           AccessibleTextField(
             label: "Nome",
+            required: true,
             hint: "Ex.: João Silva",
             initialValue: data.form.name,
             onChanged: event "fieldChanged" { key: "name" },
@@ -2824,6 +2920,7 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "E-mail",
+            required: true,
             hint: "Ex.: joao@ufg.br",
             initialValue: data.form.email,
             onChanged: event "fieldChanged" { key: "email" },
@@ -2832,6 +2929,8 @@ widget contentState = ListView(
           AccessibleTextField(
             label: data.passwordLabel,
             hint: data.passwordHint,
+            required: data.passwordRequired,
+            kind: "password",
             obscureText: true,
             initialValue: data.form.password,
             onChanged: event "fieldChanged" { key: "password" },
@@ -2839,7 +2938,8 @@ widget contentState = ListView(
           SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Status",
-            hint: "ACTIVE, INACTIVE, BLOCKED",
+            required: true,
+            hint: "Ativo, Inativo, Suspenso ou Bloqueado",
             initialValue: data.form.status,
             onChanged: event "fieldChanged" { key: "status" },
           ),
@@ -2851,44 +2951,14 @@ widget contentState = ListView(
       child: Column(
         crossAxisAlignment: "start",
         children: [
-          SemanticHeader(text: "Vínculo Institucional (opcional)", level: 2),
-          SizedBox(height: 16.0),
-          AccessibleTextField(
-            label: "Instituição (ID)",
-            hint: "ID da instituição",
-            initialValue: data.form.institutionId,
-            onChanged: event "fieldChanged" { key: "institutionId" },
-          ),
-          SizedBox(height: 12.0),
-          AccessibleTextField(
-            label: "Campus (ID)",
-            hint: "ID do campus",
-            initialValue: data.form.campusId,
-            onChanged: event "fieldChanged" { key: "campusId" },
-          ),
-          SizedBox(height: 12.0),
-          AccessibleTextField(
-            label: "Departamento (ID)",
-            hint: "ID do departamento",
-            initialValue: data.form.departmentId,
-            onChanged: event "fieldChanged" { key: "departmentId" },
-          ),
-        ],
-      ),
-    ),
-    SizedBox(height: 24.0),
-    AccessibleCard(
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
           SemanticHeader(
-            text: "Roles (códigos separados por vírgula)",
-            level: 2,
+            text: "Funções do usuário",
+            level: 3,
           ),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Roles",
-            hint: "Ex.: ADMINISTRADOR, PROFESSOR, ALUNO",
+            label: "Funções",
+            hint: "Códigos separados por vírgula. Ex.: PROFESSOR, REVISOR",
             initialValue: data.form.roleCodes,
             onChanged: event "fieldChanged" { key: "roleCodes" },
           ),

@@ -1,0 +1,505 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:acessilia_app/src/data/rfw_repository.dart';
+import 'package:acessilia_app/src/rfw/acessilia_local_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:rfw/formats.dart';
+import 'package:rfw/rfw.dart';
+
+/// Harness compartilhado dos testes de semântica das telas SDUI.
+///
+/// As telas vêm de `test/fixtures/sdui_screens.json`, GERADAS a partir
+/// do servidor (`server/test/sdui_fixture_data.dart` chama
+/// `ScreenBuilders.buildScreen` com dados representativos no formato
+/// das rotas). Nada de rfwtxt escrito à mão aqui: se o servidor mudar
+/// uma tela, o teste de sincronia no servidor manda regenerar.
+///
+/// LIMITE HONESTO: widget test prova a árvore de semântica, ações,
+/// ordem de Tab e foco — não a fala real de TalkBack/NVDA/VoiceOver.
+/// E os dados das fixtures são representativos (não vêm do banco).
+
+class SduiFixturePayload {
+  const SduiFixturePayload({
+    required this.screenId,
+    required this.title,
+    required this.rfwtxt,
+    required this.initialData,
+  });
+
+  final String screenId;
+  final String title;
+  final String rfwtxt;
+  final Map<String, Object> initialData;
+}
+
+class SduiFixtureScreen {
+  const SduiFixtureScreen({required this.screenId, required this.variants});
+
+  final String screenId;
+
+  /// `ready` sempre; `loading`/`error`/`empty`/`listEmpty` quando a
+  /// tela trata aquele estado.
+  final Map<String, SduiFixturePayload> variants;
+}
+
+Object? _sanitize(Object? value) {
+  if (value is Map) {
+    final result = <String, Object>{};
+    for (final entry in value.entries) {
+      final sanitized = _sanitize(entry.value);
+      if (sanitized != null) result[entry.key.toString()] = sanitized;
+    }
+    return result;
+  }
+  if (value is List) {
+    return value.map(_sanitize).whereType<Object>().toList();
+  }
+  return value;
+}
+
+List<SduiFixtureScreen> loadSduiFixtures() {
+  const candidates = <String>[
+    'test/fixtures/sdui_screens.json',
+    'app/test/fixtures/sdui_screens.json',
+  ];
+  File? file;
+  for (final path in candidates) {
+    final candidate = File(path);
+    if (candidate.existsSync()) {
+      file = candidate;
+      break;
+    }
+  }
+  if (file == null) {
+    throw StateError(
+      'fixtures não encontradas (${candidates.join(', ')}); gere com '
+      'cd server && dart test/sdui_fixture_data.dart',
+    );
+  }
+  final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  final screens = decoded['screens'] as List<dynamic>;
+  return screens.map((dynamic raw) {
+    final screen = raw as Map<String, dynamic>;
+    final variants = <String, SduiFixturePayload>{};
+    for (final entry in (screen['variants'] as Map<String, dynamic>).entries) {
+      final payload = entry.value as Map<String, dynamic>;
+      variants[entry.key] = SduiFixturePayload(
+        screenId: payload['screenId'] as String,
+        title: payload['title'] as String,
+        rfwtxt: payload['rfwtxt'] as String,
+        initialData:
+            _sanitize(payload['initialData']) as Map<String, Object>? ??
+            const <String, Object>{},
+      );
+    }
+    return SduiFixtureScreen(
+      screenId: screen['screenId'] as String,
+      variants: variants,
+    );
+  }).toList();
+}
+
+SduiFixturePayload fixturePayload(String screenId, [String variant = 'ready']) {
+  for (final screen in loadSduiFixtures()) {
+    if (screen.screenId == screenId) {
+      final payload = screen.variants[variant];
+      if (payload != null) return payload;
+    }
+  }
+  throw StateError('fixture $screenId/$variant não encontrada');
+}
+
+void ensureSemantics(WidgetTester tester) {
+  final handle = tester.ensureSemantics();
+  addTearDown(handle.dispose);
+}
+
+/// Viewport alta: ListView só constrói o que está visível, e item
+/// fora da tela não entra na árvore de semântica — sem isto o teste
+/// aprovaria a tela sem enxergar metade dela.
+void useTallViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1200, 5000);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+/// Repositório que serve as fixtures como o servidor serviria
+/// (`GET /api/v1/screens/<id>`), para testar a página inteira
+/// (AppBar, skip link, navegação) com telas reais.
+/// Requer `SharedPreferences.setMockInitialValues` no setUp.
+RfwRepository repositoryServingFixtures({String variant = 'ready'}) {
+  final byId = <String, SduiFixturePayload>{
+    for (final screen in loadSduiFixtures())
+      if (screen.variants[variant] != null)
+        screen.screenId: screen.variants[variant]!,
+  };
+  return RfwRepository(
+    baseUrl: 'http://localhost:8080',
+    httpClient: MockClient((http.Request request) async {
+      final segments = request.url.pathSegments;
+      final screenId = segments.isEmpty ? '' : segments.last;
+      final payload = byId[screenId];
+      if (payload == null) return http.Response('Not found', 404);
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'screenId': payload.screenId,
+          'title': payload.title,
+          'rfwtxt': payload.rfwtxt,
+          'initialData': payload.initialData,
+        }),
+        200,
+        headers: const <String, String>{
+          'content-type': 'application/json; charset=utf-8',
+        },
+      );
+    }),
+  );
+}
+
+/// Captura anúncios de leitor de tela (`SemanticsService.announce` /
+/// `sendAnnouncement`) enviados pelo canal de acessibilidade.
+/// LIMITE: prova que o anúncio foi emitido, não que o TalkBack falou.
+List<String> captureAnnouncements(WidgetTester tester) {
+  final announcements = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.accessibility,
+    (MethodCall call) async {
+      if (call.method == 'announce') {
+        final arguments = call.arguments;
+        if (arguments is Map && arguments['message'] is String) {
+          announcements.add(arguments['message'] as String);
+        } else if (arguments is String) {
+          announcements.add(arguments);
+        }
+      }
+      return null;
+    },
+  );
+  addTearDown(() {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.accessibility,
+      null,
+    );
+  });
+  return announcements;
+}
+
+typedef CapturedEvent = (String, Map<String, Object?>);
+
+/// Renderiza a fixture via RemoteWidget com as MESMAS bibliotecas que
+/// `rfw_screen_page.dart` registra no Runtime.
+Future<List<CapturedEvent>> pumpFixture(
+  WidgetTester tester,
+  SduiFixturePayload payload, {
+  TargetPlatform platform = TargetPlatform.android,
+}) async {
+  useTallViewport(tester);
+  final events = <CapturedEvent>[];
+  final runtime = Runtime()
+    ..update(
+      const LibraryName(<String>['core', 'widgets']),
+      createCoreWidgets(),
+    )
+    ..update(
+      const LibraryName(<String>['core', 'material']),
+      createMaterialWidgets(),
+    )
+    ..update(
+      const LibraryName(<String>['acessilia', 'accessibility']),
+      createAcessiliaAccessibilityWidgets(),
+    )
+    ..update(
+      const LibraryName(<String>['acessilia', 'forms']),
+      createAcessiliaFormWidgets(),
+    );
+  addTearDown(runtime.dispose);
+  runtime.update(
+    const LibraryName(<String>['main']),
+    parseLibraryFile(payload.rfwtxt),
+  );
+
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(platform: platform, useMaterial3: true),
+      home: Scaffold(
+        body: RemoteWidget(
+          runtime: runtime,
+          data: DynamicContent(payload.initialData),
+          widget: const FullyQualifiedWidgetName(
+            LibraryName(<String>['main']),
+            'root',
+          ),
+          onEvent: (String name, DynamicMap arguments) {
+            events.add((name, Map<String, Object?>.from(arguments)));
+          },
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  return events;
+}
+
+List<SemanticsData> allSemantics(WidgetTester tester) {
+  SemanticsNode? root;
+  void search(PipelineOwner owner) {
+    root ??= owner.semanticsOwner?.rootSemanticsNode;
+    owner.visitChildren(search);
+  }
+
+  search(tester.binding.rootPipelineOwner);
+  final result = <SemanticsData>[];
+  void visit(SemanticsNode node) {
+    result.add(node.getSemanticsData());
+    node.visitChildren((SemanticsNode child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  final rootNode = root;
+  if (rootNode != null) visit(rootNode);
+  return result;
+}
+
+int announcementCount(WidgetTester tester, String needle) {
+  final lower = needle.toLowerCase();
+  return allSemantics(tester)
+      .where(
+        (SemanticsData d) =>
+            d.label.toLowerCase().contains(lower) ||
+            d.hint.toLowerCase().contains(lower) ||
+            d.value.toLowerCase().contains(lower) ||
+            d.tooltip.toLowerCase().contains(lower),
+      )
+      .length;
+}
+
+SemanticsData singleAnnouncement(WidgetTester tester, String needle) {
+  final lower = needle.toLowerCase();
+  final matches = allSemantics(tester)
+      .where(
+        (SemanticsData d) =>
+            d.label.toLowerCase().contains(lower) ||
+            d.hint.toLowerCase().contains(lower) ||
+            d.value.toLowerCase().contains(lower) ||
+            d.tooltip.toLowerCase().contains(lower),
+      )
+      .toList();
+  expect(
+    matches,
+    hasLength(1),
+    reason:
+        '"$needle" deveria ser anunciado exatamente uma vez; nós: '
+        '${matches.map(describeNode).join(' | ')}',
+  );
+  return matches.single;
+}
+
+String describeNode(SemanticsData d) =>
+    '[label="${d.label}" hint="${d.hint}" value="${d.value}" '
+    'tooltip="${d.tooltip}" header=${d.flagsCollection.isHeader} '
+    'level=${d.headingLevel} button=${d.flagsCollection.isButton}]';
+
+String _normalize(String text) =>
+    text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Textos que um leitor de tela anuncia a partir de um nó.
+List<String> _announcedTexts(SemanticsData d) {
+  return <String>[
+    d.label,
+    d.hint,
+    d.value,
+    d.tooltip,
+  ].map(_normalize).where((String t) => t.isNotEmpty).toList();
+}
+
+/// Um anúncio repete o outro quando são iguais, quando o menor é um
+/// segmento inteiro do maior (separado por vírgula/dois-pontos/traço:
+/// ex. título do item sozinho E como segmento do `label` do card que
+/// o envolve), ou quando um texto longo (>= 16) está contido no
+/// outro. Botão curto dentro de um título ("Entrar" em "Entrar na
+/// sua conta") NÃO é duplicação: são elementos diferentes.
+bool _repeats(String shorter, String longer) {
+  if (shorter.length < 4 || longer.length <= shorter.length) return false;
+  if (shorter.length >= 16 && longer.contains(shorter)) return true;
+  final segments = longer.split(RegExp(r'[,;\n]|:\s|\s-\s')).map(_normalize);
+  return segments.contains(shorter);
+}
+
+/// Leituras duplicadas entre nós de semântica. Botões repetidos por
+/// item ("Abrir", "Abrir") também contam: sem dizer o que abrem, são
+/// ambíguos na lista de botões do leitor de tela.
+List<String> duplicateAnnouncements(WidgetTester tester) {
+  final nodes = allSemantics(tester);
+  final duplicates = <String>{};
+  for (var i = 0; i < nodes.length; i++) {
+    final textsI = _announcedTexts(nodes[i]);
+    // Dentro do mesmo nó: hint repetindo o label também é leitura 2x.
+    final label = _normalize(nodes[i].label);
+    final hint = _normalize(nodes[i].hint);
+    if (label.length >= 4 && hint.length >= 4 && label.contains(hint)) {
+      duplicates.add('hint "$hint" repetido no label do mesmo nó');
+    }
+    for (var j = i + 1; j < nodes.length; j++) {
+      for (final a in textsI) {
+        for (final b in _announcedTexts(nodes[j])) {
+          if (a == b && a.length >= 3) {
+            duplicates.add('"$a" anunciado por 2 nós');
+          } else if (_repeats(a, b)) {
+            duplicates.add('"$a" também é anunciado dentro de "$b"');
+          } else if (_repeats(b, a)) {
+            duplicates.add('"$b" também é anunciado dentro de "$a"');
+          }
+        }
+      }
+    }
+  }
+  return duplicates.toList()..sort();
+}
+
+void expectNoDuplicateAnnouncements(WidgetTester tester, String context) {
+  final duplicates = duplicateAnnouncements(tester);
+  expect(
+    duplicates,
+    isEmpty,
+    reason:
+        '$context: leitura duplicada para o leitor de tela:\n'
+        '${duplicates.join('\n')}',
+  );
+}
+
+/// Cabeçalhos: nível real em todos, no máximo um H1 no conteúdo (o H1
+/// da página pode ser o título da AppBar — o total da página é
+/// assertado nos testes de navegação), primeiro cabeçalho no topo da
+/// hierarquia (1 ou 2) e nenhum salto de nível (H2 -> H4).
+void expectHeadersWellFormed(
+  WidgetTester tester,
+  String context, {
+  bool requireHeading = true,
+}) {
+  final headers = allSemantics(tester)
+      .where((SemanticsData d) => d.flagsCollection.isHeader)
+      .toList();
+  if (requireHeading) {
+    expect(
+      headers,
+      isNotEmpty,
+      reason: '$context: tela sem nenhum cabeçalho semântico',
+    );
+  }
+  final h1 = headers.where((SemanticsData d) => d.headingLevel == 1).length;
+  expect(
+    h1,
+    lessThanOrEqualTo(1),
+    reason:
+        '$context: $h1 cabeçalhos de nível 1 no conteúdo '
+        '(${headers.map(describeNode).join(' | ')})',
+  );
+  var previousLevel = 0;
+  for (final header in headers) {
+    expect(
+      header.label.trim(),
+      isNotEmpty,
+      reason: '$context: cabeçalho sem texto',
+    );
+    expect(
+      header.headingLevel,
+      inInclusiveRange(1, 6),
+      reason:
+          '$context: cabeçalho "${header.label}" sem nível real '
+          '(headingLevel=${header.headingLevel})',
+    );
+    if (previousLevel == 0) {
+      expect(
+        header.headingLevel,
+        lessThanOrEqualTo(2),
+        reason:
+            '$context: primeiro cabeçalho é nível '
+            '${header.headingLevel} ("${header.label}"); a hierarquia '
+            'tem de começar no topo (H1 da página + H2 do conteúdo, '
+            'ou H1 do conteúdo)',
+      );
+    } else {
+      expect(
+        header.headingLevel,
+        lessThanOrEqualTo(previousLevel + 1),
+        reason:
+            '$context: salto de nível H$previousLevel -> '
+            'H${header.headingLevel} em "${header.label}"',
+      );
+    }
+    previousLevel = header.headingLevel;
+  }
+}
+
+/// Todo nó interativo (toque, botão, campo, slider, interruptor) tem
+/// nome acessível. Ícone/botão sem nome é invisível para o leitor.
+void expectInteractiveLabelled(WidgetTester tester, String context) {
+  for (final node in allSemantics(tester)) {
+    final flags = node.flagsCollection;
+    final interactive =
+        node.hasAction(SemanticsAction.tap) ||
+        flags.isButton ||
+        flags.isTextField ||
+        flags.isSlider;
+    if (!interactive) continue;
+    expect(
+      node.label.trim().isNotEmpty || node.tooltip.trim().isNotEmpty,
+      isTrue,
+      reason: '$context: interativo sem nome acessível: ${describeNode(node)}',
+    );
+  }
+}
+
+/// Ícones: nenhum nó de imagem sem nome, e nenhum widget Icon solto
+/// sem semanticLabel, sem Semantics rotulado em volta e fora de
+/// ExcludeSemantics (decorativo tem de sair da árvore de propósito).
+void expectIconsLabelled(WidgetTester tester, String context) {
+  final unnamedImages = allSemantics(tester).where(
+    (SemanticsData d) => d.flagsCollection.isImage && d.label.trim().isEmpty,
+  );
+  expect(
+    unnamedImages,
+    isEmpty,
+    reason: '$context: imagem/ícone sem rótulo na semântica',
+  );
+
+  for (final element in tester.elementList(find.byType(Icon))) {
+    final icon = element.widget as Icon;
+    if (icon.semanticLabel != null && icon.semanticLabel!.trim().isNotEmpty) {
+      continue;
+    }
+    var labelled = false;
+    element.visitAncestorElements((Element ancestor) {
+      final widget = ancestor.widget;
+      if (widget is ExcludeSemantics) {
+        labelled = true;
+        return false;
+      }
+      if (widget is Semantics &&
+          ((widget.properties.label?.trim().isNotEmpty ?? false) ||
+              (widget.properties.tooltip?.trim().isNotEmpty ?? false))) {
+        labelled = true;
+        return false;
+      }
+      return true;
+    });
+    expect(
+      labelled,
+      isTrue,
+      reason:
+          '$context: Icon(${icon.icon}) sem semanticLabel, sem '
+          'Semantics rotulado em volta e fora de ExcludeSemantics',
+    );
+  }
+}

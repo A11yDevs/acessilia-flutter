@@ -88,9 +88,9 @@ class RfwRepository {
     String? baseUrl,
     http.Client? httpClient,
     Future<SharedPreferences> Function()? prefsProvider,
-  })  : baseUrl = baseUrl ?? _defaultBaseUrl(),
-        _httpClient = httpClient ?? http.Client(),
-        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
+  }) : baseUrl = baseUrl ?? _defaultBaseUrl(),
+       _httpClient = httpClient ?? http.Client(),
+       _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
   /// Endpoints que um formulário SDUI pode submeter. Qualquer outro
   /// caminho (inclusive URL absoluta vinda da tela) é rejeitado: a tela
@@ -109,6 +109,11 @@ class RfwRepository {
     '/api/v1/admin/academic-periods',
     '/api/v1/admin/roles',
     '/api/v1/admin/users',
+    // Funções de um usuário: adicionar (valores do formulário) e
+    // remover (endpoint pré-composto pela tela com query estrita,
+    // validada em _resolveSubmitRoute).
+    '/api/v1/admin/user-roles/add',
+    '/api/v1/admin/user-roles/remove',
   };
 
   /// Formulários admin cuja edição a tela expressa como
@@ -131,6 +136,28 @@ class RfwRepository {
     _httpClient.close();
   }
 
+  /// Logout de verdade no cliente: apaga o cache de TODAS as telas SDUI
+  /// (que podem conter dados do usuário) e a sessão salva (token/userId).
+  /// As preferências de acessibilidade locais NÃO são apagadas: elas valem
+  /// também antes do login e precisam sobreviver ao sair.
+  Future<void> clearCachedScreensAndSession() async {
+    try {
+      final prefs = await _prefsProvider();
+      final cacheKeys = prefs
+          .getKeys()
+          .where((key) => key.startsWith('rfw_cache_'))
+          .toList();
+      for (final key in cacheKeys) {
+        await prefs.remove(key);
+      }
+      await prefs.remove(ApiService.tokenPrefsKey);
+      await prefs.remove('acessilia_user_id');
+    } catch (_) {
+      // Sem acesso às preferências: nada a limpar por aqui; o logout na
+      // API já removeu o token pelo caminho dela.
+    }
+  }
+
   static String _defaultBaseUrl() {
     const defined = String.fromEnvironment('SDUI_BASE_URL');
     if (defined.isNotEmpty) {
@@ -145,15 +172,14 @@ class RfwRepository {
     String screenId, {
     Map<String, String> queryParams = const <String, String>{},
   }) async {
-    final uri = Uri.parse('$baseUrl/api/v1/screens/$screenId').replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
-    );
+    final uri = Uri.parse('$baseUrl/api/v1/screens/$screenId')
+        .replace(queryParameters: queryParams.isEmpty ? null : queryParams);
     final cacheKey = _cacheKey(screenId, queryParams);
 
     try {
       // Telas protegidas resolvem a identidade pelo Bearer da sessão
-      // (mesmo token do ApiService); sem ele caíam em "Permissão
-      // negada" mesmo com o usuário logado.
+      // (mesmo token do ApiService); sem ele a tela caía no estado de
+      // "precisa entrar" mesmo com o usuário logado.
       final response = await _httpClient
           .get(uri, headers: await _authHeaders())
           .timeout(const Duration(seconds: 5));
@@ -161,10 +187,7 @@ class RfwRepository {
       if (response.statusCode == 401 || response.statusCode == 403) {
         // Negativa explícita do servidor: não servir a cópia em cache
         // de uma sessão anterior/outro usuário.
-        throw Exception(
-          'Permissão negada ao carregar a tela "$screenId" '
-          '(${response.statusCode}).',
-        );
+        throw Exception('Você precisa entrar na sua conta para ver esta tela.');
       }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
@@ -178,7 +201,7 @@ class RfwRepository {
         }
       }
     } on Exception catch (error) {
-      if (error.toString().contains('Permissão negada')) rethrow;
+      if (error.toString().contains('precisa entrar na sua conta')) rethrow;
       // Fallback to cache or bundled offline RFW template below.
     } catch (_) {
       // Fallback to cache or bundled offline RFW template below.
@@ -196,7 +219,10 @@ class RfwRepository {
       );
     }
 
-    throw Exception('Não foi possível carregar a tela "$screenId".');
+    throw Exception(
+      'Não foi possível carregar a tela. Verifique sua conexão com a '
+      'internet e tente novamente.',
+    );
   }
 
   Future<String> submitForm(
@@ -209,11 +235,18 @@ class RfwRepository {
       'content-type': 'application/json; charset=utf-8',
       ...await _authHeaders(),
     };
-    final body = jsonEncode(_normalizePayload(payload));
-    final response = await (route.isEdit
-            ? _httpClient.put(uri, headers: headers, body: body)
-            : _httpClient.post(uri, headers: headers, body: body))
-        .timeout(const Duration(seconds: 5));
+    // Endpoint pré-composto com query (remover função): o corpo é
+    // exatamente o alvo da query. Mandar os valores do formulário
+    // junto faria o campo "adicionar função" poder trocar o alvo da
+    // remoção no servidor.
+    final body = jsonEncode(
+      _normalizePayload(route.payloadOverride ?? payload),
+    );
+    final response =
+        await (route.isEdit
+                ? _httpClient.put(uri, headers: headers, body: body)
+                : _httpClient.post(uri, headers: headers, body: body))
+            .timeout(const Duration(seconds: 5));
 
     final message = _serverMessage(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -224,18 +257,33 @@ class RfwRepository {
     );
   }
 
+  /// Resolve a URL vinda da tela contra a base do servidor.
+  ///
+  /// Caminho absoluto (`/api/v1/...`) é juntado à base inteira
+  /// (inclusive o prefixo `/app` de produção), não só à origem:
+  /// `Uri.resolve` descartaria o prefixo e o download quebraria.
+  Uri _resolveServerUrl(String url) {
+    final parsed = Uri.parse(url);
+    if (parsed.hasScheme) return parsed;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    return Uri.parse(parsed.path.startsWith('/') ? '$base$url' : '$base/$url');
+  }
+
+  bool _isSameOrigin(Uri uri) =>
+      uri.hasScheme && uri.origin == Uri.parse(baseUrl).origin;
+
   /// Baixa o conteúdo de uma URL como bytes (útil para áudio TTS).
   ///
-  /// Retorna `null` quando a requisição falhar.
+  /// Retorna `null` quando a requisição falhar. O Bearer só vai para
+  /// a origem do próprio servidor: a URL vem da tela remota e não
+  /// pode vazar o token para terceiros.
   Future<Uint8List?> downloadBytes(String url) async {
     try {
-      final uri = Uri.parse(url);
-      // O Bearer só vai para a origem do próprio servidor: a URL vem
-      // da tela remota e não pode vazar o token para terceiros.
-      final sameOrigin =
-          uri.hasScheme && uri.origin == Uri.parse(baseUrl).origin;
+      final uri = _resolveServerUrl(url);
       final response = await _httpClient
-          .get(uri, headers: sameOrigin ? await _authHeaders() : null)
+          .get(uri, headers: _isSameOrigin(uri) ? await _authHeaders() : null)
           .timeout(const Duration(seconds: 30));
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response.bodyBytes;
@@ -244,6 +292,62 @@ class RfwRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Baixa um arquivo do evento `download` da tela (ex.: backup).
+  ///
+  /// Mais estrito que [downloadBytes]: só mesma origem do servidor
+  /// (a tela é conteúdo remoto e não pode mandar o aplicativo baixar
+  /// de onde quiser), sempre com o Bearer da sessão, e o erro volta
+  /// como mensagem humana para a página anunciar — nunca código cru.
+  Future<Uint8List> downloadFile(String url) async {
+    final Uri uri;
+    try {
+      uri = _resolveServerUrl(url);
+    } on FormatException {
+      throw const RfwSubmitException(
+        'Este download não é permitido pelo aplicativo.',
+      );
+    }
+    if (!_isSameOrigin(uri) || uri.userInfo.isNotEmpty) {
+      throw const RfwSubmitException(
+        'Este download não é permitido pelo aplicativo.',
+      );
+    }
+    final http.Response response;
+    try {
+      response = await _httpClient
+          .get(uri, headers: await _authHeaders())
+          .timeout(const Duration(minutes: 2));
+    } catch (_) {
+      throw const RfwSubmitException(
+        'Sem conexão com o servidor ao baixar o arquivo. '
+        'Verifique sua internet e tente novamente.',
+      );
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.bodyBytes.isEmpty) {
+        throw const RfwSubmitException(
+          'O servidor devolveu um arquivo vazio. Tente novamente.',
+        );
+      }
+      return response.bodyBytes;
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw const RfwSubmitException(
+        'Você não tem permissão para baixar este arquivo. '
+        'Entre novamente e tente outra vez.',
+      );
+    }
+    if (response.statusCode == 404) {
+      throw const RfwSubmitException(
+        'Este arquivo não foi encontrado no servidor.',
+      );
+    }
+    throw RfwSubmitException(
+      _serverMessage(response.body) ??
+          'Não foi possível baixar o arquivo. Tente novamente.',
+    );
   }
 
   /// Baixa o áudio de uma URL (ex: endpoint de TTS).
@@ -266,18 +370,60 @@ class RfwRepository {
 
   /// Valida o endpoint vindo da tela e resolve método + caminho.
   ///
-  /// Só caminhos da allowlist, sem esquema/host, e a única query
-  /// aceita é `?id=<número>` nos formulários admin (edição via PUT).
-  ({String path, bool isEdit}) _resolveSubmitRoute(String endpoint) {
+  /// Só caminhos da allowlist, sem esquema/host/fragmento, e as
+  /// únicas queries aceitas são `?id=<número>` nos formulários admin
+  /// (edição via PUT) e `?targetUserId=<número>&roleCode=<código>`
+  /// ao remover uma função — exatamente esses dois parâmetros, sem
+  /// nada a mais que a tela possa contrabandear.
+  ({String path, bool isEdit, Map<String, Object>? payloadOverride})
+  _resolveSubmitRoute(String endpoint) {
     final parsed = Uri.tryParse(endpoint);
     if (parsed == null ||
         parsed.hasScheme ||
         parsed.hasAuthority ||
+        parsed.hasFragment ||
         !allowedSubmitEndpoints.contains(parsed.path)) {
       throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
     }
     if (parsed.queryParameters.isEmpty) {
-      return (path: parsed.path, isEdit: false);
+      // Remover função sem alvo não faz sentido: a tela sempre
+      // pré-compõe targetUserId + roleCode no endpoint.
+      if (parsed.path == '/api/v1/admin/user-roles/remove') {
+        throw ArgumentError.value(
+          endpoint,
+          'endpoint',
+          'Endpoint não permitido',
+        );
+      }
+      return (path: parsed.path, isEdit: false, payloadOverride: null);
+    }
+    if (parsed.path == '/api/v1/admin/user-roles/remove') {
+      final targetUserId = int.tryParse(
+        parsed.queryParameters['targetUserId'] ?? '',
+      );
+      final roleCode = parsed.queryParameters['roleCode'] ?? '';
+      final validRoleCode = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
+          .hasMatch(roleCode);
+      if (parsed.queryParameters.length != 2 ||
+          targetUserId == null ||
+          targetUserId <= 0 ||
+          !validRoleCode) {
+        throw ArgumentError.value(
+          endpoint,
+          'endpoint',
+          'Endpoint não permitido',
+        );
+      }
+      return (
+        path:
+            '${parsed.path}?targetUserId=$targetUserId'
+            '&roleCode=${Uri.encodeQueryComponent(roleCode)}',
+        isEdit: false,
+        payloadOverride: <String, Object>{
+          'targetUserId': targetUserId,
+          'roleCode': roleCode,
+        },
+      );
     }
     final id = parsed.queryParameters['id'];
     final numericId = id == null ? null : int.tryParse(id);
@@ -287,7 +433,11 @@ class RfwRepository {
         numericId <= 0) {
       throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
     }
-    return (path: '${parsed.path}/$numericId', isEdit: true);
+    return (
+      path: '${parsed.path}/$numericId',
+      isEdit: true,
+      payloadOverride: null,
+    );
   }
 
   /// Ajustes de contrato tela -> API antes de enviar.
@@ -295,6 +445,11 @@ class RfwRepository {
     final normalized = Map<String, Object>.from(payload);
     // O formulário de usuário edita as roles como texto separado por
     // vírgula; o endpoint espera a lista de códigos.
+    // Adicionar função: código único, normalizado como os demais.
+    final roleCode = normalized['roleCode'];
+    if (roleCode is String) {
+      normalized['roleCode'] = roleCode.trim().toUpperCase();
+    }
     final roleCodes = normalized['roleCodes'];
     if (roleCodes is String) {
       normalized['roleCodes'] = roleCodes
@@ -357,7 +512,7 @@ class RfwRepository {
   RfwScreenData _offlineHomeFallback() {
     return const RfwScreenData(
       screenId: 'home',
-      title: 'Acessilia RFW (Offline)',
+      title: 'Acessilia (sem conexão)',
       rfwtxt: r'''
 import core.widgets;
 import core.material;
@@ -371,12 +526,12 @@ widget root = Padding(
       SemanticHeader(text: "Modo Offline"),
       SizedBox(height: 12.0),
       Text(
-        text: "Não foi possível conectar ao servidor RFW. Inicie o servidor Dart Shelf e toque em tentar novamente.",
+        text: "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e toque em Tentar novamente.",
       ),
       SizedBox(height: 20.0),
       ElevatedButton(
         onPressed: event "refresh" {},
-        child: Text(text: "Tentar Novamente"),
+        child: Text(text: "Tentar novamente"),
       ),
     ],
   ),

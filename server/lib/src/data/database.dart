@@ -86,7 +86,14 @@ class AcessiliaDatabase {
     final shouldSeed = seed ??
         (Platform.environment['SDUI_SEED'] ?? 'true').toLowerCase() != 'false';
     if (shouldSeed) {
-      seedDatabase(db);
+      // Demo accounts with a known password: only in throwaway
+      // in-memory databases (tests) or explicit opt-in. A file
+      // database (production) seeds structure/roles/permissions only.
+      final demoUsers = path == ':memory:' ||
+          (Platform.environment['SDUI_SEED_DEMO_USERS'] ?? '')
+                  .toLowerCase() ==
+              'true';
+      seedDatabase(db, demoUsers: demoUsers);
     }
   }
 

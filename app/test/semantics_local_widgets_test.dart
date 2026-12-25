@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:acessilia_app/src/rfw/acessilia_local_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -21,6 +23,12 @@ import 'package:rfw/rfw.dart';
 /// Os widgets são exercitados via RFW de verdade (parseLibraryFile +
 /// RemoteWidget com as mesmas bibliotecas que rfw_screen_page registra),
 /// não chamando os builders direto: é assim que as telas SDUI os usam.
+///
+/// API atual (Flutter 3.50): `SemanticsFlags.isEnabled`/`isToggled`
+/// são `Tristate` (none/isTrue/isFalse); os getters booleanos
+/// `hasEnabledState`/`hasToggledState` foram removidos. Assertar
+/// `Tristate.isTrue` é mais forte que o par antigo: prova que o
+/// estado existe E está ligado (none reprova).
 ///
 /// Limite honesto: widget test não prova a fala real de TalkBack/NVDA/
 /// VoiceOver nem o desenho pixel a pixel do contorno de foco; prova a
@@ -401,8 +409,7 @@ widget root = Column(children: [
 
       final email = _singleAnnouncement(tester, 'E-mail');
       expect(email.flagsCollection.isTextField, isTrue);
-      expect(email.flagsCollection.hasEnabledState, isTrue);
-      expect(email.flagsCollection.isEnabled, isTrue);
+      expect(email.flagsCollection.isEnabled, ui.Tristate.isTrue);
       // Obrigatório dito em texto, não só por cor/asterisco.
       expect(email.label, contains('obrigatório'));
 
@@ -451,8 +458,7 @@ widget root = AccessibleSwitchTile(
 
       final node = _singleAnnouncement(tester, 'Alto contraste');
       expect(_announcementCount(tester, 'Salvar preferência'), 1);
-      expect(node.flagsCollection.hasToggledState, isTrue);
-      expect(node.flagsCollection.isToggled, isTrue);
+      expect(node.flagsCollection.isToggled, ui.Tristate.isTrue);
       expect(node.hasAction(SemanticsAction.tap), isTrue);
 
       await tester.tap(find.byType(SwitchListTile));
@@ -501,8 +507,7 @@ widget root = AccessibleButton(
 
       final node = _singleAnnouncement(tester, 'Enviar para o servidor');
       expect(node.flagsCollection.isButton, isTrue);
-      expect(node.flagsCollection.hasEnabledState, isTrue);
-      expect(node.flagsCollection.isEnabled, isTrue);
+      expect(node.flagsCollection.isEnabled, ui.Tristate.isTrue);
       expect(node.hasAction(SemanticsAction.tap), isTrue);
       expect(
         tester.getSize(find.byType(ElevatedButton)).height,
@@ -549,8 +554,7 @@ widget root = AccessibleButton(
 
       final node = _singleAnnouncement(tester, 'Salvar');
       expect(node.flagsCollection.isButton, isTrue);
-      expect(node.flagsCollection.hasEnabledState, isTrue);
-      expect(node.flagsCollection.isEnabled, isFalse);
+      expect(node.flagsCollection.isEnabled, ui.Tristate.isFalse);
       expect(node.hasAction(SemanticsAction.tap), isFalse);
 
       await tester.tap(find.byType(ElevatedButton), warnIfMissed: false);
@@ -574,7 +578,7 @@ widget root = AccessibleButton(
       // Rótulo não some durante o loading (nunca só spinner).
       final node = _singleAnnouncement(tester, 'Entrar');
       expect(node.flagsCollection.isButton, isTrue);
-      expect(node.flagsCollection.isEnabled, isFalse);
+      expect(node.flagsCollection.isEnabled, ui.Tristate.isFalse);
       expect(_announcementCount(tester, 'Carregando'), greaterThanOrEqualTo(1));
 
       final indicator = tester.widget<CircularProgressIndicator>(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/data/api_service.dart';
@@ -106,72 +107,128 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
   @override
   Widget build(BuildContext context) {
     final prefs = _preferences;
+    // Recursos de acessibilidade do sistema operacional também contam:
+    // alto contraste e texto em negrito do SO não são ignorados.
+    final osFeatures =
+        View.of(context).platformDispatcher.accessibilityFeatures;
+    final highContrast = prefs.highContrast || osFeatures.highContrast;
+
+    return MaterialApp(
+      onGenerateTitle: (context) => 'Acessília',
+      debugShowCheckedModeBanner: false,
+      // Português brasileiro de verdade: textos internos do Flutter
+      // (botões de diálogo, fechar, etc.) e direção de leitura em pt-BR.
+      locale: const Locale('pt', 'BR'),
+      supportedLocales: const <Locale>[
+        Locale('pt', 'BR'),
+        Locale('pt'),
+      ],
+      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: _buildTheme(
+        brightness: Brightness.light,
+        prefs: prefs,
+        highContrast: highContrast,
+        boldText: osFeatures.boldText,
+      ),
+      darkTheme: _buildTheme(
+        brightness: Brightness.dark,
+        prefs: prefs,
+        highContrast: highContrast,
+        boldText: osFeatures.boldText,
+      ),
+      themeMode: ThemeMode.system,
+      // A régua envolve o Navigator inteiro (builder), não só a home:
+      // continua valendo nas telas navegadas e em diálogos.
+      builder: (context, child) {
+        return ReadingRulerOverlay(
+          enabled: prefs.readingRuler,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: RfwScreenPage(
+        screenId: 'home',
+        focusContentOnLoad: false,
+        repository: widget.repository,
+        apiService: widget.apiService,
+        preferences: prefs,
+        onPreferencesChanged: _onPreferencesChanged,
+      ),
+    );
+  }
+
+  ThemeData _buildTheme({
+    required Brightness brightness,
+    required AccessibilityPreferences prefs,
+    required bool highContrast,
+    required bool boldText,
+  }) {
+    final isDark = brightness == Brightness.dark;
     // OpenDyslexic empacotada em assets/fonts/ e declarada no pubspec.yaml.
-    final baseTextTheme = ThemeData.light().textTheme;
+    final baseTextTheme =
+        isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
     final textTheme = baseTextTheme.apply(
       fontFamily: prefs.dyslexiaFont ? 'OpenDyslexic' : null,
       fontSizeFactor: prefs.fontSize / 16.0,
+      fontWeightDelta: boldText ? 1 : 0,
     );
-    final colorScheme = prefs.highContrast
-        ? ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0))
-        : ColorScheme.fromSeed(
-            seedColor: const Color(0xFF0B57D0),
-            brightness: Brightness.light,
-          );
+    final ColorScheme colorScheme;
+    if (highContrast && isDark) {
+      colorScheme =
+          ColorScheme.highContrastDark(primary: const Color(0xFF8AB4F8));
+    } else if (highContrast) {
+      colorScheme =
+          ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0));
+    } else {
+      colorScheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF0B57D0),
+        brightness: brightness,
+      );
+    }
 
-    return MaterialApp(
-      title: 'Acessília',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: colorScheme,
-        useMaterial3: true,
-        textTheme: textTheme,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-        // Foco de teclado sempre visível e forte em todo o app.
-        focusColor: colorScheme.primary.withValues(alpha: 0.22),
-        hoverColor: colorScheme.primary.withValues(alpha: 0.10),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: accessibleButtonStyleForScheme(colorScheme),
+    return ThemeData(
+      colorScheme: colorScheme,
+      useMaterial3: true,
+      textTheme: textTheme,
+      visualDensity: VisualDensity.adaptivePlatformDensity,
+      // Transições respeitam "reduzir movimento" do sistema.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: _ReducedMotionPageTransitionsBuilder(),
+          TargetPlatform.iOS: _ReducedMotionPageTransitionsBuilder(),
+          TargetPlatform.linux: _ReducedMotionPageTransitionsBuilder(),
+          TargetPlatform.macOS: _ReducedMotionPageTransitionsBuilder(),
+          TargetPlatform.windows: _ReducedMotionPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _ReducedMotionPageTransitionsBuilder(),
+        },
+      ),
+      // Foco de teclado sempre visível e forte em todo o app.
+      focusColor: colorScheme.primary.withValues(alpha: 0.22),
+      hoverColor: colorScheme.primary.withValues(alpha: 0.10),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: accessibleButtonStyleForScheme(colorScheme),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: accessibleButtonStyleForScheme(colorScheme),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: accessibleButtonStyleForScheme(
+          colorScheme,
+          minimumSize: const Size(64, 48),
         ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: accessibleButtonStyleForScheme(colorScheme),
-        ),
-        textButtonTheme: TextButtonThemeData(
-          style: accessibleButtonStyleForScheme(
-            colorScheme,
-            minimumSize: const Size(64, 48),
-          ),
-        ),
-        iconButtonTheme: IconButtonThemeData(
-          style: ButtonStyle(
-            minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
-            side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
-              if (states.contains(WidgetState.focused)) {
-                return BorderSide(color: colorScheme.primary, width: 3);
-              }
-              return null;
-            }),
-            overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-              if (states.contains(WidgetState.focused)) {
-                return colorScheme.primary.withValues(alpha: 0.22);
-              }
-              return null;
-            }),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          border: const OutlineInputBorder(),
-          focusedBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: colorScheme.primary, width: 3),
-          ),
-        ),
-        sliderTheme: SliderThemeData(
-          activeTrackColor: colorScheme.primary,
-          thumbColor: colorScheme.primary,
-          overlayColor: colorScheme.primary.withValues(alpha: 0.22),
-          valueIndicatorColor: colorScheme.primary,
-        ),
-        switchTheme: SwitchThemeData(
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+          side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(color: colorScheme.primary, width: 3);
+            }
+            return null;
+          }),
           overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.focused)) {
               return colorScheme.primary.withValues(alpha: 0.22);
@@ -180,16 +237,58 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
           }),
         ),
       ),
-      home: ReadingRulerOverlay(
-        enabled: prefs.readingRuler,
-        child: RfwScreenPage(
-          screenId: 'home',
-          repository: widget.repository,
-          apiService: widget.apiService,
-          preferences: prefs,
-          onPreferencesChanged: _onPreferencesChanged,
+      inputDecorationTheme: InputDecorationTheme(
+        border: const OutlineInputBorder(),
+        focusedBorder: OutlineInputBorder(
+          borderSide: BorderSide(color: colorScheme.primary, width: 3),
         ),
       ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colorScheme.primary,
+        thumbColor: colorScheme.primary,
+        overlayColor: colorScheme.primary.withValues(alpha: 0.22),
+        valueIndicatorColor: colorScheme.primary,
+        valueIndicatorTextStyle: TextStyle(color: colorScheme.onPrimary),
+      ),
+      switchTheme: SwitchThemeData(
+        overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.focused)) {
+            return colorScheme.primary.withValues(alpha: 0.22);
+          }
+          return null;
+        }),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: colorScheme.onInverseSurface,
+        ),
+        actionTextColor: colorScheme.inversePrimary,
+        closeIconColor: colorScheme.onInverseSurface,
+      ),
+    );
+  }
+}
+
+/// Transição de página que some quando o sistema pede menos movimento
+/// (MediaQuery.disableAnimations): troca de tela instantânea, sem deslize.
+class _ReducedMotionPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _ReducedMotionPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return const FadeUpwardsPageTransitionsBuilder().buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
     );
   }
 }
@@ -243,7 +342,42 @@ class ReadingRulerOverlay extends StatefulWidget {
 }
 
 class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
-  bool _showRuler = false;
+  late bool _showRuler = widget.enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    // A régua acompanha o foco de teclado: a faixa de leitura vai para o
+    // elemento focado, em vez de cobrir/escurecer onde o foco está.
+    FocusManager.instance.addListener(_followFocus);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_followFocus);
+    super.dispose();
+  }
+
+  void _followFocus() {
+    if (!_showRuler || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showRuler) return;
+      final nodeContext = FocusManager.instance.primaryFocus?.context;
+      final renderObject = nodeContext?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) return;
+      final view = View.of(context);
+      final screenHeight =
+          view.physicalSize.height / view.devicePixelRatio;
+      if (screenHeight <= 0) return;
+      final center = renderObject.localToGlobal(
+        Offset(renderObject.size.width / 2, renderObject.size.height / 2),
+      );
+      final fraction = (center.dy / screenHeight).clamp(0.0, 1.0);
+      if ((fraction - _rulerFraction).abs() > 0.01) {
+        setState(() => _rulerFraction = fraction);
+      }
+    });
+  }
 
   /// Posição vertical da régua como fração da altura da tela (0–1), para
   /// sobreviver a redimensionamentos.
@@ -373,18 +507,19 @@ class _ReadingRulerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Faixa de leitura clara entre áreas escurecidas + linha guia forte:
-    // o contraste não depende só da cor (há escurecimento acima/abaixo).
-    final dimPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.35)
-      ..style = PaintingStyle.fill;
-    const bandHeight = 36.0;
+    // Sem escurecer o resto da tela: escurecer cobre o indicador de foco
+    // quando ele está fora da faixa (WCAG 2.4.11, foco não obscurecido).
+    // A faixa é só um realce translúcido + linhas guia fortes; o conteúdo
+    // fora dela continua com contraste total.
+    const bandHeight = 44.0;
     final bandTop = (rulerY - bandHeight / 2).clamp(0.0, size.height);
     final bandBottom = (rulerY + bandHeight / 2).clamp(0.0, size.height);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, bandTop), dimPaint);
+    final bandPaint = Paint()
+      ..color = color.withValues(alpha: 0.10)
+      ..style = PaintingStyle.fill;
     canvas.drawRect(
-      Rect.fromLTWH(0, bandBottom, size.width, size.height - bandBottom),
-      dimPaint,
+      Rect.fromLTRB(0, bandTop, size.width, bandBottom),
+      bandPaint,
     );
 
     final linePaint = Paint()

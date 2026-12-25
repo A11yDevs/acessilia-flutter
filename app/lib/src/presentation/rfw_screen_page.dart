@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
 
 import '../data/api_service.dart';
+import '../data/file_download.dart';
 import 'accessibility_preferences.dart';
 import '../data/rfw_repository.dart';
 import '../rfw/acessilia_local_widgets.dart';
@@ -19,6 +21,7 @@ class RfwScreenPage extends StatefulWidget {
     this.preferences = const AccessibilityPreferences(),
     this.onPreferencesChanged,
     this.apiService,
+    this.focusContentOnLoad = true,
   });
 
   final String screenId;
@@ -34,19 +37,32 @@ class RfwScreenPage extends StatefulWidget {
   final AccessibilityPreferencesChanged? onPreferencesChanged;
   final ApiService? apiService;
 
+  /// Ao carregar, mover o foco ao conteúdo e anunciar o título (troca de
+  /// tela). Falso só na tela inicial do app: ali o primeiro Tab precisa
+  /// cair no skip link, sem foco roubado na abertura.
+  final bool focusContentOnLoad;
+
   @override
   State<RfwScreenPage> createState() => _RfwScreenPageState();
 }
 
 class _RfwScreenPageState extends State<RfwScreenPage> {
-  static const LibraryName _coreWidgetsName =
-      LibraryName(<String>['core', 'widgets']);
-  static const LibraryName _materialWidgetsName =
-      LibraryName(<String>['core', 'material']);
-  static const LibraryName _accessibilityWidgetsName =
-      LibraryName(<String>['acessilia', 'accessibility']);
-  static const LibraryName _formWidgetsName =
-      LibraryName(<String>['acessilia', 'forms']);
+  static const LibraryName _coreWidgetsName = LibraryName(<String>[
+    'core',
+    'widgets',
+  ]);
+  static const LibraryName _materialWidgetsName = LibraryName(<String>[
+    'core',
+    'material',
+  ]);
+  static const LibraryName _accessibilityWidgetsName = LibraryName(<String>[
+    'acessilia',
+    'accessibility',
+  ]);
+  static const LibraryName _formWidgetsName = LibraryName(<String>[
+    'acessilia',
+    'forms',
+  ]);
   static const LibraryName _mainName = LibraryName(<String>['main']);
 
   late final Runtime _runtime;
@@ -58,15 +74,34 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   Object? _error;
   bool _isLoading = true;
   bool _isSubmitting = false;
+  bool _loadInProgress = false;
+  bool _hasLoadedOnce = false;
+  bool _isLoggingOut = false;
+  bool _isDownloading = false;
   Uint8List? _lastAudioBytes;
   bool _isPlaying = false;
+  bool _isGeneratingAudio = false;
+  String? _audioError;
+  DynamicMap? _lastTtsArguments;
+  String? _lastAudioUrl;
   final FocusNode _focusNode = FocusNode();
   final FocusNode _contentFocusNode = FocusNode(
     debugLabel: 'conteudo-principal',
   );
   final FocusNode _skipLinkFocusNode = FocusNode(debugLabel: 'skip-link');
+  final FocusNode _errorFocusNode = FocusNode(debugLabel: 'erro-da-tela');
+  final FocusNode _audioPlayFocusNode = FocusNode(debugLabel: 'ouvir-audio');
+  final FocusNode _audioRetryFocusNode = FocusNode(
+    debugLabel: 'tentar-audio-de-novo',
+  );
   bool _skipLinkFocused = false;
   bool _contentFocused = false;
+
+  /// Formulário da tela: validação de todos os campos no submit, com erro
+  /// associado a cada campo e foco no primeiro inválido.
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final AcessiliaFormRegistry _formRegistry = AcessiliaFormRegistry();
+  bool _formAttempted = false;
 
   /// Preferências correntes: começam das do app e acompanham cada mudança
   /// feita nesta tela (para compor a próxima mudança sem perder as outras).
@@ -107,6 +142,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _focusNode.dispose();
     _contentFocusNode.dispose();
     _skipLinkFocusNode.dispose();
+    _errorFocusNode.dispose();
+    _audioPlayFocusNode.dispose();
+    _audioRetryFocusNode.dispose();
     super.dispose();
   }
 
@@ -114,7 +152,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.f5) {
-      _loadScreen();
+      _loadScreen(isRefresh: true);
       return KeyEventResult.handled;
     }
     // Alt+1: ir direto ao conteúdo principal (equivale ao skip link).
@@ -173,11 +211,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
-  Future<void> _loadScreen() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  Future<void> _loadScreen({bool isRefresh = false}) async {
+    if (_loadInProgress) return;
+    _loadInProgress = true;
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
 
     try {
       final result = await widget.repository.fetchScreen(
@@ -201,29 +243,84 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         }
       }
       _data = DynamicContent(result.screen.initialData);
+      _formAttempted = false;
 
       setState(() {
         _result = result;
         _isLoading = false;
       });
+
+      // Troca de tela/refresh: foco vai para o conteúdo principal e o
+      // título da tela é anunciado, para o leitor de tela não ficar preso
+      // no elemento da tela anterior.
+      final title = result.screen.title.trim();
+      final announcement = isRefresh || _hasLoadedOnce
+          ? 'Tela atualizada: $title'
+          : title;
+      final shouldFocus = widget.focusContentOnLoad || isRefresh;
+      _hasLoadedOnce = true;
+      if (shouldFocus) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _contentFocusNode.requestFocus();
+          if (title.isNotEmpty) _announce(announcement);
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error;
         _isLoading = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _errorFocusNode.requestFocus();
+        _announce(
+          'Não foi possível carregar a tela. Verifique a conexão e '
+          'tente novamente.',
+          assertive: true,
+        );
+      });
+    } finally {
+      _loadInProgress = false;
     }
   }
 
-  /// Mostra uma mensagem anunciada por leitores de tela (região viva).
-  void _showMessage(String message) {
+  /// Anuncia uma mensagem ao leitor de tela (API atual, por view;
+  /// SemanticsService.announce foi descontinuado).
+  void _announce(String message, {bool assertive = false}) {
+    if (!mounted || message.trim().isEmpty) return;
+    if (!MediaQuery.supportsAnnounceOf(context)) return;
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
+      assertiveness: assertive ? Assertiveness.assertive : Assertiveness.polite,
+    );
+  }
+
+  /// Mostra uma mensagem visível E anunciada: SnackBar com região viva
+  /// (sempre, em todos os avisos) + anúncio semântico. Com [focusContent],
+  /// o foco também volta ao conteúdo principal (sucesso/erro de envio).
+  void _showMessage(
+    String message, {
+    bool assertive = false,
+    bool focusContent = false,
+  }) {
     if (!mounted) return;
+    _announce(message, assertive: assertive);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Semantics(liveRegion: true, child: Text(message)),
         duration: const Duration(seconds: 6),
+        showCloseIcon: true,
       ),
     );
+    if (focusContent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _contentFocusNode.requestFocus();
+      });
+    }
   }
 
   /// Traduz erros técnicos para uma frase compreensível. Nunca exibir
@@ -244,16 +341,17 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       return 'Sem conexão com o servidor ao $action. '
           'Verifique sua internet e tente novamente.';
     }
-    if (text.contains('401') || text.contains('403') ||
-        text.contains('unauthorized') || text.contains('forbidden')) {
+    if (text.contains('401') ||
+        text.contains('403') ||
+        text.contains('unauthorized') ||
+        text.contains('forbidden')) {
       return 'Você não tem permissão para $action. '
           'Entre novamente e tente outra vez.';
     }
     if (text.contains('404')) {
       return 'Não encontramos o que você procura ao $action.';
     }
-    if (text.contains('500') || text.contains('502') ||
-        text.contains('503')) {
+    if (text.contains('500') || text.contains('502') || text.contains('503')) {
       return 'O servidor teve um problema ao $action. '
           'Tente novamente em alguns minutos.';
     }
@@ -262,7 +360,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   Future<void> _handleEvent(String name, DynamicMap arguments) async {
     switch (name) {
+      case 'logout':
+      case 'signOut':
+        await _handleLogout();
       case 'navigate':
+        // "Sair" disfarçado de navegação também desloga de verdade.
+        if (arguments['logout'] == true) {
+          await _handleLogout();
+          return;
+        }
         final targetScreenId = arguments['screenId'] as String?;
         if (targetScreenId == null || targetScreenId.isEmpty) return;
 
@@ -287,17 +393,30 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             ),
           ),
         );
+        // Voltou para esta tela: foco e anúncio de onde a pessoa está,
+        // em vez de foco perdido no elemento que abriu a outra tela.
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          final title = _result?.screen.title.trim() ?? '';
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _contentFocusNode.requestFocus();
+            if (title.isNotEmpty) _announce('Voltou para: $title');
+          });
+        }
       case 'back':
         if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop();
         }
       case 'refresh':
-        await _loadScreen();
+        await _loadScreen(isRefresh: true);
       case 'fieldChanged':
         final key = arguments['key'] as String?;
         final value = arguments['value'];
         if (key != null && value != null) {
           _formValues[key] = value;
+          // Sem fontSizeLabel aqui: o slider do cliente já mostra
+          // "Tamanho da fonte: Xpx" ao vivo (visível e anunciado);
+          // um segundo rótulo da tela duplicava a leitura.
           _data.update('form', Map<String, Object>.from(_formValues));
           _applyPreferenceField(key, value);
         }
@@ -309,6 +428,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         await _handleTtsEvent(arguments);
       case 'playAudio':
         await _handlePlayAudioEvent(arguments);
+      case 'download':
+        await _handleDownloadEvent(arguments);
     }
   }
 
@@ -318,27 +439,29 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     switch (key) {
       case 'highContrast':
         if (value is bool) {
-          _applyPreferences(_preferences.copyWith(
-            highContrast: value,
-            contrastMode: value ? 'high' : 'normal',
-          ));
+          _applyPreferences(
+            _preferences.copyWith(
+              highContrast: value,
+              contrastMode: value ? 'high' : 'normal',
+            ),
+          );
         }
       case 'contrastMode':
         // A tela pode enviar bool (interruptor) ou 'high'/'normal'.
         final high = value == true || value == 'high';
-        _applyPreferences(_preferences.copyWith(
-          highContrast: high,
-          contrastMode: high ? 'high' : 'normal',
-        ));
+        _applyPreferences(
+          _preferences.copyWith(
+            highContrast: high,
+            contrastMode: high ? 'high' : 'normal',
+          ),
+        );
       case 'dyslexiaFont':
         if (value is bool) {
           _applyPreferences(_preferences.copyWith(dyslexiaFont: value));
         }
       case 'fontSize':
         if (value is num) {
-          _applyPreferences(
-            _preferences.copyWith(fontSize: value.toDouble()),
-          );
+          _applyPreferences(_preferences.copyWith(fontSize: value.toDouble()));
         }
       case 'readingRuler':
         if (value is bool) {
@@ -355,42 +478,264 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   Future<void> _handleTtsEvent(DynamicMap arguments) async {
     final api = widget.apiService;
-    if (api == null) return;
     final text = arguments['text'] as String?;
-    if (text == null || text.isEmpty) return;
+    if (api == null || text == null || text.trim().isEmpty) {
+      _setAudioError(
+        'Não há texto para ler em voz alta nesta tela.',
+        retryArguments: arguments,
+      );
+      return;
+    }
+    _lastTtsArguments = arguments;
+    _lastAudioUrl = null;
     final voice = arguments['voice'] as String? ?? 'pt_BR-cadu-medium';
-    final rate =
-        (arguments['rate'] as num?)?.toDouble() ?? 1.0;
+    final rate = (arguments['rate'] as num?)?.toDouble() ?? 1.0;
+    setState(() {
+      _isGeneratingAudio = true;
+      _audioError = null;
+    });
+    _announce('Gerando o áudio do texto. Aguarde.');
     try {
       final result = await api.synthesizeTts(
         text: text,
         voice: voice,
         rate: rate,
       );
-      if (mounted) {
-        setState(() => _lastAudioBytes = result.audioBytes);
+      if (!mounted) return;
+      if (result.audioBytes.isEmpty) {
+        _setAudioError(
+          'O servidor não devolveu áudio para este texto. '
+          'Tente novamente.',
+          retryArguments: arguments,
+        );
+        return;
       }
+      setState(() {
+        _lastAudioBytes = result.audioBytes;
+        _isGeneratingAudio = false;
+      });
+      _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _audioPlayFocusNode.requestFocus();
+      });
     } catch (error) {
-      _showMessage(_friendlyError(error, 'gerar o áudio do texto'));
+      if (!mounted) return;
+      _setAudioError(
+        _friendlyError(error, 'gerar o áudio do texto'),
+        retryArguments: arguments,
+      );
     }
   }
 
   Future<void> _handlePlayAudioEvent(DynamicMap arguments) async {
     final url = arguments['url'] as String?;
-    if (url == null || url.isEmpty) return;
+    if (url == null || url.isEmpty) {
+      _setAudioError('Não há áudio para reproduzir nesta tela.');
+      return;
+    }
+    _lastAudioUrl = url;
+    _lastTtsArguments = null;
+    setState(() {
+      _isGeneratingAudio = true;
+      _audioError = null;
+    });
+    _announce('Baixando o áudio. Aguarde.');
     try {
       final bytes = await widget.repository.downloadAudio(url);
-      if (bytes != null && mounted) {
-        setState(() => _lastAudioBytes = bytes);
+      if (!mounted) return;
+      if (bytes == null || bytes.isEmpty) {
+        _setAudioError(
+          'Não foi possível baixar o áudio. Verifique a conexão e '
+          'tente novamente.',
+          retryUrl: url,
+        );
+        return;
       }
+      setState(() {
+        _lastAudioBytes = bytes;
+        _isGeneratingAudio = false;
+      });
+      _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _audioPlayFocusNode.requestFocus();
+      });
     } catch (error) {
-      _showMessage(_friendlyError(error, 'baixar o áudio'));
+      if (!mounted) return;
+      _setAudioError(_friendlyError(error, 'baixar o áudio'), retryUrl: url);
     }
+  }
+
+  /// Evento `download` {url, filename} da tela (ex.: baixar backup):
+  /// baixa com o Bearer da sessão só da mesma origem do servidor,
+  /// salva o arquivo, tenta abrir e anuncia cada etapa. O foco fica
+  /// onde a pessoa está (no botão), sem roubar a navegação.
+  Future<void> _handleDownloadEvent(DynamicMap arguments) async {
+    if (_isDownloading) return;
+    final url = arguments['url'] as String?;
+    if (url == null || url.trim().isEmpty) {
+      _showMessage('Não há arquivo para baixar nesta tela.', assertive: true);
+      return;
+    }
+    final filename = sanitizeDownloadFilename(
+      arguments['filename'] as String?,
+      fallback: _filenameFromUrl(url),
+    );
+    setState(() => _isDownloading = true);
+    _announce('Baixando o arquivo $filename. Aguarde.');
+    try {
+      final bytes = await widget.repository.downloadFile(url);
+      final saved = await saveAndOpenDownload(bytes: bytes, filename: filename);
+      if (!mounted) return;
+      final where = saved.path == null
+          ? 'Arquivo ${saved.filename} baixado.'
+          : 'Arquivo ${saved.filename} baixado e salvo em '
+                '${saved.path}.';
+      _showMessage(saved.opened ? '$where Abrindo o arquivo.' : where);
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is RfwSubmitException
+          ? error.message
+          : error is StateError
+          ? error.message
+          : _friendlyError(error, 'baixar o arquivo');
+      _showMessage(message, assertive: true);
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
+    }
+  }
+
+  /// Nome de reserva a partir do último trecho do caminho da URL.
+  String _filenameFromUrl(String url) {
+    final segments = Uri.tryParse(url)?.pathSegments ?? const <String>[];
+    for (final segment in segments.reversed) {
+      if (segment.contains('.')) return segment;
+    }
+    return 'arquivo-baixado';
+  }
+
+  /// Erro de áudio/TTS tratado na tela: mensagem visível em região viva,
+  /// anunciada, com botão de tentar de novo focado — nunca só um aviso
+  /// passageiro nem silêncio.
+  void _setAudioError(
+    String message, {
+    DynamicMap? retryArguments,
+    String? retryUrl,
+  }) {
+    if (!mounted) return;
+    if (retryArguments != null) _lastTtsArguments = retryArguments;
+    if (retryUrl != null) _lastAudioUrl = retryUrl;
+    setState(() {
+      _audioError = message;
+      _isGeneratingAudio = false;
+    });
+    _announce(message, assertive: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _audioRetryFocusNode.requestFocus();
+    });
+  }
+
+  Future<void> _retryAudio() async {
+    final ttsArguments = _lastTtsArguments;
+    if (ttsArguments != null) {
+      await _handleTtsEvent(ttsArguments);
+      return;
+    }
+    final url = _lastAudioUrl;
+    if (url != null) {
+      await _handlePlayAudioEvent(<String, Object>{'url': url});
+      return;
+    }
+    // Erro foi na reprodução do áudio já gerado: tenta reproduzir de novo.
+    if (_lastAudioBytes != null) {
+      setState(() => _audioError = null);
+      await _togglePlayback();
+    }
+  }
+
+  /// "Sair" desloga de verdade: encerra a sessão no servidor, limpa token
+  /// e cache de telas, descarta a pilha de navegação e vai para o login.
+  /// Preferências de acessibilidade locais são mantidas (valem pré-login).
+  Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+    try {
+      await _audioPlayer.stop();
+    } catch (_) {
+      // Áudio já parado: segue o logout.
+    }
+    try {
+      await widget.apiService?.logout();
+    } catch (_) {
+      // O logout local abaixo acontece de qualquer forma.
+    }
+    await widget.repository.clearCachedScreensAndSession();
+    _formValues.clear();
+    _lastAudioBytes = null;
+    _audioError = null;
+    if (!mounted) return;
+    _announce('Você saiu da sua conta.');
+    await Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => RfwScreenPage(
+          screenId: 'login',
+          repository: widget.repository,
+          apiService: widget.apiService,
+          preferences: _preferences,
+          onPreferencesChanged: _applyPreferences,
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  /// Valida o formulário antes de qualquer envio. Erro fica associado ao
+  /// campo (errorText), o resumo é anunciado e o foco vai para o primeiro
+  /// campo inválido.
+  bool _validateFormBeforeSubmit() {
+    if (!_formRegistry.hasFields) return true;
+    final formState = _formKey.currentState;
+    final invalid = _formRegistry.invalidFields;
+    if (invalid.isEmpty) {
+      formState?.validate();
+      return true;
+    }
+    setState(() => _formAttempted = true);
+    // Mostra os erros junto de cada campo.
+    formState?.validate();
+    final first = invalid.first;
+    final summary = invalid.length == 1
+        ? 'Há 1 campo com erro. ${first.field.label}: ${first.error}'
+        : 'Há ${invalid.length} campos com erro. '
+              'Primeiro: ${first.field.label}: ${first.error}';
+    _announce(summary, assertive: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) first.field.focusNode.requestFocus();
+    });
+    return false;
+  }
+
+  /// Enter no campo de senha (ou submitOnEnter) pede o envio à página.
+  void _submitRequestedFromField() {
+    if (widget.screenId == 'login') {
+      _submitForm('/api/v1/actions/login');
+    }
+  }
+
+  void _setSubmitting(bool value) {
+    if (mounted) setState(() => _isSubmitting = value);
   }
 
   Future<void> _submitForm(String endpoint, [DynamicMap? arguments]) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    if (endpoint == '/api/v1/auth/logout' ||
+        endpoint == '/api/v1/actions/logout') {
+      await _handleLogout();
+      return;
+    }
+    // Nenhum envio sai com campo inválido: erro no campo, anúncio do
+    // resumo e foco no primeiro campo com erro.
+    if (!_validateFormBeforeSubmit()) return;
+    _setSubmitting(true);
 
     final api = widget.apiService;
 
@@ -399,19 +744,19 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       switch (endpoint) {
         case '/api/v1/usuarios/preferencias':
           await _submitPreferences(api);
-          setState(() => _isSubmitting = false);
+          _setSubmitting(false);
           return;
         case '/api/v1/accessibility-requests':
           await _submitAccessibilityRequest(api, arguments);
-          setState(() => _isSubmitting = false);
+          _setSubmitting(false);
           return;
         case '/api/v1/admin/backups':
           await _submitBackup(api, arguments);
-          setState(() => _isSubmitting = false);
+          _setSubmitting(false);
           return;
         case '/api/v1/admin/system-config':
           await _submitSystemConfig(api, arguments);
-          setState(() => _isSubmitting = false);
+          _setSubmitting(false);
           return;
       }
     }
@@ -423,15 +768,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       // Validação no cliente, com mensagem clara e anunciada, antes de
       // qualquer chamada ao servidor.
       if (email.isEmpty || password.isEmpty) {
-        _showMessage('Informe seu e-mail e sua senha para entrar.');
-        setState(() => _isSubmitting = false);
+        _showMessage(
+          'Informe seu e-mail e sua senha para entrar.',
+          assertive: true,
+        );
+        _formRegistry.focusFieldContaining(email.isEmpty ? 'e-mail' : 'senha');
+        _setSubmitting(false);
         return;
       }
       if (!_looksLikeEmail(email)) {
         _showMessage(
           'Informe um e-mail válido, por exemplo nome@instituicao.br.',
+          assertive: true,
         );
-        setState(() => _isSubmitting = false);
+        _formRegistry.focusFieldContaining('e-mail');
+        _setSubmitting(false);
         return;
       }
       try {
@@ -449,16 +800,22 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             _showMessage(
               result.message ??
                   'E-mail ou senha incorretos. Confira e tente novamente.',
+              assertive: true,
             );
+            _formRegistry.focusFieldContaining('senha');
           }
         }
-        setState(() => _isSubmitting = false);
+        _setSubmitting(false);
         return;
       } catch (error) {
         if (mounted) {
-          _showMessage(_friendlyError(error, 'entrar na sua conta'));
+          _showMessage(
+            _friendlyError(error, 'entrar na sua conta'),
+            assertive: true,
+            focusContent: true,
+          );
         }
-        setState(() => _isSubmitting = false);
+        _setSubmitting(false);
         return;
       }
     }
@@ -466,21 +823,19 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     try {
       final message = await widget.repository.submitForm(endpoint, _formValues);
       if (mounted) {
-        _showMessage(message);
+        _showMessage(message, focusContent: true);
       }
     } catch (error) {
       if (mounted) {
         final message = error is RfwSubmitException
             ? error.message
             : error is ArgumentError
-                ? 'Este envio não é permitido pelo aplicativo.'
-                : _friendlyError(error, 'enviar os dados');
-        _showMessage(message);
+            ? 'Este envio não é permitido pelo aplicativo.'
+            : _friendlyError(error, 'enviar os dados');
+        _showMessage(message, assertive: true, focusContent: true);
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
+      _setSubmitting(false);
     }
   }
 
@@ -496,9 +851,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         : (_formValues['contrastMode'] as String?) ?? _preferences.contrastMode;
     final dyslexia =
         (_formValues['dyslexiaFont'] as bool?) ?? _preferences.dyslexiaFont;
-    final fontSize = (_formValues['fontSize'] as num?)?.toInt() ??
+    final fontSize =
+        (_formValues['fontSize'] as num?)?.toInt() ??
         _preferences.fontSize.toInt();
-    final format = (_formValues['preferredDownloadFormat'] as String?) ??
+    final format =
+        (_formValues['preferredDownloadFormat'] as String?) ??
         _preferences.preferredDownloadFormat;
     // A régua de leitura também é preferência persistida: vai no
     // submit (antes era descartada e voltava desligada ao reabrir).
@@ -516,14 +873,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         ),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Preferências salvas com sucesso.')),
-        );
+        _showMessage('Preferências salvas com sucesso.', focusContent: true);
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error, 'salvar as preferências'))),
+        _showMessage(
+          _friendlyError(error, 'salvar as preferências'),
+          assertive: true,
+          focusContent: true,
         );
       }
     }
@@ -533,22 +890,28 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     ApiService api,
     DynamicMap? arguments,
   ) async {
-    final materialId = (arguments?['materialId'] as String?) ??
+    final materialId =
+        (arguments?['materialId'] as String?) ??
         (_formValues['materialId'] as String?) ??
         '';
-    final requestType = (arguments?['requestType'] as String?) ??
+    final requestType =
+        (arguments?['requestType'] as String?) ??
         (_formValues['type'] as String?) ??
         '';
-    final description = (arguments?['description'] as String?) ??
+    final description =
+        (arguments?['description'] as String?) ??
         (_formValues['description'] as String?) ??
         '';
     if (materialId.isEmpty || requestType.isEmpty || description.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Preencha todos os campos da solicitação.'),
-          ),
+        _showMessage(
+          'Preencha todos os campos da solicitação.',
+          assertive: true,
         );
+        // Foco no primeiro campo vazio que existir na tela.
+        if (!_formRegistry.focusFieldContaining('descri')) {
+          _formRegistry.focusFieldContaining('tipo');
+        }
       }
       return;
     }
@@ -559,20 +922,20 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         description: description,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.success
-                  ? 'Solicitação de acessibilidade submetida.'
-                  : result.message,
-            ),
-          ),
+        _showMessage(
+          result.success
+              ? 'Solicitação de acessibilidade submetida.'
+              : result.message,
+          assertive: !result.success,
+          focusContent: true,
         );
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error, 'enviar a solicitação'))),
+        _showMessage(
+          _friendlyError(error, 'enviar a solicitação'),
+          assertive: true,
+          focusContent: true,
         );
       }
     }
@@ -587,26 +950,27 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         description: description.isEmpty ? null : description,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.success
-                  ? 'Backup criado com sucesso.'
-                  : result.message,
-            ),
-          ),
+        _showMessage(
+          result.success ? 'Backup criado com sucesso.' : result.message,
+          assertive: !result.success,
+          focusContent: true,
         );
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error, 'criar o backup'))),
+        _showMessage(
+          _friendlyError(error, 'criar o backup'),
+          assertive: true,
+          focusContent: true,
         );
       }
     }
   }
 
-  Future<void> _submitSystemConfig(ApiService api, DynamicMap? arguments) async {
+  Future<void> _submitSystemConfig(
+    ApiService api,
+    DynamicMap? arguments,
+  ) async {
     final config = <String, dynamic>{};
     if (arguments != null) {
       for (final entry in arguments.entries) {
@@ -623,34 +987,34 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     try {
       final result = await api.updateSystemConfig(config);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.success
-                  ? 'Configuração atualizada com sucesso.'
-                  : 'Falha ao atualizar configuração.',
-            ),
-          ),
+        _showMessage(
+          result.success
+              ? 'Configuração atualizada com sucesso.'
+              : 'Falha ao atualizar configuração.',
+          assertive: !result.success,
+          focusContent: true,
         );
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_friendlyError(error, 'atualizar a configuração'))),
+        _showMessage(
+          _friendlyError(error, 'atualizar a configuração'),
+          assertive: true,
+          focusContent: true,
         );
       }
     }
   }
 
-  Future<void> _navigateToDashboard({required String userName, required String role}) async {
+  Future<void> _navigateToDashboard({
+    required String userName,
+    required String role,
+  }) async {
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => RfwScreenPage(
           screenId: 'dashboard',
-          queryParams: <String, String>{
-            'userName': userName,
-            'role': role,
-          },
+          queryParams: <String, String>{'userName': userName, 'role': role},
           repository: widget.repository,
           apiService: widget.apiService,
           preferences: _preferences,
@@ -668,111 +1032,296 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   @override
+  /// Telas públicas: preferências de acessibilidade acessíveis ANTES de
+  /// autenticar (contraste, fonte, régua), sem depender do servidor.
+  bool get _isPreLoginScreen =>
+      widget.screenId == 'home' || widget.screenId == 'login';
+
+  @override
   Widget build(BuildContext context) {
     final screen = _result?.screen;
+    // AppBar cresce com a fonte em vez de cortar o título (reflow).
+    final titleScale = MediaQuery.textScalerOf(context).scale(20);
+    final appBarHeight = titleScale + 36 < 56 ? 56.0 : titleScale + 36;
 
-    // Focus apenas escuta atalhos (canRequestFocus: false): não é parada de
-    // Tab e não compete por autofocus (nenhum autofocus na página: o foco
-    // inicial não é roubado do leitor de tela). O primeiro Tab cai no link
-    // "Ir para o conteúdo principal", que aparece ao ser focado.
+    // Ordem de Tab explícita: 0 = skip link (primeira parada, antes dos
+    // botões da AppBar), 1 = conteúdo da tela, 2 = ações da AppBar.
+    // Focus externo só escuta atalhos (canRequestFocus: false).
     return Focus(
       focusNode: _focusNode,
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _handleKeyEvent,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Semantics(
-            header: true,
-            headingLevel: 1,
-            child: Text(screen?.title ?? 'Carregando…'),
-          ),
-          actions: <Widget>[
-            IconButton(
-              tooltip: 'Atalhos de teclado (Alt+H)',
-              icon: const Icon(Icons.keyboard_outlined),
-              onPressed: _showKeyboardHelp,
-            ),
-            IconButton(
-              tooltip: 'Recarregar tela (F5)',
-              icon: const Icon(Icons.refresh),
-              onPressed: _loadScreen,
-            ),
-          ],
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(
+          secondary: ReadingOrderTraversalPolicy(),
         ),
-        body: Column(
-          children: <Widget>[
-            _buildSkipLink(),
-            Expanded(child: _buildBody(screen)),
-          ],
+        child: Scaffold(
+          appBar: PreferredSize(
+            preferredSize: Size.fromHeight(appBarHeight),
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(2),
+              child: AppBar(
+                toolbarHeight: appBarHeight,
+                title: Semantics(
+                  header: true,
+                  headingLevel: 1,
+                  child: Text(
+                    screen?.title ?? 'Carregando…',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                actions: <Widget>[
+                  IconButton(
+                    tooltip: 'Atalhos de teclado (Alt+H)',
+                    icon: const Icon(Icons.keyboard_outlined),
+                    onPressed: _showKeyboardHelp,
+                  ),
+                  IconButton(
+                    tooltip: 'Recarregar tela (F5)',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => _loadScreen(isRefresh: true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          body: Column(
+            children: <Widget>[
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(0),
+                child: _buildSkipLink(),
+              ),
+              Expanded(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: Column(
+                    children: <Widget>[
+                      if (_isPreLoginScreen) _buildPreLoginPreferencesBar(),
+                      Expanded(child: _buildBody(screen)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// Skip link: primeiro elemento focável da tela. Fica oculto visualmente
-  /// até receber foco de teclado; então aparece com contorno forte.
+  /// Skip link: PRIMEIRA parada de Tab da tela (ordem 0, antes da AppBar).
+  /// É um botão de verdade; oculto só visualmente até o foco, quando vira
+  /// alvo real de 48px na hora, sem animação (respeita reduzir movimento).
   Widget _buildSkipLink() {
     final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Semantics(
-        button: true,
-        label: 'Ir para o conteúdo principal',
-        onTap: _focusMainContent,
-        child: Focus(
-          focusNode: _skipLinkFocusNode,
-          onFocusChange: (focused) =>
-              setState(() => _skipLinkFocused = focused),
-          onKeyEvent: (node, event) {
-            if (event is KeyDownEvent &&
-                (event.logicalKey == LogicalKeyboardKey.enter ||
-                    event.logicalKey == LogicalKeyboardKey.space)) {
-              _focusMainContent();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: GestureDetector(
-            onTap: _focusMainContent,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              height: _skipLinkFocused ? 48 : 1,
-              margin: _skipLinkFocused
-                  ? const EdgeInsets.fromLTRB(16, 8, 16, 0)
-                  : EdgeInsets.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(8),
-                border: _skipLinkFocused
-                    ? Border.all(color: scheme.onPrimary, width: 3)
-                    : null,
+      child: ClipRect(
+        child: SizedBox(
+          height: _skipLinkFocused ? 56 : 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: ElevatedButton(
+              focusNode: _skipLinkFocusNode,
+              onFocusChange: (focused) =>
+                  setState(() => _skipLinkFocused = focused),
+              onPressed: _focusMainContent,
+              style: ButtonStyle(
+                minimumSize: const WidgetStatePropertyAll<Size>(Size(88, 48)),
+                backgroundColor: WidgetStatePropertyAll<Color>(scheme.primary),
+                foregroundColor: WidgetStatePropertyAll<Color>(
+                  scheme.onPrimary,
+                ),
+                side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+                  if (states.contains(WidgetState.focused)) {
+                    return BorderSide(color: scheme.onPrimary, width: 3);
+                  }
+                  return null;
+                }),
               ),
-              alignment: Alignment.centerLeft,
-              child: _skipLinkFocused
-                  ? Text(
-                      'Ir para o conteúdo principal',
-                      style: TextStyle(
-                        color: scheme.onPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+              child: const Text(
+                'Ir para o conteúdo principal',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Acesso visível e rotulado às preferências antes do login.
+  Widget _buildPreLoginPreferencesBar() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: OutlinedButton.icon(
+          onPressed: _showAccessibilityPreferences,
+          icon: const ExcludeSemantics(child: Icon(Icons.accessibility_new)),
+          label: const Text('Preferências de acessibilidade'),
+        ),
+      ),
+    );
+  }
+
+  /// Diálogo local de preferências (vale pré-login e offline): contraste,
+  /// fonte para dislexia, tamanho da fonte com rótulo ao vivo e régua.
+  /// Aplica na hora e persiste no aparelho via callback do app.
+  Future<void> _showAccessibilityPreferences() async {
+    var prefs = _preferences;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            void update(AccessibilityPreferences next) {
+              prefs = next;
+              setDialogState(() {});
+              _applyPreferences(next);
+            }
+
+            final scheme = Theme.of(context).colorScheme;
+            Widget switchTile({
+              required String title,
+              required String subtitle,
+              required bool value,
+              required ValueChanged<bool> onChanged,
+              bool autofocus = false,
+            }) {
+              return SwitchListTile(
+                autofocus: autofocus,
+                title: Text(title),
+                subtitle: Text(subtitle),
+                value: value,
+                onChanged: onChanged,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
+                overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+                  if (states.contains(WidgetState.focused)) {
+                    return scheme.primary.withValues(alpha: 0.22);
+                  }
+                  return null;
+                }),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              );
+            }
+
+            return AlertDialog(
+              title: const Semantics(
+                header: true,
+                headingLevel: 1,
+                child: Text('Preferências de acessibilidade'),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'Valem já nesta tela, antes de entrar na conta, e '
+                      'ficam salvas neste aparelho.',
+                    ),
+                    const SizedBox(height: 16),
+                    switchTile(
+                      autofocus: true,
+                      title: 'Alto contraste',
+                      subtitle: 'Aumenta o contraste das cores',
+                      value: prefs.highContrast,
+                      onChanged: (value) => update(
+                        prefs.copyWith(
+                          highContrast: value,
+                          contrastMode: value ? 'high' : 'normal',
+                        ),
+                      ),
+                    ),
+                    switchTile(
+                      title: 'Fonte para dislexia',
+                      subtitle: 'Usa a fonte OpenDyslexic',
+                      value: prefs.dyslexiaFont,
+                      onChanged: (value) =>
+                          update(prefs.copyWith(dyslexiaFont: value)),
+                    ),
+                    switchTile(
+                      title: 'Régua de leitura',
+                      subtitle:
+                          'Linha guia para focar na linha atual '
+                          '(Alt+R mostra ou esconde)',
+                      value: prefs.readingRuler,
+                      onChanged: (value) =>
+                          update(prefs.copyWith(readingRuler: value)),
+                    ),
+                    const SizedBox(height: 16),
+                    ExcludeSemantics(
+                      child: Text(
+                        'Tamanho da fonte: ${prefs.fontSize.round()}px',
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Semantics(
+                      label: 'Tamanho da fonte',
+                      child: Slider(
+                        value: prefs.fontSize,
+                        min: 12,
+                        max: 28,
+                        divisions: 16,
+                        label: '${prefs.fontSize.round()}px',
+                        semanticFormatterCallback: (value) =>
+                            '${value.round()}px',
+                        onChanged: (value) =>
+                            update(prefs.copyWith(fontSize: value)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Fechar'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    // Ao fechar, foco de volta ao conteúdo e anúncio do retorno.
+    if (mounted) {
+      _contentFocusNode.requestFocus();
+      _announce('Preferências de acessibilidade fechadas.');
+    }
+  }
+
+  /// Estado centrado que ROLA quando a fonte é grande (reflow): nada é
+  /// cortado em fonte ampliada nem em janela baixa.
+  Widget _scrollableCenter(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(padding: const EdgeInsets.all(24), child: child),
+            ),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildBody(RfwScreenData? screen) {
     if (_isLoading) {
-      // Anunciado uma vez só (como AccessibleLoading): o rótulo vive
-      // no indicador e o texto visível sai da árvore de semântica,
-      // senão o leitor de tela ouve "Carregando a tela" duas vezes.
-      return const Center(
-        child: Column(
+      // Anunciado uma vez só: o rótulo vive no indicador e o texto
+      // visível sai da árvore de semântica.
+      return _scrollableCenter(
+        const Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             CircularProgressIndicator(semanticsLabel: 'Carregando a tela'),
@@ -784,9 +1333,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
 
     if (_error != null || screen == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+      return _scrollableCenter(
+        Focus(
+          focusNode: _errorFocusNode,
+          skipTraversal: true,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -794,19 +1344,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               const SizedBox(height: 12),
               Semantics(
                 liveRegion: true,
+                header: true,
+                headingLevel: 1,
                 child: Text(
                   _error == null
                       ? 'Erro ao carregar a tela.'
                       : 'Não foi possível carregar a tela. Verifique a '
-                          'conexão e tente novamente.',
+                            'conexão e tente novamente.',
                   textAlign: TextAlign.center,
                 ),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
-                onPressed: _loadScreen,
+                onPressed: () => _loadScreen(isRefresh: true),
                 icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-                label: const Text('Tentar Novamente'),
+                label: const Text('Tentar novamente'),
               ),
             ],
           ),
@@ -815,31 +1367,60 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
 
     final showBanner =
-        (_result?.isFromCache ?? false) || (_result?.isOfflineFallback ?? false);
+        (_result?.isFromCache ?? false) ||
+        (_result?.isOfflineFallback ?? false);
+
+    // Telas cuja raiz remota não rola (home/details: Center/Column)
+    // ganham rolagem do cliente para não cortar com fonte grande. As
+    // demais já são ListView no servidor e não podem aninhar rolagem.
+    final needsClientScroll =
+        widget.screenId == 'home' || widget.screenId == 'details';
+    Widget remote = Form(
+      key: _formKey,
+      autovalidateMode: _formAttempted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: AcessiliaFormScope(
+        registry: _formRegistry,
+        onSubmitRequested: _submitRequestedFromField,
+        child: RemoteWidget(
+          runtime: _runtime,
+          data: _data,
+          widget: const FullyQualifiedWidgetName(_mainName, 'root'),
+          onEvent: _handleEvent,
+        ),
+      ),
+    );
+    if (needsClientScroll) {
+      remote = LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: remote,
+            ),
+          );
+        },
+      );
+    }
 
     return Column(
       children: <Widget>[
-        if (showBanner)
-          MaterialBanner(
-            content: Text(
-              _result!.isFromCache
-                  ? 'Exibindo versão em cache (sem conexão com o servidor).'
-                  : 'Servidor indisponível — exibindo fallback offline.',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: _loadScreen,
-                child: const Text('Reconectar'),
-              ),
-            ],
-          ),
+        if (showBanner) _buildOfflineBanner(),
         if (_isSubmitting)
           const LinearProgressIndicator(semanticsLabel: 'Enviando dados'),
+        if (_isGeneratingAudio)
+          const LinearProgressIndicator(semanticsLabel: 'Gerando áudio'),
+        if (_isDownloading)
+          const LinearProgressIndicator(semanticsLabel: 'Baixando arquivo'),
+        if (_audioError != null) _buildAudioError(),
         if (_lastAudioBytes != null) _buildAudioPlayer(),
         Expanded(
           child: Focus(
             focusNode: _contentFocusNode,
-            // Fora da ordem de Tab: só recebe foco pelo skip link/Alt+1.
+            // Fora da ordem de Tab: só recebe foco pelo skip link/Alt+1
+            // ou ao trocar de tela; o próximo Tab vai ao primeiro
+            // elemento interativo do conteúdo.
             skipTraversal: true,
             onFocusChange: (focused) =>
                 setState(() => _contentFocused = focused),
@@ -852,16 +1433,78 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       )
                     : null,
               ),
-              child: RemoteWidget(
-                runtime: _runtime,
-                data: _data,
-                widget: const FullyQualifiedWidgetName(_mainName, 'root'),
-                onEvent: _handleEvent,
-              ),
+              child: remote,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// Aviso de cache/offline que quebra linha com fonte grande (Wrap em
+  /// vez da linha fixa do MaterialBanner) e é região viva.
+  Widget _buildOfflineBanner() {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: scheme.secondaryContainer,
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: <Widget>[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _result!.isFromCache
+                  ? 'Sem conexão. Mostrando a última versão desta tela '
+                        'guardada neste aparelho.'
+                  : 'Sem conexão no momento. Verifique sua internet e '
+                        'toque em Reconectar.',
+              style: TextStyle(color: scheme.onSecondaryContainer),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _loadScreen(isRefresh: true),
+            child: const Text('Reconectar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Erro de TTS/áudio na tela, com tentar de novo (foco vai para ele).
+  Widget _buildAudioError() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Card(
+        color: scheme.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _audioError!,
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                focusNode: _audioRetryFocusNode,
+                onPressed: _isGeneratingAudio ? null : _retryAudio,
+                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                label: const Text('Tentar gerar o áudio novamente'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -879,11 +1522,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 : 'Use o botão ao lado para ouvir a leitura do texto.',
           ),
           trailing: IconButton(
+            focusNode: _audioPlayFocusNode,
             tooltip: actionLabel,
             icon: ExcludeSemantics(
-              child: Icon(
-                _isPlaying ? Icons.pause_circle : Icons.play_circle,
-              ),
+              child: Icon(_isPlaying ? Icons.pause_circle : Icons.play_circle),
             ),
             iconSize: 32,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -908,7 +1550,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       await _audioPlayer.play();
       if (mounted) setState(() => _isPlaying = true);
     } catch (error) {
-      _showMessage(_friendlyError(error, 'reproduzir o áudio'));
+      _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
     }
   }
 }

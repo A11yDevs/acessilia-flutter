@@ -3,27 +3,19 @@ import 'dart:io';
 import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 import 'package:test/test.dart';
 
-/// Trava de regressão do bloqueante nº 1 do veredito do juiz (36/100):
-/// telas SDUI com código Dart dentro do `rfwtxt` (FutureBuilder, httpGet,
-/// ListView.builder, closures etc.), que o parser RFW do cliente rejeita.
+import 'vendor/rfw_formats/model.dart';
+import 'vendor/rfw_formats/text.dart';
+
+/// Trava de regressão: toda tela SDUI servida tem de ser RFW válido de
+/// verdade, parseado pelo mesmo `parseLibraryFile` que o cliente usa.
 ///
-/// LIMITE HONESTO: o `server/pubspec.yaml` NÃO depende do pacote `rfw`
-/// (só o app depende), e este arquivo de teste não pode adicionar
-/// dependência. Portanto aqui NÃO há parse RFW de verdade: é uma trava
-/// textual + estrutural (imports permitidos, `widget root`, balanceamento
-/// de delimitadores, handlers só via `event`, tokens Dart proibidos).
-/// O parse real acontece no cliente (`parseLibraryFile` em
-/// `rfw_screen_page.dart`); quando o server ganhar a dependência `rfw`,
-/// trocar [_rfwtxtViolations] por `parseLibraryFile` de verdade.
-///
-/// A gramática RFW legítima NÃO é punida:
-/// - loop: `...for item in data.items: Widget(...)`
-/// - switch: `switch data.estado { "loading": ..., default: ... }`
-/// - widget builder: `builder: (scope) => Widget(...)` (um identificador)
-/// - strings com aspas simples ou duplas, comentários `//`
-/// - handler de estado: `set state.x = valor`
-/// Texto visível ao usuário (dentro de strings) e comentários são removidos
-/// antes da checagem de tokens, para não gerar falso positivo.
+/// Por que vendorizado: `package:rfw` exige o Flutter SDK
+/// (`dart pub get` num pacote Dart puro falha com "rfw requires the
+/// Flutter SDK"), e o servidor é Dart puro. O subconjunto
+/// `formats` do rfw (parser de texto + modelo) não depende de
+/// Flutter, então ele vive em `test/vendor/rfw_formats/` (BSD-3,
+/// rfw 2.0.0, a versão do app) só para este teste. Quando o app
+/// trocar a versão do rfw, re-vendorizar de lá.
 
 /// Bibliotecas que o cliente registra no Runtime (ver rfw_screen_page.dart).
 /// Importar qualquer outra quebra a tela em runtime.
@@ -95,211 +87,6 @@ const Map<String, String> _richParams = <String, String>{
   'offset': '0',
 };
 
-/// Tokens Dart proibidos no rfwtxt (aplicados fora de strings/comentários).
-final List<(String, RegExp)> _forbiddenTokens = <(String, RegExp)>[
-  ('FutureBuilder', RegExp(r'\bFutureBuilder\b')),
-  ('StreamBuilder', RegExp(r'\bStreamBuilder\b')),
-  ('httpGet/httpPost/...', RegExp(r'\bhttp(Get|Post|Put|Patch|Delete)\b')),
-  ('http.', RegExp(r'\bhttp\.')),
-  (
-    'ListView.builder/GridView.builder/.builder()',
-    RegExp(r'\.(builder|separated)\s*\('),
-  ),
-  ('print(', RegExp(r'\bprint\s*\(')),
-  ('Icons.', RegExp(r'\bIcons\.')),
-  ('setState', RegExp(r'\bsetState\b')),
-  ('Navigator.', RegExp(r'\bNavigator\.')),
-  ('BuildContext', RegExp(r'\bBuildContext\b')),
-  ('Widget build', RegExp(r'\bWidget\s+build\b')),
-  ('class/extends', RegExp(r'\b(class|extends|implements)\b')),
-  ('declaração final/var/late', RegExp(r'\b(final|var|late)\s+\w')),
-  ('const Dart', RegExp(r'\bconst\s+[A-Z(]')),
-  ('await/async', RegExp(r'\b(await|async)\b')),
-  ('return', RegExp(r'\breturn\b')),
-  ('if (', RegExp(r'\bif\s*\(')),
-  ('for (', RegExp(r'\bfor\s*\(')),
-  ('while (', RegExp(r'\bwhile\s*\(')),
-  ('cast "as Tipo"', RegExp(r'\bas\s+[A-Z]')),
-  (
-    'genérico Dart <String/Map<...>',
-    RegExp(
-      r'(<\s*(String|int|double|bool|dynamic|Object)\b|\b(Map|List|Set)<)',
-    ),
-  ),
-  ('operador ??', RegExp(r'\?\?')),
-  ('operador ?. ', RegExp(r'\?\.')),
-  ('operador ==/!=', RegExp(r'(==|!=)')),
-  ('operador &&/||', RegExp(r'(&&|\|\|)')),
-  ('negação !expr', RegExp(r'!\s*[A-Za-z(]')),
-  ('indexação Dart mapa[\'chave\']', RegExp(r'''\w\s*\[\s*['"]''')),
-  (
-    'enum/classe Dart (MainAxisAlignment., Colors., EdgeInsets. ...)',
-    RegExp(
-      r'\b(MainAxisAlignment|CrossAxisAlignment|TextAlign|FontWeight|Colors|'
-      r'EdgeInsets|BorderRadius|TextStyle|BoxDecoration|ConnectionState|'
-      r'Alignment|BoxFit|TextInputType|AutofillHints)\.',
-    ),
-  ),
-  ('Uri.parse', RegExp(r'\bUri\.parse\b')),
-  ('jsonDecode/jsonEncode', RegExp(r'\bjson(Decode|Encode)\b')),
-  (
-    'TextEditingController/GlobalKey',
-    RegExp(r'\b(TextEditingController|GlobalKey|FocusNode)\b'),
-  ),
-  (
-    'ScaffoldMessenger/showDialog/MaterialPageRoute',
-    RegExp(r'\b(ScaffoldMessenger|showDialog|MaterialPageRoute)\b'),
-  ),
-  ('import de pacote Dart', RegExp(r'''import\s+['"]''')),
-];
-
-/// Remove conteúdo de strings (aspas simples/duplas) e comentários `//`,
-/// preservando a estrutura. Retorna também se houve string não terminada.
-(String, bool) _stripStringsAndComments(String source) {
-  final out = StringBuffer();
-  var i = 0;
-  var unterminated = false;
-  while (i < source.length) {
-    final ch = source[i];
-    final next = i + 1 < source.length ? source[i + 1] : '';
-    if (ch == '/' && next == '/') {
-      while (i < source.length && source[i] != '\n') {
-        out.write(' ');
-        i++;
-      }
-    } else if (ch == '"' || ch == "'") {
-      final quote = ch;
-      out.write(quote);
-      i++;
-      var closed = false;
-      while (i < source.length) {
-        final c = source[i];
-        if (c == r'\') {
-          out.write('  ');
-          i += 2;
-          continue;
-        }
-        if (c == quote) {
-          closed = true;
-          break;
-        }
-        if (c == '\n') break;
-        out.write(' ');
-        i++;
-      }
-      if (!closed) unterminated = true;
-      if (i < source.length && source[i] == quote) {
-        out.write(quote);
-        i++;
-      }
-    } else {
-      out.write(ch);
-      i++;
-    }
-  }
-  return (out.toString(), unterminated);
-}
-
-/// Lista todas as violações de um rfwtxt (não para na primeira, para o
-/// relatório mostrar o tamanho do problema de uma vez).
-List<String> _rfwtxtViolations(String rfwtxt) {
-  final violations = <String>[];
-  if (rfwtxt.trim().isEmpty) return <String>['rfwtxt vazio'];
-
-  // Interpolação Dart dentro de string: ${...} ou $identificador.
-  if (RegExp(r'\$\{').hasMatch(rfwtxt)) {
-    violations.add(r'interpolação Dart ${...} (RFW concatena com lista)');
-  }
-  if (RegExp(r'\$[A-Za-z_]').hasMatch(rfwtxt)) {
-    violations.add(r'interpolação Dart $variavel');
-  }
-
-  final (code, unterminated) = _stripStringsAndComments(rfwtxt);
-  if (unterminated) violations.add('string não terminada');
-
-  // Imports: só bibliotecas registradas no cliente.
-  for (final match in RegExp(r'import\s+([\w.]+)\s*;').allMatches(code)) {
-    final lib = match.group(1)!;
-    if (!_allowedImports.contains(lib)) {
-      violations.add('import não registrado no cliente: $lib');
-    }
-  }
-  if (!code.contains('import core.widgets;')) {
-    violations.add('sem "import core.widgets;"');
-  }
-
-  // Exatamente um widget root (é o que o cliente renderiza).
-  final roots = RegExp(r'\bwidget\s+root\b').allMatches(code).length;
-  if (roots != 1) violations.add('"widget root" aparece $roots vez(es)');
-
-  // Tokens Dart proibidos.
-  for (final (label, pattern) in _forbiddenTokens) {
-    if (pattern.hasMatch(code)) violations.add('token Dart proibido: $label');
-  }
-
-  // Closures Dart: `=>` só é RFW em `builder: (ident) =>`.
-  for (final match in RegExp('=>').allMatches(code)) {
-    final before = code.substring(0, match.start);
-    if (!RegExp(r'builder\s*:\s*\(\w+\)\s*$').hasMatch(before)) {
-      violations.add('closure Dart com => (só builder: (x) => é RFW)');
-      break;
-    }
-  }
-  // Closure com corpo em bloco: () {, (context, snapshot) {, (valor) {.
-  if (RegExp(r'\(\s*\)\s*\{').hasMatch(code) ||
-      RegExp(r'\(\s*(BuildContext\s+)?context\b[^)]*\)\s*\{').hasMatch(code) ||
-      RegExp(r'\bon\w+\s*:\s*\(').hasMatch(code)) {
-    violations.add('closure Dart com corpo em bloco { ... }');
-  }
-  // `builder:` que não seja o widget builder do RFW.
-  for (final match in RegExp(r'\bbuilder\s*:').allMatches(code)) {
-    final after = code.substring(match.end);
-    if (!RegExp(r'^\s*\(\w+\)\s*=>').hasMatch(after)) {
-      violations.add('builder: que não é widget builder RFW');
-      break;
-    }
-  }
-  // Spread Dart: `...` só é RFW em `...for item in lista:`.
-  for (final match in RegExp(r'\.\.\.').allMatches(code)) {
-    final after = code.substring(match.end);
-    if (!RegExp(r'^\s*for\s+\w+\s+in\b').hasMatch(after)) {
-      violations.add('spread Dart ... (RFW só tem ...for)');
-      break;
-    }
-  }
-
-  // Handlers só via `event "..." {}` / `set state...` / null.
-  for (final match in RegExp(
-    r'\bon[A-Z]\w*\s*:\s*([A-Za-z]+)',
-  ).allMatches(code)) {
-    final head = match.group(1)!;
-    if (head != 'event' && head != 'set' && head != 'null') {
-      violations.add('handler sem event/set: ${match.group(0)}');
-    }
-  }
-
-  // Balanceamento de delimitadores fora de strings/comentários.
-  const pairs = <String, String>{')': '(', ']': '[', '}': '{'};
-  final stack = <String>[];
-  var balanced = true;
-  for (var i = 0; i < code.length; i++) {
-    final ch = code[i];
-    if (ch == '(' || ch == '[' || ch == '{') {
-      stack.add(ch);
-    } else if (pairs.containsKey(ch)) {
-      if (stack.isEmpty || stack.removeLast() != pairs[ch]) {
-        balanced = false;
-        break;
-      }
-    }
-  }
-  if (!balanced || stack.isNotEmpty) {
-    violations.add('delimitadores desbalanceados () [] {}');
-  }
-
-  return violations;
-}
-
 /// Enumera as telas a partir do switch de `ScreenBuilders.buildScreen`,
 /// para tela nova entrar na trava automaticamente (sem editar este teste).
 List<String> _screenIdsFromSource() {
@@ -325,8 +112,41 @@ List<String> _screenIdsFromSource() {
   ).allMatches(region).map((m) => m.group(1)!).toList();
 }
 
+/// Parse real + checagens que o parser sozinho não faz: existe widget
+/// `root` (é o que o cliente renderiza) e todo import é uma biblioteca
+/// registrada no cliente.
+List<String> _parseProblems(String rfwtxt) {
+  // O parser aceita `${...}` como texto literal (RFW não interpola):
+  // a tela mostraria o código cru ao usuário. Guarda mínima só para
+  // isso; todo o resto é o parse real abaixo.
+  if (RegExp(r'\$\{|\$[A-Za-z_]').hasMatch(rfwtxt)) {
+    return <String>[r'interpolação Dart ${...} no rfwtxt (RFW não interpola)'];
+  }
+  final RemoteWidgetLibrary library;
+  try {
+    library = parseLibraryFile(rfwtxt);
+  } catch (e) {
+    return <String>['parseLibraryFile rejeitou: $e'];
+  }
+  final problems = <String>[];
+  final widgetNames = library.widgets.map((w) => w.name).toSet();
+  if (!widgetNames.contains('root')) {
+    problems.add('sem widget "root" (widgets: $widgetNames)');
+  }
+  for (final import in library.imports) {
+    final name = import.name.parts.join('.');
+    if (!_allowedImports.contains(name)) {
+      problems.add('import não registrado no cliente: $name');
+    }
+  }
+  if (!library.imports.any((i) => i.name.parts.join('.') == 'core.widgets')) {
+    problems.add('sem "import core.widgets;"');
+  }
+  return problems;
+}
+
 void main() {
-  group('trava SDUI: nenhuma tela pode conter Dart no rfwtxt', () {
+  group('trava SDUI: toda tela parseia com o parser RFW real', () {
     test('enumeração cobre todas as telas conhecidas', () {
       final ids = _screenIdsFromSource();
       expect(
@@ -346,10 +166,11 @@ void main() {
       }
     });
 
-    test('TODAS as telas geradas são RFW válido (sem Dart)', () {
+    test('TODAS as telas geradas são RFW válido (parse real)', () {
       final ids = _screenIdsFromSource();
       final screens = ids.isEmpty ? _knownScreens : ids;
       final problems = <String>[];
+      var parsed = 0;
 
       for (final screenId in screens) {
         // (nome, queryParams, data injetado pela camada de rotas)
@@ -372,6 +193,7 @@ void main() {
               <String, Object>{
                 'state': state,
                 'errorMessage': 'Falha ao carregar. Tente novamente!',
+                'errorAction': 'login',
                 'items': <Object>[
                   <String, Object>{
                     'id': '1',
@@ -402,18 +224,20 @@ void main() {
           if (payload.title.trim().isEmpty) {
             problems.add('$screenId ($variantName): título vazio');
           }
-          for (final violation in _rfwtxtViolations(payload.rfwtxt)) {
-            problems.add('$screenId ($variantName): $violation');
+          for (final problem in _parseProblems(payload.rfwtxt)) {
+            problems.add('$screenId ($variantName): $problem');
           }
+          parsed++;
         }
       }
 
+      expect(parsed, greaterThan(200));
       expect(
         problems,
         isEmpty,
         reason:
-            'rfwtxt inválido (Dart dentro do SDUI) em '
-            '${problems.length} ocorrência(s):\n${problems.join('\n')}',
+            'rfwtxt inválido em ${problems.length} ocorrência(s):\n'
+            '${problems.join('\n')}',
       );
     });
 
@@ -422,42 +246,28 @@ void main() {
     });
   });
 
-  group('a própria trava detecta o Dart que o juiz apontou', () {
+  group('o parser real rejeita o Dart que o juiz apontou', () {
     const header = 'import core.widgets;\nimport core.material;\n';
 
-    test('rejeita FutureBuilder + httpGet + builder Dart', () {
-      final bad =
+    test('rejeita FutureBuilder + httpGet + closure Dart', () {
+      const bad =
           '${header}widget root = FutureBuilder('
           "future: httpGet('https://exemplo.br/api'), "
           'builder: (context, snapshot) { return Text(text: "x"); });';
-      final violations = _rfwtxtViolations(bad);
-      expect(violations.join('\n'), contains('FutureBuilder'));
-      expect(violations.join('\n'), contains('httpGet'));
-      expect(violations.join('\n'), contains('closure'));
-    });
-
-    test('rejeita ListView.builder, print, Icons e closure em onPressed', () {
-      final bad =
-          '${header}widget root = ListView.builder('
-          'itemBuilder: (context, i) => Icon(icon: Icons.check), '
-          'onPressed: () { print("oi"); });';
-      final violations = _rfwtxtViolations(bad).join('\n');
-      expect(violations, contains('.builder()'));
-      expect(violations, contains('print('));
-      expect(violations, contains('Icons.'));
+      expect(_parseProblems(bad), isNotEmpty);
     });
 
     test(r'rejeita interpolação ${} e indexação de mapa', () {
-      final bad =
+      const bad =
           '${header}widget root = Text('
           r'text: "Olá ${data.nome}");';
-      expect(_rfwtxtViolations(bad).join('\n'), contains('interpolação'));
-      final bad2 =
+      expect(_parseProblems(bad), isNotEmpty);
+      const bad2 =
           "${header}widget root = Text(text: material['title'] as String);";
-      expect(_rfwtxtViolations(bad2).join('\n'), contains('indexação'));
+      expect(_parseProblems(bad2), isNotEmpty);
     });
 
-    test('aceita RFW legítimo: loop, switch, event, builder, concatenação', () {
+    test('aceita RFW legítimo: loop, switch, event, concatenação', () {
       const good = '''
 import core.widgets;
 import core.material;
@@ -467,10 +277,10 @@ import acessilia.forms;
 widget root = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Materiais", level: 1),
+    SemanticHeader(text: "Materiais", level: 2),
     switch data.estado {
       "loading": AccessibleLoading(label: "Carregando materiais…"),
-      "empty": Text(text: "Nenhum material. Não use FutureBuilder aqui?"),
+      "empty": Text(text: "Nenhum material."),
       default: Column(children: [
         ...for item in data.items:
           AccessibleListTile(
@@ -480,7 +290,6 @@ widget root = ListView(
           ),
       ]),
     },
-    Builder(builder: (scope) => Text(text: scope.rodape)),
     ElevatedButton(
       onPressed: event "refresh" {},
       child: Text(text: 'Atualizar'),
@@ -488,16 +297,16 @@ widget root = ListView(
   ],
 );
 ''';
-      expect(_rfwtxtViolations(good), isEmpty);
+      expect(_parseProblems(good), isEmpty);
     });
 
-    test('rejeita import não registrado e delimitador desbalanceado', () {
+    test('rejeita import não registrado e falta de root', () {
       const bad =
           'import core.widgets;\nimport net.exemplo;\n'
-          'widget root = Column(children: [Text(text: "x")];';
-      final violations = _rfwtxtViolations(bad).join('\n');
-      expect(violations, contains('net.exemplo'));
-      expect(violations, contains('desbalanceados'));
+          'widget root = Column(children: [Text(text: "x")]);';
+      expect(_parseProblems(bad).join('\n'), contains('net.exemplo'));
+      const noRoot = '${header}widget outra = Text(text: "x");';
+      expect(_parseProblems(noRoot).join('\n'), contains('root'));
     });
   });
 }

@@ -343,7 +343,7 @@ class ReportService {
             <td>Validação em /certificados/:hash</td>
           </tr>
           <tr>
-            <td>WCAG 2.2 AAA</td>
+            <td>WCAG 2.2</td>
             <td>Contraste, navegação por teclado, semântica ARIA</td>
             <td class="status-ok">✓ Conforme</td>
             <td>Implementado no frontend Flutter</td>

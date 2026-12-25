@@ -321,15 +321,18 @@ class ApiService {
   ///
   /// Remove o token armazenado localmente e notifica o servidor.
   Future<void> logout() async {
-    await clearToken();
     try {
+      // Headers ANTES de limpar o token: sem o Bearer o servidor não sabe
+      // qual sessão encerrar e o logout remoto nunca acontecia.
       final uri = Uri.parse('$baseUrl${AppApiEndpoints.authLogout}');
       final headers = await _authHeaders();
       await _httpClient
           .post(uri, headers: headers)
           .timeout(const Duration(seconds: 10));
     } catch (_) {
-      // Falha silenciosa: o logout local já foi efetuado.
+      // Falha de rede não impede o logout local abaixo.
+    } finally {
+      await clearToken();
     }
   }
 

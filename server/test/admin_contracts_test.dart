@@ -288,7 +288,11 @@ void main() {
     );
     final anonymousData =
         (await json(anonymous))['initialData'] as Map<String, dynamic>;
-    expect(anonymousData['errorMessage'], contains('Permissão negada'));
+    expect(
+      anonymousData['errorMessage'],
+      contains('Você precisa entrar na sua conta para ver esta tela.'),
+    );
+    expect(anonymousData['errorAction'], 'login');
 
     final authorized = await call(
       'GET',

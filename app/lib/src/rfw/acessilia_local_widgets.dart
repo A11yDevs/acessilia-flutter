@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rfw/rfw.dart';
@@ -63,7 +65,11 @@ ButtonStyle accessibleButtonStyle(
 /// descendente) tem foco de teclado. Usado onde o widget interno não tem
 /// estilo próprio de foco (ex.: card clicável via [InkWell]).
 class VisibleFocusOutline extends StatefulWidget {
-  const VisibleFocusOutline({super.key, required this.child, this.borderRadius});
+  const VisibleFocusOutline({
+    super.key,
+    required this.child,
+    this.borderRadius,
+  });
 
   final Widget child;
   final BorderRadius? borderRadius;
@@ -111,6 +117,95 @@ EdgeInsets? _edgeInsetsFrom(Object? raw) {
   return null;
 }
 
+/// Registro de um campo de formulário montado na tela.
+///
+/// Permite ao cliente validar todos os campos antes do submit, associar o
+/// erro ao campo (via `errorText` do [TextFormField]) e mover o foco para o
+/// primeiro campo inválido, na ordem em que os campos aparecem na tela.
+class AcessiliaFormFieldRegistration {
+  AcessiliaFormFieldRegistration({
+    required this.label,
+    required this.focusNode,
+    required this.validate,
+  });
+
+  /// Rótulo visível do campo (sem o sufixo "(obrigatório)").
+  String label;
+
+  final FocusNode focusNode;
+
+  /// Valida o valor atual do campo; retorna a mensagem de erro ou null.
+  String? Function() validate;
+}
+
+/// Conjunto dos campos de formulário da tela atual, em ordem de montagem
+/// (que é a ordem visual/de leitura da tela remota).
+class AcessiliaFormRegistry {
+  final List<AcessiliaFormFieldRegistration> _fields =
+      <AcessiliaFormFieldRegistration>[];
+
+  bool get hasFields => _fields.isNotEmpty;
+
+  void register(AcessiliaFormFieldRegistration field) {
+    if (!_fields.contains(field)) _fields.add(field);
+  }
+
+  void unregister(AcessiliaFormFieldRegistration field) {
+    _fields.remove(field);
+  }
+
+  /// Campos inválidos agora, na ordem da tela, com suas mensagens.
+  List<({AcessiliaFormFieldRegistration field, String error})>
+  get invalidFields {
+    final result = <({AcessiliaFormFieldRegistration field, String error})>[];
+    for (final field in _fields) {
+      final error = field.validate();
+      if (error != null) result.add((field: field, error: error));
+    }
+    return result;
+  }
+
+  /// Move o foco para o primeiro campo cujo rótulo contém [needle]
+  /// (ex.: "senha" após falha de login). Retorna se encontrou.
+  bool focusFieldContaining(String needle) {
+    final target = needle.toLowerCase();
+    for (final field in _fields) {
+      if (field.label.toLowerCase().contains(target)) {
+        field.focusNode.requestFocus();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// Escopo que liga os campos locais ao formulário da página: registro para
+/// validação/foco e pedido de submit (Enter no campo de senha do login).
+class AcessiliaFormScope extends InheritedWidget {
+  const AcessiliaFormScope({
+    super.key,
+    required this.registry,
+    this.onSubmitRequested,
+    required super.child,
+  });
+
+  final AcessiliaFormRegistry registry;
+
+  /// Chamado quando um campo pede o envio do formulário (Enter em campo de
+  /// senha ou com `submitOnEnter: true`) sem `onSubmitted` próprio da tela.
+  final VoidCallback? onSubmitRequested;
+
+  static AcessiliaFormScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AcessiliaFormScope>();
+  }
+
+  @override
+  bool updateShouldNotify(AcessiliaFormScope oldWidget) {
+    return registry != oldWidget.registry ||
+        onSubmitRequested != oldWidget.onSubmitRequested;
+  }
+}
+
 /// Biblioteca de widgets de acessibilidade (cabeçalhos, cards, textos).
 LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
   return LocalWidgetLibrary(<String, LocalWidgetBuilder>{
@@ -126,7 +221,11 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       final liveRegion = source.v<bool>(<Object>['liveRegion']) ?? false;
       final child = source.child(<Object>['child']);
 
-      if (label == null && hint == null && !isHeader && !isButton && !liveRegion) {
+      if (label == null &&
+          hint == null &&
+          !isHeader &&
+          !isButton &&
+          !liveRegion) {
         return child;
       }
       // Com rótulo próprio, o filho sai da semântica para não duplicar a
@@ -177,7 +276,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       final margin = _edgeInsetsFrom(source.v<Object>(<Object>['margin']));
       final padding =
           _edgeInsetsFrom(source.v<Object>(<Object>['padding'])) ??
-              const EdgeInsets.all(16);
+          const EdgeInsets.all(16);
       final content = Padding(
         padding: padding,
         child: source.child(<Object>['child']),
@@ -302,7 +401,9 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
                 )
               : null,
           color: style['color'] != null
-              ? Color(int.parse(style['color'].toString().replaceAll('#', '0xFF')))
+              ? Color(
+                  int.parse(style['color'].toString().replaceAll('#', '0xFF')),
+                )
               : null,
         );
       }
@@ -313,9 +414,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         label: label,
         hint: hint,
         liveRegion: isLiveRegion,
-        child: label != null
-            ? ExcludeSemantics(child: textWidget)
-            : textWidget,
+        child: label != null ? ExcludeSemantics(child: textWidget) : textWidget,
       );
     },
     // Ícone com significado: exige rótulo textual. Sem rótulo é decorativo e
@@ -381,112 +480,38 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
     // `kind`/`autofill` aceitos: email, password, name, username, phone,
     // number, multiline/text. Sem `kind`, infere de obscureText/label.
     'AccessibleTextField': (BuildContext context, DataSource source) {
-      final label = source.v<String>(<Object>['label']) ?? '';
-      final hint = source.v<String>(<Object>['hint']);
-      final maxLines = source.v<int>(<Object>['maxLines']) ?? 1;
-      final initialValue = source.v<String>(<Object>['initialValue']) ?? '';
-      final obscureText = source.v<bool>(<Object>['obscureText']) ?? false;
-      final onChanged = source.handler(
-        <Object>['onChanged'],
-        (HandlerTrigger trigger) =>
-            (String value) => trigger(<String, Object>{'value': value}),
-      );
-      final onSubmitted = source.handler(
-        <Object>['onSubmitted'],
-        (HandlerTrigger trigger) =>
-            (String value) => trigger(<String, Object>{'value': value}),
-      );
-      final errorText = source.v<String>(<Object>['errorText']);
-      final helperText = source.v<String>(<Object>['helperText']);
-      final enabled = source.v<bool>(<Object>['enabled']) ?? true;
-      final required = source.v<bool>(<Object>['required']) ?? false;
-      final kind = (source.v<String>(<Object>['kind']) ??
-              source.v<String>(<Object>['autofill']) ??
-              '')
-          .toLowerCase();
-      final prefixIcon = source.optionalChild(<Object>['prefixIcon']);
-      final suffixIcon = source.optionalChild(<Object>['suffixIcon']);
-
-      final lowerLabel = label.toLowerCase();
-      final isEmail = kind == 'email' ||
-          lowerLabel.contains('e-mail') ||
-          lowerLabel.contains('email');
-      final isPassword = obscureText ||
-          kind == 'password' ||
-          lowerLabel.contains('senha');
-      final isName = kind == 'name' || lowerLabel.contains('nome');
-      final isPhone = kind == 'phone' || lowerLabel.contains('telefone');
-
-      final TextInputType keyboardType;
-      final List<String>? autofillHints;
-      if (isEmail) {
-        keyboardType = TextInputType.emailAddress;
-        autofillHints = const <String>[AutofillHints.email];
-      } else if (isPassword) {
-        keyboardType = TextInputType.visiblePassword;
-        autofillHints = const <String>[AutofillHints.password];
-      } else if (isName) {
-        keyboardType = TextInputType.name;
-        autofillHints = const <String>[AutofillHints.name];
-      } else if (isPhone) {
-        keyboardType = TextInputType.phone;
-        autofillHints = const <String>[AutofillHints.telephoneNumber];
-      } else if (kind == 'number') {
-        keyboardType = TextInputType.number;
-        autofillHints = null;
-      } else if (maxLines > 1) {
-        keyboardType = TextInputType.multiline;
-        autofillHints = null;
-      } else {
-        keyboardType = TextInputType.text;
-        autofillHints = null;
-      }
-
-      final scheme = Theme.of(context).colorScheme;
-      return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: TextFormField(
-          initialValue: initialValue,
-          obscureText: isPassword,
-          maxLines: isPassword ? 1 : maxLines,
-          enabled: enabled,
-          keyboardType: keyboardType,
-          autofillHints: autofillHints,
-          textInputAction:
-              maxLines > 1 ? TextInputAction.newline : TextInputAction.next,
-          autocorrect: !isEmail && !isPassword,
-          enableSuggestions: !isPassword,
-          decoration: InputDecoration(
-            // Rótulo visível e persistente; obrigatório indicado em texto,
-            // não só por cor/asterisco solto.
-            labelText: required ? '$label (obrigatório)' : label,
-            hintText: hint,
-            helperText: helperText,
-            errorText: errorText,
-            border: const OutlineInputBorder(),
-            // Foco de teclado inconfundível também no campo.
-            focusedBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: scheme.primary, width: 3),
-            ),
-            prefixIcon: prefixIcon,
-            suffixIcon: suffixIcon,
-            filled: true,
-            fillColor:
-                scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          ),
-          onChanged: onChanged,
-          onFieldSubmitted: onSubmitted,
-          validator: (value) {
-            final text = (value ?? '').trim();
-            if (required && text.isEmpty) {
-              return 'Preencha o campo $label.';
-            }
-            if (isEmail && text.isNotEmpty && !_looksLikeEmail(text)) {
-              return 'Informe um e-mail válido, por exemplo nome@instituicao.br.';
-            }
-            return null;
-          },
+      return _AccessibleTextField(
+        label: source.v<String>(<Object>['label']) ?? '',
+        hint: source.v<String>(<Object>['hint']),
+        maxLines: source.v<int>(<Object>['maxLines']) ?? 1,
+        initialValue: source.v<String>(<Object>['initialValue']) ?? '',
+        obscureText: source.v<bool>(<Object>['obscureText']) ?? false,
+        onChanged: source.handler(
+          <Object>['onChanged'],
+          (HandlerTrigger trigger) =>
+              (String value) => trigger(<String, Object>{'value': value}),
         ),
+        onSubmitted: source.handler(
+          <Object>['onSubmitted'],
+          (HandlerTrigger trigger) =>
+              (String value) => trigger(<String, Object>{'value': value}),
+        ),
+        errorText: source.v<String>(<Object>['errorText']),
+        helperText: source.v<String>(<Object>['helperText']),
+        enabled: source.v<bool>(<Object>['enabled']) ?? true,
+        required: source.v<bool>(<Object>['required']) ?? false,
+        kind:
+            (source.v<String>(<Object>['kind']) ??
+                    source.v<String>(<Object>['autofill']) ??
+                    '')
+                .toLowerCase(),
+        minLength: source.v<int>(<Object>['minLength']),
+        submitOnEnter: source.v<bool>(<Object>['submitOnEnter']) ?? false,
+        textInputActionName: source.v<String>(<Object>[
+          'textInputAction',
+        ])?.toLowerCase(),
+        prefixIcon: source.optionalChild(<Object>['prefixIcon']),
+        suffixIcon: source.optionalChild(<Object>['suffixIcon']),
       );
     },
     // Interruptor: o SwitchListTile já anuncia título, subtítulo e estado
@@ -503,20 +528,36 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       final enabled = source.v<bool>(<Object>['enabled']) ?? true;
       final scheme = Theme.of(context).colorScheme;
 
+      // SwitchListTile não tem mais `focusColor` (removido no Flutter
+      // atual): o foco de teclado aparece pelo overlayColor no estado
+      // focused + contorno forte do VisibleFocusOutline.
       return ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
-        child: SwitchListTile(
-          title: Text(title),
-          subtitle: subtitle != null ? Text(subtitle) : null,
-          value: value,
-          onChanged: enabled ? onChanged : null,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          dense: false,
-          focusColor: scheme.primary.withValues(alpha: 0.18),
-          hoverColor: scheme.primary.withValues(alpha: 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+        child: VisibleFocusOutline(
+          borderRadius: BorderRadius.circular(8),
+          child: SwitchListTile(
+            title: Text(title),
+            subtitle: subtitle != null ? Text(subtitle) : null,
+            value: value,
+            onChanged: enabled ? onChanged : null,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
+            ),
+            dense: false,
+            overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+              if (states.contains(WidgetState.focused)) {
+                return scheme.primary.withValues(alpha: 0.22);
+              }
+              if (states.contains(WidgetState.hovered)) {
+                return scheme.primary.withValues(alpha: 0.08);
+              }
+              return null;
+            }),
+            hoverColor: scheme.primary.withValues(alpha: 0.08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         ),
       );
@@ -558,23 +599,23 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       final VoidCallback? action = enabled && !isLoading ? onPressed : null;
       final Widget button = switch (variant) {
         'outlined' => OutlinedButton(
-            onPressed: action,
-            style: accessibleButtonStyle(context),
-            child: buttonChild,
-          ),
+          onPressed: action,
+          style: accessibleButtonStyle(context),
+          child: buttonChild,
+        ),
         'text' => TextButton(
-            onPressed: action,
-            style: accessibleButtonStyle(
-              context,
-              minimumSize: const Size(64, 48),
-            ),
-            child: buttonChild,
+          onPressed: action,
+          style: accessibleButtonStyle(
+            context,
+            minimumSize: const Size(64, 48),
           ),
+          child: buttonChild,
+        ),
         _ => ElevatedButton(
-            onPressed: action,
-            style: accessibleButtonStyle(context),
-            child: buttonChild,
-          ),
+          onPressed: action,
+          style: accessibleButtonStyle(context),
+          child: buttonChild,
+        ),
       };
 
       // O botão já anuncia o próprio rótulo; só acrescentamos dica/estado de
@@ -586,36 +627,414 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
         child: button,
       );
     },
-    // Slider com rótulo e valor anunciado em texto (não só posição/cor).
+    // Slider com rótulo e valor visível que atualiza ao arrastar, além do
+    // valor anunciado em texto (não só posição/cor).
     'AccessibleSlider': (BuildContext context, DataSource source) {
-      final label = source.v<String>(<Object>['label']) ?? '';
-      final value = source.v<double>(<Object>['value']) ?? 0;
-      final min = source.v<double>(<Object>['min']) ?? 0;
-      final max = source.v<double>(<Object>['max']) ?? 1;
-      final divisions = source.v<int>(<Object>['divisions']);
-      final unit = source.v<String>(<Object>['unit']) ?? '';
-      final onChanged = source.handler(
-        <Object>['onChanged'],
-        (HandlerTrigger trigger) =>
-            (double next) => trigger(<String, Object>{'value': next}),
-      );
-      final valueText = '${value.round()}$unit';
-      // O Slider anuncia o valor (semanticFormatterCallback); aqui só o
-      // nome do controle, para não duplicar a leitura do valor.
-      return Semantics(
-        label: label.isEmpty ? null : label,
-        child: Slider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: valueText,
-          semanticFormatterCallback: (_) => valueText,
-          onChanged: onChanged,
+      return _AccessibleSlider(
+        label: source.v<String>(<Object>['label']) ?? '',
+        value: source.v<double>(<Object>['value']) ?? 0,
+        min: source.v<double>(<Object>['min']) ?? 0,
+        max: source.v<double>(<Object>['max']) ?? 1,
+        divisions: source.v<int>(<Object>['divisions']),
+        unit: source.v<String>(<Object>['unit']) ?? '',
+        enabled: source.v<bool>(<Object>['enabled']) ?? true,
+        onChanged: source.handler(
+          <Object>['onChanged'],
+          (HandlerTrigger trigger) =>
+              (double next) => trigger(<String, Object>{'value': next}),
         ),
       );
     },
   });
+}
+
+/// Campo de texto acessível com estado próprio: controlador, nó de foco e
+/// registro no [AcessiliaFormScope] para validação com erro associado ao
+/// campo e foco movido ao primeiro campo inválido no submit.
+///
+/// `kind`/`autofill` aceitos: email, password, name, username, phone,
+/// number, multiline/text. Sem `kind`, infere de obscureText/label.
+/// Enter em campo de senha (ou `submitOnEnter: true`) envia o formulário:
+/// usa o `onSubmitted` da tela quando ele existe; senão pede o submit à
+/// página pelo escopo (ex.: login).
+class _AccessibleTextField extends StatefulWidget {
+  const _AccessibleTextField({
+    required this.label,
+    required this.hint,
+    required this.maxLines,
+    required this.initialValue,
+    required this.obscureText,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.errorText,
+    required this.helperText,
+    required this.enabled,
+    required this.required,
+    required this.kind,
+    required this.minLength,
+    required this.submitOnEnter,
+    required this.textInputActionName,
+    required this.prefixIcon,
+    required this.suffixIcon,
+  });
+
+  final String label;
+  final String? hint;
+  final int maxLines;
+  final String initialValue;
+  final bool obscureText;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final String? errorText;
+  final String? helperText;
+  final bool enabled;
+  final bool required;
+  final String kind;
+  final int? minLength;
+  final bool submitOnEnter;
+  final String? textInputActionName;
+  final Widget? prefixIcon;
+  final Widget? suffixIcon;
+
+  @override
+  State<_AccessibleTextField> createState() => _AccessibleTextFieldState();
+}
+
+class _AccessibleTextFieldState extends State<_AccessibleTextField> {
+  late final TextEditingController _controller;
+
+  /// O erro de validação já foi mostrado à pessoa (interagiu com o
+  /// campo ou tentou enviar). Antes disso, campo obrigatório vazio
+  /// NÃO é anunciado como inválido: aria-invalid só com erro visível.
+  bool _errorVisible = false;
+  final FocusNode _focusNode = FocusNode();
+  AcessiliaFormRegistry? _registry;
+  late final AcessiliaFormFieldRegistration _registration;
+
+  bool get _isEmail {
+    final lowerLabel = widget.label.toLowerCase();
+    return widget.kind == 'email' ||
+        lowerLabel.contains('e-mail') ||
+        lowerLabel.contains('email');
+  }
+
+  bool get _isPassword {
+    final lowerLabel = widget.label.toLowerCase();
+    return widget.obscureText ||
+        widget.kind == 'password' ||
+        lowerLabel.contains('senha');
+  }
+
+  bool get _isName =>
+      widget.kind == 'name' || widget.label.toLowerCase().contains('nome');
+
+  bool get _isPhone =>
+      widget.kind == 'phone' || widget.label.toLowerCase().contains('telefone');
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+    _registration = AcessiliaFormFieldRegistration(
+      label: widget.label,
+      focusNode: _focusNode,
+      validate: () => _validate(_controller.text),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final registry = AcessiliaFormScope.maybeOf(context)?.registry;
+    if (registry != _registry) {
+      _registry?.unregister(_registration);
+      _registry = registry;
+      _registry?.register(_registration);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_AccessibleTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _registration.label = widget.label;
+    // Valor inicial que chega depois (formulário de edição pré-preenchido)
+    // entra no campo, sem atropelar o que a pessoa está digitando focada.
+    if (widget.initialValue != oldWidget.initialValue &&
+        widget.initialValue != _controller.text &&
+        !_focusNode.hasFocus) {
+      _controller.text = widget.initialValue;
+    }
+  }
+
+  @override
+  void dispose() {
+    _registry?.unregister(_registration);
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  String? _validate(String? value) {
+    final text = (value ?? '').trim();
+    final String? error;
+    if (widget.required && text.isEmpty) {
+      error = 'Preencha o campo ${widget.label}.';
+    } else if (_isEmail && text.isNotEmpty && !_looksLikeEmail(text)) {
+      error = 'Informe um e-mail válido, por exemplo nome@instituicao.br.';
+    } else if (widget.minLength != null &&
+        text.isNotEmpty &&
+        text.length < widget.minLength!) {
+      error =
+          'O campo ${widget.label} precisa de pelo menos '
+          '${widget.minLength} caracteres.';
+    } else {
+      error = null;
+    }
+    return error;
+  }
+
+  /// Validador do [TextFormField]: quando o formulário valida (submit
+  /// ou autovalidação após interagir), o erro passa a ser o erro
+  /// exibido — e o `validationResult` semântico acompanha. O
+  /// setState vai para depois do frame porque o validador pode rodar
+  /// durante a construção/validação do formulário.
+  String? _formValidator(String? value) {
+    final error = _validate(value);
+    if (error != null && !_errorVisible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_errorVisible) {
+          setState(() => _errorVisible = true);
+        }
+      });
+    }
+    return error;
+  }
+
+  void _handleChanged(String value) {
+    // Interagiu: a autovalidação passa a mostrar o erro junto do
+    // campo, então o estado inválido semântico vale a partir daqui.
+    if (!_errorVisible) {
+      setState(() => _errorVisible = true);
+    }
+    widget.onChanged?.call(value);
+  }
+
+  TextInputAction get _textInputAction {
+    switch (widget.textInputActionName) {
+      case 'done':
+        return TextInputAction.done;
+      case 'go':
+        return TextInputAction.go;
+      case 'send':
+        return TextInputAction.send;
+      case 'search':
+        return TextInputAction.search;
+      case 'next':
+        return TextInputAction.next;
+      case 'newline':
+        return TextInputAction.newline;
+    }
+    if (widget.maxLines > 1 && !_isPassword) {
+      return TextInputAction.newline;
+    }
+    // Senha é o último campo do login: Enter envia, não pula de campo.
+    if (_isPassword || widget.submitOnEnter) return TextInputAction.done;
+    return TextInputAction.next;
+  }
+
+  void _handleSubmitted(String value) {
+    final onSubmitted = widget.onSubmitted;
+    if (onSubmitted != null) {
+      onSubmitted(value);
+      return;
+    }
+    if (_isPassword || widget.submitOnEnter) {
+      AcessiliaFormScope.maybeOf(context)?.onSubmitRequested?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TextInputType keyboardType;
+    final List<String>? autofillHints;
+    if (_isEmail) {
+      keyboardType = TextInputType.emailAddress;
+      autofillHints = const <String>[AutofillHints.email];
+    } else if (_isPassword) {
+      keyboardType = TextInputType.visiblePassword;
+      autofillHints = const <String>[AutofillHints.password];
+    } else if (_isName) {
+      keyboardType = TextInputType.name;
+      autofillHints = const <String>[AutofillHints.name];
+    } else if (_isPhone) {
+      keyboardType = TextInputType.phone;
+      autofillHints = const <String>[AutofillHints.telephoneNumber];
+    } else if (widget.kind == 'number') {
+      keyboardType = TextInputType.number;
+      autofillHints = null;
+    } else if (widget.maxLines > 1) {
+      keyboardType = TextInputType.multiline;
+      autofillHints = null;
+    } else {
+      keyboardType = TextInputType.text;
+      autofillHints = null;
+    }
+
+    final scheme = Theme.of(context).colorScheme;
+    // Erro exibido agora: o que a tela mandou (errorText) ou a
+    // validação local depois que a pessoa interagiu/tentou enviar.
+    final displayedError =
+        widget.errorText ??
+        (_errorVisible ? _validate(_controller.text) : null);
+    final hasError = displayedError != null && displayedError.isNotEmpty;
+    // Obrigatório e inválido também como estado programático
+    // (aria-required / aria-invalid), não só no texto do rótulo e do
+    // erro: é o que o leitor de tela anuncia ao focar o campo. As
+    // propriedades fundem no nó do próprio campo (sem container),
+    // junto de rótulo e isTextField.
+    return Semantics(
+      isRequired: widget.required ? ui.Tristate.isTrue : ui.Tristate.isFalse,
+      validationResult: hasError
+          ? ui.SemanticsValidationResult.invalid
+          : ui.SemanticsValidationResult.none,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: TextFormField(
+          controller: _controller,
+          focusNode: _focusNode,
+          obscureText: _isPassword,
+          maxLines: _isPassword ? 1 : widget.maxLines,
+          enabled: widget.enabled,
+          keyboardType: keyboardType,
+          autofillHints: autofillHints,
+          textInputAction: _textInputAction,
+          autocorrect: !_isEmail && !_isPassword,
+          enableSuggestions: !_isPassword,
+          // Depois da primeira interação, o erro aparece/some conforme a
+          // pessoa corrige; no submit a página valida tudo de uma vez.
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          decoration: InputDecoration(
+            // Rótulo visível e persistente; obrigatório indicado em texto,
+            // não só por cor/asterisco solto.
+            labelText: widget.required
+                ? '${widget.label} (obrigatório)'
+                : widget.label,
+            hintText: widget.hint,
+            helperText: widget.helperText,
+            helperMaxLines: 3,
+            errorText: widget.errorText,
+            errorMaxLines: 3,
+            border: const OutlineInputBorder(),
+            // Foco de teclado inconfundível também no campo.
+            focusedBorder: OutlineInputBorder(
+              borderSide: BorderSide(color: scheme.primary, width: 3),
+            ),
+            prefixIcon: widget.prefixIcon,
+            suffixIcon: widget.suffixIcon,
+            filled: true,
+            fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          ),
+          onChanged: _handleChanged,
+          onFieldSubmitted: _handleSubmitted,
+          validator: _formValidator,
+        ),
+      ),
+    );
+  }
+}
+
+/// Slider com valor em estado local: o rótulo visível, o balão de valor e o
+/// valor anunciado atualizam na hora ao arrastar/teclar, sem esperar a tela
+/// remota reconstruir com o novo valor.
+class _AccessibleSlider extends StatefulWidget {
+  const _AccessibleSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.unit,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String unit;
+  final bool enabled;
+  final ValueChanged<double>? onChanged;
+
+  @override
+  State<_AccessibleSlider> createState() => _AccessibleSliderState();
+}
+
+class _AccessibleSliderState extends State<_AccessibleSlider> {
+  late double _value;
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.value.clamp(widget.min, widget.max);
+  }
+
+  @override
+  void didUpdateWidget(_AccessibleSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Valor vindo da tela (ex.: preferência carregada) sincroniza, mas não
+    // atropela o arrasto em andamento.
+    if (!_dragging && widget.value != oldWidget.value) {
+      _value = widget.value.clamp(widget.min, widget.max);
+    }
+  }
+
+  String _valueText(double value) => '${value.round()}${widget.unit}';
+
+  @override
+  Widget build(BuildContext context) {
+    final valueText = _valueText(_value);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (widget.label.isNotEmpty)
+          // Rótulo visível com o valor atual. Fora da semântica: o próprio
+          // slider já anuncia nome + valor, sem leitura duplicada.
+          ExcludeSemantics(
+            child: Text(
+              '${widget.label}: $valueText',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        Semantics(
+          label: widget.label.isEmpty ? null : widget.label,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Slider(
+              value: _value,
+              min: widget.min,
+              max: widget.max,
+              divisions: widget.divisions,
+              label: valueText,
+              semanticFormatterCallback: _valueText,
+              onChangeStart: (_) => _dragging = true,
+              onChangeEnd: (_) => _dragging = false,
+              onChanged: widget.enabled && widget.onChanged != null
+                  ? (next) {
+                      setState(() => _value = next);
+                      widget.onChanged!(next);
+                    }
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 bool _looksLikeEmail(String text) {

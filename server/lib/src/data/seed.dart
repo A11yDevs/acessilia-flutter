@@ -4,15 +4,25 @@ import '../auth/password.dart';
 
 /// Idempotent seed ported from `acessilia-ufg/database/seed.js`.
 ///
-/// Creates the institutional skeleton, roles, granular permissions, role
-/// bindings and the four development accounts. The demo password is
-/// `Temp@123456` (same as the original project) and is hashed with Argon2id.
-void seedDatabase(Database db, {PasswordHasher hasher = PasswordHasher.defaultHasher}) {
+/// Creates the institutional skeleton, roles, granular permissions and
+/// role bindings. The four development accounts (known demo password,
+/// hashed with Argon2id) are only created when [demoUsers] is true —
+/// tests and throwaway in-memory databases; a file database
+/// (production) never gets them unless explicitly opted in. Existing
+/// deployments that already seeded them must rotate/disable those
+/// accounts; removing the seed does not delete existing rows.
+void seedDatabase(
+  Database db, {
+  PasswordHasher hasher = PasswordHasher.defaultHasher,
+  bool demoUsers = false,
+}) {
   _seedInstitutionalStructure(db);
   final roleIds = _seedRoles(db);
   final permissionIds = _seedPermissions(db);
   _linkRolePermissions(db, roleIds, permissionIds);
-  _seedDemoUsers(db, roleIds, hasher);
+  if (demoUsers) {
+    _seedDemoUsers(db, roleIds, hasher);
+  }
 }
 
 class _RoleSeed {
