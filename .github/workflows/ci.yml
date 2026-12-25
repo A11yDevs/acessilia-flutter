@@ -286,7 +286,7 @@ jobs:
           Section: education
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2
           Installed-Size: ${INSTALLED_SIZE}
           Maintainer: A11yDevs
           Homepage: https://github.com/A11yDevs/acessilia-flutter
@@ -295,6 +295,12 @@ jobs:
           CONTROL
           dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB"
           dpkg-deb --info "$DEB"
+          # O engine Flutter Linux carrega libEGL.so.1/libGLESv2.so.2 em runtime;
+          # sem libegl1/libgles2 no Depends, máquina limpa não abre o app
+          # ("Couldn't open libEGL.so.1"). libegl1 já puxa libegl-mesa0.
+          DEPENDS=$(dpkg-deb --field "$DEB" Depends)
+          case "$DEPENDS" in *libegl1*) ;; *) echo "Depends sem libegl1: $DEPENDS"; exit 1;; esac
+          case "$DEPENDS" in *libgles2*) ;; *) echo "Depends sem libgles2: $DEPENDS"; exit 1;; esac
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
