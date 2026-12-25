@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_service.dart';
+
 Object? _sanitizeValue(Object? value) {
   if (value is Map) {
     final result = <String, Object>{};
@@ -90,6 +92,9 @@ class RfwRepository {
         _httpClient = httpClient ?? http.Client(),
         _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
+  /// Endpoints que um formulário SDUI pode submeter. Qualquer outro
+  /// caminho (inclusive URL absoluta vinda da tela) é rejeitado: a tela
+  /// é conteúdo remoto e não pode apontar o cliente para onde quiser.
   static const allowedSubmitEndpoints = <String>{
     '/api/v1/actions/submit',
     '/api/v1/actions/login',
@@ -97,6 +102,25 @@ class RfwRepository {
     '/api/v1/accessibility-requests',
     '/api/v1/admin/backups',
     '/api/v1/admin/system-config',
+    // Formulários administrativos (criar = POST, editar = PUT /<id>).
+    '/api/v1/admin/institutions',
+    '/api/v1/admin/campuses',
+    '/api/v1/admin/departments',
+    '/api/v1/admin/academic-periods',
+    '/api/v1/admin/roles',
+    '/api/v1/admin/users',
+  };
+
+  /// Formulários admin cuja edição a tela expressa como
+  /// `<endpoint>?id=<n>`; o cliente traduz para `PUT <endpoint>/<n>`
+  /// (a rota real do servidor). Sem `id`, é criação: `POST <endpoint>`.
+  static const _adminFormEndpoints = <String>{
+    '/api/v1/admin/institutions',
+    '/api/v1/admin/campuses',
+    '/api/v1/admin/departments',
+    '/api/v1/admin/academic-periods',
+    '/api/v1/admin/roles',
+    '/api/v1/admin/users',
   };
 
   final String baseUrl;
@@ -127,10 +151,21 @@ class RfwRepository {
     final cacheKey = _cacheKey(screenId, queryParams);
 
     try {
+      // Telas protegidas resolvem a identidade pelo Bearer da sessão
+      // (mesmo token do ApiService); sem ele caíam em "Permissão
+      // negada" mesmo com o usuário logado.
       final response = await _httpClient
-          .get(uri)
+          .get(uri, headers: await _authHeaders())
           .timeout(const Duration(seconds: 5));
 
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        // Negativa explícita do servidor: não servir a cópia em cache
+        // de uma sessão anterior/outro usuário.
+        throw Exception(
+          'Permissão negada ao carregar a tela "$screenId" '
+          '(${response.statusCode}).',
+        );
+      }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map<String, dynamic>) {
@@ -142,6 +177,9 @@ class RfwRepository {
           }
         }
       }
+    } on Exception catch (error) {
+      if (error.toString().contains('Permissão negada')) rethrow;
+      // Fallback to cache or bundled offline RFW template below.
     } catch (_) {
       // Fallback to cache or bundled offline RFW template below.
     }
@@ -165,19 +203,16 @@ class RfwRepository {
     String endpoint,
     Map<String, Object> payload,
   ) async {
-    if (!allowedSubmitEndpoints.contains(endpoint)) {
-      throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
-    }
-
-    final uri = Uri.parse('$baseUrl$endpoint');
-    final response = await _httpClient
-        .post(
-          uri,
-          headers: const <String, String>{
-            'content-type': 'application/json; charset=utf-8',
-          },
-          body: jsonEncode(payload),
-        )
+    final route = _resolveSubmitRoute(endpoint);
+    final uri = Uri.parse('$baseUrl${route.path}');
+    final headers = <String, String>{
+      'content-type': 'application/json; charset=utf-8',
+      ...await _authHeaders(),
+    };
+    final body = jsonEncode(_normalizePayload(payload));
+    final response = await (route.isEdit
+            ? _httpClient.put(uri, headers: headers, body: body)
+            : _httpClient.post(uri, headers: headers, body: body))
         .timeout(const Duration(seconds: 5));
 
     final message = _serverMessage(response.body);
@@ -195,8 +230,12 @@ class RfwRepository {
   Future<Uint8List?> downloadBytes(String url) async {
     try {
       final uri = Uri.parse(url);
+      // O Bearer só vai para a origem do próprio servidor: a URL vem
+      // da tela remota e não pode vazar o token para terceiros.
+      final sameOrigin =
+          uri.hasScheme && uri.origin == Uri.parse(baseUrl).origin;
       final response = await _httpClient
-          .get(uri)
+          .get(uri, headers: sameOrigin ? await _authHeaders() : null)
           .timeout(const Duration(seconds: 30));
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response.bodyBytes;
@@ -209,6 +248,70 @@ class RfwRepository {
 
   /// Baixa o áudio de uma URL (ex: endpoint de TTS).
   Future<Uint8List?> downloadAudio(String url) => downloadBytes(url);
+
+  /// Cabeçalho de autenticação da sessão, se houver login salvo.
+  Future<Map<String, String>> _authHeaders() async {
+    try {
+      final prefs = await _prefsProvider();
+      final token = prefs.getString(ApiService.tokenPrefsKey);
+      if (token != null && token.isNotEmpty) {
+        return <String, String>{'authorization': 'Bearer $token'};
+      }
+    } catch (_) {
+      // Sem acesso às preferências: segue sem credenciais (telas
+      // públicas continuam funcionando).
+    }
+    return const <String, String>{};
+  }
+
+  /// Valida o endpoint vindo da tela e resolve método + caminho.
+  ///
+  /// Só caminhos da allowlist, sem esquema/host, e a única query
+  /// aceita é `?id=<número>` nos formulários admin (edição via PUT).
+  ({String path, bool isEdit}) _resolveSubmitRoute(String endpoint) {
+    final parsed = Uri.tryParse(endpoint);
+    if (parsed == null ||
+        parsed.hasScheme ||
+        parsed.hasAuthority ||
+        !allowedSubmitEndpoints.contains(parsed.path)) {
+      throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
+    }
+    if (parsed.queryParameters.isEmpty) {
+      return (path: parsed.path, isEdit: false);
+    }
+    final id = parsed.queryParameters['id'];
+    final numericId = id == null ? null : int.tryParse(id);
+    if (!_adminFormEndpoints.contains(parsed.path) ||
+        parsed.queryParameters.length != 1 ||
+        numericId == null ||
+        numericId <= 0) {
+      throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
+    }
+    return (path: '${parsed.path}/$numericId', isEdit: true);
+  }
+
+  /// Ajustes de contrato tela -> API antes de enviar.
+  Map<String, Object> _normalizePayload(Map<String, Object> payload) {
+    final normalized = Map<String, Object>.from(payload);
+    // O formulário de usuário edita as roles como texto separado por
+    // vírgula; o endpoint espera a lista de códigos.
+    final roleCodes = normalized['roleCodes'];
+    if (roleCodes is String) {
+      normalized['roleCodes'] = roleCodes
+          .split(',')
+          .map((code) => code.trim().toUpperCase())
+          .where((code) => code.isNotEmpty)
+          .toSet()
+          .toList();
+    } else if (roleCodes is List) {
+      normalized['roleCodes'] = roleCodes
+          .map((code) => code.toString().trim().toUpperCase())
+          .where((code) => code.isNotEmpty)
+          .toSet()
+          .toList();
+    }
+    return normalized;
+  }
 
   Future<RfwFetchResult?> _readCachedScreen(String cacheKey) async {
     try {

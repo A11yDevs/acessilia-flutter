@@ -13,32 +13,53 @@ class RfwScreenPayload {
   final Map<String, Object> initialData;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'screenId': screenId,
-        'title': title,
-        'rfwtxt': rfwtxt,
-        'initialData': initialData,
-      };
+    'screenId': screenId,
+    'title': title,
+    'rfwtxt': rfwtxt,
+    'initialData': initialData,
+  };
 }
 
 /// Builds Remote Flutter Widgets (.rfwtxt) screen payloads.
+///
+/// Every [RfwScreenPayload.rfwtxt] is a valid RFW text library: it only
+/// uses widget constructors, `data.*` references, `switch`, list loops
+/// (`[...for item in data.items: ...]`) and `event "..." { ... }`
+/// handlers, so the client's `parseLibraryFile` accepts it. There is no
+/// Dart code (no async builders, HTTP calls or closures) in templates:
+/// the server resolves all data up front and ships it in
+/// [RfwScreenPayload.initialData], which the client loads into its
+/// DynamicContent.
+///
+/// Data contract shared by the data-driven screens:
+/// * `state`: `"ready"`, `"empty"`, `"error"` or `"loading"` — selects
+///   which top-level widget the root `switch` renders. The route layer
+///   (see `sdui_routes.dart`) injects the real state and items; the
+///   defaults declared here keep every screen renderable on its own.
+/// * `errorMessage`: human-readable message shown in the error state.
+/// * `items`: list of display-ready maps (all values are strings,
+///   numbers or booleans; ids are strings) rendered with a list loop.
+/// * `form`: initial form values; the client seeds its form state from
+///   it and reports edits through `fieldChanged` events.
 class ScreenBuilders {
   static RfwScreenPayload? buildScreen(
     String screenId, {
     Map<String, String> queryParams = const <String, String>{},
+    Map<String, Object> data = const <String, Object>{},
   }) {
     switch (screenId) {
       case 'home':
-        return _buildHomeScreen(queryParams);
+        return _buildHomeScreen();
       case 'dashboard':
         return _buildDashboardScreen(queryParams);
       case 'preferences':
-        return _buildPreferencesScreen(queryParams);
+        return _buildPreferencesScreen(queryParams, data);
       case 'materials':
-        return _buildMaterialsScreen(queryParams);
+        return _buildMaterialsScreen(data);
       case 'material_detail':
-        return _buildMaterialDetailScreen(queryParams);
+        return _buildMaterialDetailScreen(queryParams, data);
       case 'tts_player':
-        return _buildTtsPlayerScreen(queryParams);
+        return _buildTtsPlayerScreen(queryParams, data);
       case 'login':
         return _buildLoginScreen();
       case 'details':
@@ -46,65 +67,202 @@ class ScreenBuilders {
       case 'form':
         return _buildFormScreen();
       case 'courses':
-        return _buildCoursesScreen(queryParams);
+        return _buildCoursesScreen(data);
       case 'course_detail':
-        return _buildCourseDetailScreen(queryParams);
+        return _buildCourseDetailScreen(queryParams, data);
       case 'classes':
-        return _buildClassesScreen(queryParams);
+        return _buildClassesScreen(queryParams, data);
       case 'enrollments':
-        return _buildEnrollmentsScreen(queryParams);
+        return _buildEnrollmentsScreen(queryParams, data);
       case 'reviews':
-        return _buildReviewsScreen(queryParams);
+        return _buildReviewsScreen(data);
       case 'certificates':
-        return _buildCertificatesScreen(queryParams);
+        return _buildCertificatesScreen(data);
       case 'certificate_detail':
-        return _buildCertificateDetailScreen(queryParams);
+        return _buildCertificateDetailScreen(queryParams, data);
       case 'accessibility_requests':
-        return _buildAccessibilityRequestsScreen(queryParams);
+        return _buildAccessibilityRequestsScreen(queryParams, data);
       case 'notifications':
-        return _buildNotificationsScreen(queryParams);
+        return _buildNotificationsScreen(data);
       case 'admin_institutions':
-        return _buildAdminInstitutionsScreen(queryParams);
+        return _buildAdminInstitutionsScreen(data);
       case 'admin_institutions_form':
-        return _buildAdminInstitutionFormScreen(queryParams);
+        return _buildAdminInstitutionFormScreen(queryParams, data);
       case 'admin_campuses':
-        return _buildAdminCampusesScreen(queryParams);
+        return _buildAdminCampusesScreen(queryParams, data);
       case 'admin_campuses_form':
-        return _buildAdminCampusFormScreen(queryParams);
+        return _buildAdminCampusFormScreen(queryParams, data);
       case 'admin_departments':
-        return _buildAdminDepartmentsScreen(queryParams);
+        return _buildAdminDepartmentsScreen(queryParams, data);
       case 'admin_departments_form':
-        return _buildAdminDepartmentFormScreen(queryParams);
+        return _buildAdminDepartmentFormScreen(queryParams, data);
       case 'admin_academic_periods':
-        return _buildAdminAcademicPeriodsScreen(queryParams);
+        return _buildAdminAcademicPeriodsScreen(queryParams, data);
       case 'admin_academic_periods_form':
-        return _buildAdminAcademicPeriodFormScreen(queryParams);
+        return _buildAdminAcademicPeriodFormScreen(queryParams, data);
       case 'admin_roles':
-        return _buildAdminRolesScreen(queryParams);
+        return _buildAdminRolesScreen(data);
       case 'admin_roles_form':
-        return _buildAdminRoleFormScreen(queryParams);
+        return _buildAdminRoleFormScreen(queryParams, data);
       case 'admin_permissions':
-        return _buildAdminPermissionsScreen(queryParams);
+        return _buildAdminPermissionsScreen(queryParams, data);
       case 'admin_users':
-        return _buildAdminUsersScreen(queryParams);
+        return _buildAdminUsersScreen(data);
       case 'admin_users_form':
-        return _buildAdminUserFormScreen(queryParams);
+        return _buildAdminUserFormScreen(queryParams, data);
       case 'admin_user_roles':
-        return _buildAdminUserRolesScreen(queryParams);
+        return _buildAdminUserRolesScreen(queryParams, data);
       case 'admin_audit_logs':
-        return _buildAdminAuditLogsScreen(queryParams);
+        return _buildAdminAuditLogsScreen(queryParams, data);
       case 'admin_processing_jobs':
-        return _buildAdminProcessingJobsScreen(queryParams);
+        return _buildAdminProcessingJobsScreen(data);
       case 'admin_backups':
-        return _buildAdminBackupsScreen(queryParams);
+        return _buildAdminBackupsScreen(data);
       case 'admin_system_config':
-        return _buildAdminSystemConfigScreen(queryParams);
+        return _buildAdminSystemConfigScreen(data);
       default:
         return null;
     }
   }
 
-  static RfwScreenPayload _buildHomeScreen(Map<String, String> queryParams) {
+  /// Merges route-injected [data] over a screen's [defaults].
+  ///
+  /// The nested `form` map is merged key by key so the route layer can
+  /// override individual field values without dropping the others.
+  static Map<String, Object> _merge(
+    Map<String, Object> defaults,
+    Map<String, Object> data,
+  ) {
+    final merged = <String, Object>{...defaults, ...data};
+    final defaultForm = defaults['form'];
+    final dataForm = data['form'];
+    if (defaultForm is Map && dataForm is Map) {
+      merged['form'] = <String, Object>{
+        for (final e in defaultForm.entries)
+          e.key.toString(): e.value as Object,
+        for (final e in dataForm.entries) e.key.toString(): e.value as Object,
+      };
+    }
+    return merged;
+  }
+
+  // ---------------------------------------------------------------------
+  // RFW fragments shared by the data-driven screens. These are plain
+  // RFW text, composed server-side; the client only ever sees the
+  // resulting library.
+  // ---------------------------------------------------------------------
+
+  static const String _imports = '''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+''';
+
+  static const String _importsForms = '''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+''';
+
+  /// Loading state announced to screen readers via semanticsLabel.
+  static const String _loadingState = '''
+widget loadingState = Center(
+  child: AccessibleLoading(label: "Carregando, aguarde"),
+);
+''';
+
+  /// Error state: heading, server-provided message and a retry button
+  /// (plus an optional navigation button back to a safe screen).
+  static String _errorState(
+    String title, {
+    String? backScreen,
+    String backLabel = 'Voltar',
+  }) {
+    final backButton = backScreen == null
+        ? ''
+        : '''
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "$backScreen" },
+          child: Text(text: "$backLabel"),
+        ),''';
+    return '''
+widget errorState = Center(
+  child: Padding(
+    padding: [24.0],
+    child: Column(
+      mainAxisAlignment: "center",
+      crossAxisAlignment: "center",
+      children: [
+        SemanticHeader(text: "$title", level: 1),
+        SizedBox(height: 16.0),
+        Text(text: data.errorMessage, textAlign: "center"),
+        SizedBox(height: 24.0),
+        ElevatedButton(
+          onPressed: event "refresh" {},
+          child: Text(text: "Tentar Novamente"),
+        ),$backButton
+      ],
+    ),
+  ),
+);
+''';
+  }
+
+  /// Empty-list state with an optional call to action.
+  static String _emptyState(
+    String title,
+    String message, {
+    String? actionScreen,
+    String? actionLabel,
+    bool backAction = false,
+  }) {
+    final String action;
+    if (backAction) {
+      action =
+          '''
+        SizedBox(height: 24.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "${actionLabel ?? 'Voltar'}"),
+        ),''';
+    } else if (actionScreen != null) {
+      action =
+          '''
+        SizedBox(height: 24.0),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "$actionScreen" },
+          child: Text(text: "${actionLabel ?? 'Voltar'}"),
+        ),''';
+    } else {
+      action = '';
+    }
+    return '''
+widget emptyState = Center(
+  child: Padding(
+    padding: [24.0],
+    child: Column(
+      mainAxisAlignment: "center",
+      crossAxisAlignment: "center",
+      children: [
+        SemanticHeader(text: "$title", level: 1),
+        SizedBox(height: 16.0),
+        Text(text: "$message", textAlign: "center"),$action
+      ],
+    ),
+  ),
+);
+''';
+  }
+
+  // ---------------------------------------------------------------------
+  // Static / already-valid screens (kept, with heading levels added and
+  // the dashboard's literal interpolation replaced by text concatenation,
+  // since RFW strings do not interpolate).
+  // ---------------------------------------------------------------------
+
+  static RfwScreenPayload _buildHomeScreen() {
     return const RfwScreenPayload(
       screenId: 'home',
       title: 'Acessilia',
@@ -122,6 +280,7 @@ widget root = Center(
       children: [
         SemanticHeader(
           text: "Bem-vindo ao Acessilia",
+          level: 1,
         ),
         SizedBox(height: 12.0),
         Text(
@@ -149,10 +308,7 @@ widget root = Center(
       screenId: 'login',
       title: 'Entrar na sua conta',
       initialData: <String, Object>{
-        'form': <String, Object>{
-          'email': '',
-          'password': '',
-        },
+        'form': <String, Object>{'email': '', 'password': ''},
       },
       rfwtxt: r'''
 import core.widgets;
@@ -165,6 +321,7 @@ widget root = ListView(
   children: [
     SemanticHeader(
       text: "Acesse sua conta",
+      level: 1,
     ),
     SizedBox(height: 8.0),
     Text(
@@ -232,6 +389,7 @@ widget root = Padding(
     children: [
       SemanticHeader(
         text: data.heading,
+        level: 1,
       ),
       SizedBox(height: 12.0),
       Text(
@@ -285,6 +443,7 @@ widget root = ListView(
   children: [
     SemanticHeader(
       text: "Conte sua experiência",
+      level: 1,
     ),
     SizedBox(height: 16.0),
     AccessibleTextField(
@@ -319,7 +478,9 @@ widget root = ListView(
     );
   }
 
-  static RfwScreenPayload _buildDashboardScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildDashboardScreen(
+    Map<String, String> queryParams,
+  ) {
     final userName = queryParams['userName'] ?? 'Usuário';
     final userRole = queryParams['role'] ?? 'DISCENTE';
 
@@ -329,6 +490,9 @@ widget root = ListView(
       initialData: <String, Object>{
         'userName': userName,
         'userRole': userRole,
+        // SemanticHeader takes a single string, so compose it here.
+        'heading': 'Bem-vindo, $userName',
+        'roleLabel': 'Perfil: $userRole',
       },
       rfwtxt: r'''
 import core.widgets;
@@ -339,11 +503,12 @@ widget root = ListView(
   padding: [24.0],
   children: [
     SemanticHeader(
-      text: "Bem-vindo, \${data.userName}",
+      text: data.heading,
+      level: 1,
     ),
     SizedBox(height: 8.0),
     Text(
-      text: "Perfil: \${data.userRole}",
+      text: data.roleLabel,
     ),
     SizedBox(height: 24.0),
     AccessibleCard(
@@ -352,6 +517,7 @@ widget root = ListView(
         children: [
           SemanticHeader(
             text: "Ações Rápidas",
+            level: 2,
           ),
           SizedBox(height: 12.0),
           ElevatedButton(
@@ -391,356 +557,31 @@ widget root = ListView(
     );
   }
 
-  static RfwScreenPayload _buildPreferencesScreen(Map<String, String> queryParams) {
-    final userId = queryParams['userId'] ?? 'default';
-
-    return RfwScreenPayload(
-      screenId: 'preferences',
-      title: 'Preferências de Acessibilidade',
-      initialData: <String, Object>{
-        'userId': userId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/usuarios/preferencias?userId=\${data.userId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar preferências"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final data = snapshot.data as Map<String, dynamic>;
-    if (data.containsKey('error')) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Permissão negada"),
-            SizedBox(height: 16.0),
-            Text(text: data['error'] as String),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    final contrastMode = data['contrastMode'] as String? ?? 'normal';
-    final fontSize = data['fontSize'] as int? ?? 16;
-    final dyslexiaFont = data['dyslexiaFont'] as bool? ?? false;
-    final preferredDownloadFormat = data['preferredDownloadFormat'] as String? ?? 'HTML';
-    final highContrast = contrastMode == 'high';
-
-    return ListView(
-      padding: [24.0],
-      children: [
-        SemanticHeader(
-          text: "Preferências de Acessibilidade",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: "Ajuste a aparência e leitura conforme sua necessidade.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(
-                text: "Visual",
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Alto Contraste",
-                subtitle: "Aumenta o contraste das cores para melhor legibilidade",
-                value: highContrast,
-                onChanged: event "fieldChanged" { key: "contrastMode" value: (highContrast ? "normal" : "high") },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleSwitchTile(
-                title: "Fonte para Dislexia",
-                subtitle: "Usa fonte OpenDyslexic para facilitar leitura",
-                value: dyslexiaFont,
-                onChanged: event "fieldChanged" { key: "dyslexiaFont" },
-              ),
-              SizedBox(height: 16.0),
-              Text(
-                text: "Tamanho da Fonte: [fontSize]px",
-                style: { fontWeight: "w500" },
-              ),
-              SizedBox(height: 8.0),
-              Slider(
-                value: fontSize.toDouble(),
-                min: 12.0,
-                max: 28.0,
-                divisions: 16,
-                label: "[fontSize]px",
-                onChanged: event "fieldChanged" { key: "fontSize" },
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(
-                text: "Leitura",
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Régua de Leitura",
-                subtitle: "Linha guia para focar na linha atual (Alt+R)",
-                value: false,
-                onChanged: event "fieldChanged" { key: "readingRuler" },
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 24.0),
-        ElevatedButton(
-          onPressed: event "submit" { endpoint: "/api/v1/usuarios/preferencias" },
-          child: Padding(
-            padding: [16.0, 12.0],
-            child: Text(text: "Salvar Preferências"),
-          ),
-        ),
-        SizedBox(height: 12.0),
-        OutlinedButton(
-          onPressed: event "navigate" { screenId: "dashboard" },
-          child: Text(text: "Voltar ao Painel"),
-        ),
-      ],
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildMaterialsScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'materials',
-      title: 'Materiais Acadêmicos',
-      initialData: <String, Object>{
-        'materials': <List<Map<String, Object>>>[],
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar materiais"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final materials = snapshot.data['materials'] as List<dynamic>;
-    if (materials.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum material disponível"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum material acadêmico cadastrado no momento."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: materials.length,
-      itemBuilder: (context, index) {
-        final material = materials[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(
-                text: material['title'] as String? ?? 'Sem título',
-              ),
-              SizedBox(height: 8.0),
-              Text(
-                text: material['description'] as String? ?? '',
-                maxLines: 2,
-                overflow: "ellipsis",
-              ),
-              SizedBox(height: 12.0),
-              Row(
-                children: [
-                  if (material['subject'] != null)
-                    Chip(
-                      label: Text(text: material['subject'] as String),
-                    ),
-                  SizedBox(width: 8.0),
-                  if (material['difficulty'] != null)
-                    Chip(
-                      label: Text(text: "Nível: ${material['difficulty']}"),
-                    ),
-                  Expanded(child: SizedBox()),
-                  ElevatedButton(
-                    onPressed: event "navigate" { 
-                      screenId: "material_detail" 
-                      id: material['id'].toString()
-                    },
-                    child: Text(text: "Abrir"),
-                  ),
-                  SizedBox(width: 8.0),
-                  ElevatedButton(
-                    onPressed: event "navigate" { 
-                      screenId: "tts_player" 
-                      id: material['id'].toString()
-                    },
-                    child: Text(text: "Ouvir"),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildMaterialDetailScreen(Map<String, String> queryParams) {
-    final materialId = queryParams['id'] ?? '';
-
-    return RfwScreenPayload(
-      screenId: 'material_detail',
-      title: 'Detalhes do Material',
-      initialData: <String, Object>{
-        'materialId': materialId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/materials/\${data.materialId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar material"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final material = snapshot.data as Map<String, dynamic>;
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(
-          text: material['title'] as String? ?? 'Sem título',
-        ),
-        SizedBox(height: 8.0),
-        if (material['subject'] != null)
-          Chip(label: Text(text: material['subject'] as String)),
-        SizedBox(height: 16.0),
-        Text(text: material['description'] as String? ?? ''),
-        SizedBox(height: 24.0),
-        ElevatedButton(
-          onPressed: event "navigate" { screenId: "tts_player" id: data.materialId },
-          child: Text(text: "Ouvir este material"),
-        ),
-        SizedBox(height: 12.0),
-        OutlinedButton(
-          onPressed: event "back" {},
-          child: Text(text: "Voltar"),
-        ),
-      ],
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildTtsPlayerScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildTtsPlayerScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final materialId = queryParams['id'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'tts_player',
       title: 'Player de Áudio',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
         'materialId': materialId,
-      },
+        'materialTitle': '',
+        'materialText': '',
+      }, data),
       rfwtxt: r'''
 import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
-widget root = Column(
-  crossAxisAlignment: "start",
+widget root = ListView(
+  padding: [16.0],
   children: [
-    SemanticHeader(text: "Player de Áudio"),
+    SemanticHeader(text: "Player de Áudio", level: 1),
     SizedBox(height: 16.0),
-    Text(text: data.materialTitle),
+    SemanticHeader(text: data.materialTitle, level: 2),
     SizedBox(height: 16.0),
     Text(text: data.materialText, maxLines: 8, overflow: "ellipsis"),
     SizedBox(height: 24.0),
@@ -759,2547 +600,2320 @@ widget root = Column(
     );
   }
 
-  static RfwScreenPayload _buildCoursesScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'courses',
-      title: 'Meus Cursos',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+  // ---------------------------------------------------------------------
+  // User screens. Data is resolved by the route layer and injected via
+  // initialData; see the contract documented on the class.
+  // ---------------------------------------------------------------------
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar cursos"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final data = snapshot.data as Map<String, dynamic>;
-    if (data.containsKey('error')) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Permissão negada"),
-            SizedBox(height: 16.0),
-            Text(text: data['error'] as String),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    final courses = data['courses'] as List<dynamic>;
-    if (courses.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum curso disponível"),
-            SizedBox(height: 16.0),
-            Text(text: "Você não está matriculado em nenhum curso no momento."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: courses.length,
-      itemBuilder: (context, index) {
-        final course = courses[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(
-                text: course['name'] as String? ?? 'Sem nome',
-              ),
-              SizedBox(height: 8.0),
-              Text(
-                text: course['description'] as String? ?? '',
-                maxLines: 2,
-                overflow: "ellipsis",
-              ),
-              SizedBox(height: 12.0),
-              Row(
-                children: [
-                  if (course['code'] != null)
-                    Chip(label: Text(text: course['code'] as String)),
-                  SizedBox(width: 8.0),
-                  if (course['semester'] != null)
-                    Chip(label: Text(text: course['semester'] as String)),
-                  Expanded(child: SizedBox()),
-                  ElevatedButton(
-                    onPressed: event "navigate" { 
-                      screenId: "course_detail" 
-                      id: course['id'].toString()
-                    },
-                    child: Text(text: "Abrir"),
-                  ),
-                ],
-              ),
-            ],
+  static RfwScreenPayload _buildPreferencesScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final userId = queryParams['userId'] ?? 'default';
+
+    return RfwScreenPayload(
+      screenId: 'preferences',
+      title: 'Preferências de Acessibilidade',
+      initialData: _merge(<String, Object>{
+        'userId': userId,
+        'state': 'ready',
+        'errorMessage': '',
+        'form': <String, Object>{
+          'contrastMode': 'normal',
+          'highContrast': false,
+          'dyslexiaFont': false,
+          'fontSize': 16.0,
+          'fontSizeLabel': 'Tamanho da Fonte: 16px',
+          'preferredDownloadFormat': 'HTML',
+          'readingRuler': false,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar preferências', backScreen: 'dashboard', backLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(
+      text: "Preferências de Acessibilidade",
+      level: 1,
+    ),
+    SizedBox(height: 8.0),
+    Text(
+      text: "Ajuste a aparência e leitura conforme sua necessidade.",
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(
+            text: "Visual",
+            level: 2,
           ),
-        );
-      },
-    );
-  },
+          SizedBox(height: 16.0),
+          AccessibleSwitchTile(
+            title: "Alto Contraste",
+            subtitle: "Aumenta o contraste das cores para melhor legibilidade",
+            value: data.form.highContrast,
+            onChanged: event "fieldChanged" { key: "highContrast" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Fonte para Dislexia",
+            subtitle: "Usa fonte OpenDyslexic para facilitar leitura",
+            value: data.form.dyslexiaFont,
+            onChanged: event "fieldChanged" { key: "dyslexiaFont" },
+          ),
+          SizedBox(height: 16.0),
+          Text(
+            text: data.form.fontSizeLabel,
+            style: { fontWeight: "w500" },
+          ),
+          SizedBox(height: 8.0),
+          AccessibleSlider(
+            label: "Tamanho da fonte",
+            value: data.form.fontSize,
+            min: 12.0,
+            max: 28.0,
+            divisions: 16,
+            unit: "px",
+            onChanged: event "fieldChanged" { key: "fontSize" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(
+            text: "Leitura",
+            level: 2,
+          ),
+          SizedBox(height: 16.0),
+          AccessibleSwitchTile(
+            title: "Régua de Leitura",
+            subtitle: "Linha guia para focar na linha atual (Alt+R)",
+            value: data.form.readingRuler,
+            onChanged: event "fieldChanged" { key: "readingRuler" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "submit" { endpoint: "/api/v1/usuarios/preferencias" },
+      child: Padding(
+        padding: [16.0, 12.0],
+        child: Text(text: "Salvar Preferências"),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "navigate" { screenId: "dashboard" },
+      child: Text(text: "Voltar ao Painel"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildCourseDetailScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildMaterialsScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'materials',
+      title: 'Materiais Acadêmicos',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar materiais')}
+${_emptyState('Nenhum material disponível', 'Nenhum material acadêmico cadastrado no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Materiais Acadêmicos", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 16.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            SemanticHeader(
+              text: item.title,
+              level: 2,
+            ),
+            SizedBox(height: 8.0),
+            Text(
+              text: item.description,
+              maxLines: 2,
+              overflow: "ellipsis",
+            ),
+            SizedBox(height: 12.0),
+            Row(
+              children: [
+                Text(
+                  text: item.subjectLabel,
+                  style: { fontWeight: "w600" },
+                ),
+                SizedBox(width: 8.0),
+                Text(text: item.metaLabel),
+                Expanded(child: SizedBox()),
+                ElevatedButton(
+                  onPressed: event "navigate" {
+                    screenId: "material_detail",
+                    id: item.id
+                  },
+                  child: Text(text: "Abrir"),
+                ),
+                SizedBox(width: 8.0),
+                ElevatedButton(
+                  onPressed: event "navigate" {
+                    screenId: "tts_player",
+                    id: item.id
+                  },
+                  child: Text(text: "Ouvir"),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildMaterialDetailScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final materialId = queryParams['id'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'material_detail',
+      title: 'Detalhes do Material',
+      initialData: _merge(<String, Object>{
+        'materialId': materialId,
+        'state': 'error',
+        'errorMessage': 'Material não encontrado.',
+        'materialTitle': 'Sem título',
+        'subjectLabel': '',
+        'description': '',
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar material')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(
+      text: data.materialTitle,
+      level: 1,
+    ),
+    SizedBox(height: 8.0),
+    Text(
+      text: data.subjectLabel,
+      style: { fontWeight: "w600" },
+    ),
+    SizedBox(height: 16.0),
+    Text(text: data.description),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "tts_player", id: data.materialId },
+      child: Text(text: "Ouvir este material"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildCoursesScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'courses',
+      title: 'Meus Cursos',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar cursos', backScreen: 'dashboard', backLabel: 'Voltar ao Painel')}
+${_emptyState('Nenhum curso disponível', 'Você não está matriculado em nenhum curso no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Meus Cursos", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 16.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            SemanticHeader(
+              text: item.name,
+              level: 2,
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.description),
+            SizedBox(height: 12.0),
+            Row(
+              children: [
+                Text(
+                  text: item.codeLabel,
+                  style: { fontWeight: "w600" },
+                ),
+                SizedBox(width: 8.0),
+                Text(text: item.metaLabel),
+                Expanded(child: SizedBox()),
+                ElevatedButton(
+                  onPressed: event "navigate" {
+                    screenId: "course_detail",
+                    id: item.id
+                  },
+                  child: Text(text: "Abrir"),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildCourseDetailScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final courseId = queryParams['id'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'course_detail',
       title: 'Detalhes do Curso',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
         'courseId': courseId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+        'state': 'error',
+        'errorMessage': 'Curso não encontrado.',
+        'courseName': 'Sem nome',
+        'codeLabel': '',
+        'description': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/\${data.courseId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar curso"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final course = snapshot.data as Map<String, dynamic>;
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(
-          text: course['name'] as String? ?? 'Sem nome',
-        ),
-        SizedBox(height: 8.0),
-        if (course['code'] != null)
-          Chip(label: Text(text: course['code'] as String)),
-        SizedBox(height: 16.0),
-        Text(text: course['description'] as String? ?? ''),
-        SizedBox(height: 24.0),
-        SemanticHeader(text: "Turmas"),
-        SizedBox(height: 12.0),
-        ...((course['classes'] as List<dynamic>? ?? [])).map((cls) => AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 12.0],
-          child: ListTile(
-            title: Text(text: cls['name'] as String? ?? ''),
-            subtitle: Text(text: "Professor: ${cls['teacher'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "classes" id: cls['id'].toString() },
-              child: Text(text: "Ver Turma"),
-            ),
+${_errorState('Erro ao carregar curso')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(
+      text: data.courseName,
+      level: 1,
+    ),
+    SizedBox(height: 8.0),
+    Text(
+      text: data.codeLabel,
+      style: { fontWeight: "w600" },
+    ),
+    SizedBox(height: 16.0),
+    Text(text: data.description),
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Turmas", level: 2),
+    SizedBox(height: 12.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "classes",
+              courseId: data.courseId
+            },
+            child: Text(text: "Ver Turma"),
           ),
-        )).toList(),
-        SizedBox(height: 24.0),
-        OutlinedButton(
-          onPressed: event "back" {},
-          child: Text(text: "Voltar"),
         ),
-      ],
-    );
-  },
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildClassesScreen(Map<String, String> queryParams) {
-    final courseId = queryParams['courseId'] ?? '';
+  static RfwScreenPayload _buildClassesScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final courseId = queryParams['courseId'] ?? queryParams['id'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'classes',
       title: 'Turmas',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
         'courseId': courseId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/courses/\${data.courseId}/classes'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar turmas"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final classes = snapshot.data['classes'] as List<dynamic>;
-    if (classes.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhuma turma disponível"),
-            SizedBox(height: 16.0),
-            Text(text: "Este curso não possui turmas cadastradas."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: classes.length,
-      itemBuilder: (context, index) {
-        final cls = classes[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: cls['name'] as String? ?? ''),
-            subtitle: Text(text: "Professor: ${cls['teacher'] ?? ''} - ${cls['schedule'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "enrollments" id: cls['id'].toString() },
-              child: Text(text: "Matrículas"),
-            ),
+${_errorState('Erro ao carregar turmas')}
+${_emptyState('Nenhuma turma disponível', 'Este curso não possui turmas cadastradas.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Turmas", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "enrollments",
+              id: item.id
+            },
+            child: Text(text: "Matrículas"),
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildEnrollmentsScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildEnrollmentsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final classId = queryParams['id'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'enrollments',
       title: 'Matrículas',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
         'classId': classId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/academic/classes/\${data.classId}/enrollments'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar matrículas"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final enrollments = snapshot.data['enrollments'] as List<dynamic>;
-    if (enrollments.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhuma matrícula"),
-            SizedBox(height: 16.0),
-            Text(text: "Esta turma não possui alunos matriculados."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: enrollments.length,
-      itemBuilder: (context, index) {
-        final enrollment = enrollments[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: enrollment['student_name'] as String? ?? ''),
-            subtitle: Text(text: "Status: ${enrollment['status'] ?? ''} - ${enrollment['enrolled_at'] ?? ''}"),
-            trailing: Chip(label: Text(text: enrollment['status'] as String? ?? '')),
+${_errorState('Erro ao carregar matrículas')}
+${_emptyState('Nenhuma matrícula', 'Esta turma não possui alunos matriculados.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Matrículas", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.title,
+          subtitle: item.subtitle,
+          trailing: Text(
+            text: item.statusLabel,
+            style: { fontWeight: "w600" },
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildReviewsScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildReviewsScreen(Map<String, Object> data) {
     return RfwScreenPayload(
       screenId: 'reviews',
       title: 'Avaliações',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/reviews'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
+${_errorState('Erro ao carregar avaliações')}
+${_emptyState('Nenhuma avaliação', 'Nenhuma avaliação disponível no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Avaliações", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 16.0],
+      child: AccessibleCard(
+        label: item.label,
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: "start",
           children: [
-            SemanticHeader(text: "Erro ao carregar avaliações"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final reviews = snapshot.data['reviews'] as List<dynamic>;
-    if (reviews.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhuma avaliação"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhuma avaliação disponível no momento."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: reviews.length,
-      itemBuilder: (context, index) {
-        final review = reviews[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(text: review['user_name'] as String? ?? '', style: { fontWeight: "w600" })),
-                  Row(
-                    children: List.generate(5, (i) => Icon(
-                      Icons.star,
-                      color: i < (review['rating'] as int? ?? 0) ? Colors.amber : Colors.grey,
-                      size: 16,
-                    )),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    text: item.title,
+                    style: { fontWeight: "w600" },
                   ),
-                ],
-              ),
-              SizedBox(height: 8.0),
-              Text(text: review['comment'] as String? ?? ''),
-              SizedBox(height: 8.0),
-              Text(text: review['created_at'] as String? ?? '', style: { fontSize: 12.0, color: "gray" }),
-            ],
-          ),
-        );
-      },
-    );
-  },
+                ),
+                Icon(
+                  icon: 0xE838,
+                  fontFamily: "MaterialIcons",
+                  color: 4294951175,
+                  size: 16.0,
+                  semanticLabel: item.ratingLabel,
+                ),
+                SizedBox(width: 4.0),
+                Text(text: item.ratingLabel),
+              ],
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.comment),
+            SizedBox(height: 8.0),
+            Text(
+              text: item.createdLabel,
+              style: { fontSize: 12.0 },
+            ),
+          ],
+        ),
+      ),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildCertificatesScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildCertificatesScreen(Map<String, Object> data) {
     return RfwScreenPayload(
       screenId: 'certificates',
       title: 'Certificados',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar certificados"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final certificates = snapshot.data['certificates'] as List<dynamic>;
-    if (certificates.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum certificado"),
-            SizedBox(height: 16.0),
-            Text(text: "Você não possui certificados emitidos."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: certificates.length,
-      itemBuilder: (context, index) {
-        final cert = certificates[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: cert['course_name'] as String? ?? ''),
-            subtitle: Text(text: "Emitido em: ${cert['issued_at'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "certificate_detail" id: cert['id'].toString() },
-              child: Text(text: "Ver"),
-            ),
+${_errorState('Erro ao carregar certificados')}
+${_emptyState('Nenhum certificado', 'Você não possui certificados emitidos.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Certificados", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.title,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "certificate_detail",
+              id: item.id
+            },
+            child: Text(text: "Ver"),
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAccessibilityRequestsScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'accessibility_requests',
-      title: 'Solicitações de Acessibilidade',
-      initialData: <String, Object>{
-        'form': <String, Object>{
-          'type': '',
-          'description': '',
-        },
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/accessibility_requests'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar solicitações"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final requests = snapshot.data as List<dynamic>;
-    return Column(
-      children: [
-        if (requests.isEmpty)
-          Expanded(
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SemanticHeader(text: "Nenhuma solicitação"),
-                  SizedBox(height: 16.0),
-                  Text(text: "Você não possui solicitações de acessibilidade."),
-                ],
-              ),
-            )
-        else
-          Expanded(
-            child: ListView.builder(
-              padding: [16.0],
-              itemCount: requests.length,
-              itemBuilder: (context, index) {
-                final req = requests[index] as Map<String, dynamic>;
-                return AccessibleCard(
-                  margin: [0.0, 0.0, 0.0, 16.0],
-                  child: ListTile(
-                    title: Text(text: req['type'] as String? ?? ''),
-                    subtitle: Text(text: "Status: ${req['status'] ?? ''} - ${req['created_at'] ?? ''}"),
-                    trailing: Chip(label: Text(text: req['status'] as String? ?? '')),
-                  ),
-                );
-              },
-            ),
-          ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Nova Solicitação"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Tipo de Acessibilidade",
-                hint: "Ex.: Leitor de tela, Alto contraste, Legendas",
-                initialValue: data.form.type,
-                onChanged: event "fieldChanged" { key: "type" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Descrição",
-                hint: "Descreva sua necessidade",
-                maxLines: 3,
-                initialValue: data.form.description,
-                onChanged: event "fieldChanged" { key: "description" },
-              ),
-              SizedBox(height: 16.0),
-              ElevatedButton(
-                onPressed: event "submit" { endpoint: "/api/v1/accessibility-requests" },
-                child: Text(text: "Enviar Solicitação"),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildNotificationsScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'notifications',
-      title: 'Notificações',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/notifications'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar notificações"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final notifications = snapshot.data as List<dynamic>;
-    if (notifications.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhuma notificação"),
-            SizedBox(height: 16.0),
-            Text(text: "Você não possui notificações no momento."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "navigate" { screenId: "dashboard" },
-              child: Text(text: "Voltar ao Painel"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: notifications.length,
-      itemBuilder: (context, index) {
-        final notif = notifications[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            leading: Icon(
-              notif['read'] == true ? Icons.mark_email_read : Icons.mark_email_unread,
-              color: notif['read'] == true ? Colors.grey : Colors.blue,
-            ),
-            title: Text(text: notif['title'] as String? ?? ''),
-            subtitle: Text(text: notif['message'] as String? ?? ''),
-            trailing: Text(text: notif['created_at'] as String? ?? '', style: { fontSize: 12.0 }),
-            onTap: () => print('Notification tapped: ${notif['id']}'),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildCertificateDetailScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildCertificateDetailScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final certificateId = queryParams['id'] ?? '';
 
     return RfwScreenPayload(
       screenId: 'certificate_detail',
       title: 'Detalhes do Certificado',
-      initialData: <String, Object>{
+      initialData: _merge(<String, Object>{
         'certificateId': certificateId,
-      },
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+        'state': 'error',
+        'errorMessage': 'Certificado não encontrado.',
+        'certificateTitle': 'Sem nome',
+        'issuedLabel': '',
+        'description': '',
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/certificates/\${data.certificateId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar certificado"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final cert = snapshot.data as Map<String, dynamic>;
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(
-          text: cert['course_name'] as String? ?? 'Sem nome',
-        ),
-        SizedBox(height: 8.0),
-        Text(text: "Emitido em: ${cert['issued_at'] ?? ''}"),
-        SizedBox(height: 16.0),
-        Text(text: cert['description'] as String? ?? ''),
-        SizedBox(height: 24.0),
-        ElevatedButton(
-          onPressed: event "navigate" { screenId: "certificates" },
-          child: Text(text: "Ver PDF do Certificado"),
-        ),
-        SizedBox(height: 12.0),
-        OutlinedButton(
-          onPressed: event "back" {},
-          child: Text(text: "Voltar"),
-        ),
-      ],
-    );
-  },
+${_errorState('Erro ao carregar certificado')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(
+      text: data.certificateTitle,
+      level: 1,
+    ),
+    SizedBox(height: 8.0),
+    Text(text: data.issuedLabel),
+    SizedBox(height: 16.0),
+    Text(text: data.description),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "certificates" },
+      child: Text(text: "Ver PDF do Certificado"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  // ==================== ADMIN SCREEN BUILDERS ====================
+  static RfwScreenPayload _buildAccessibilityRequestsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final materialId = queryParams['materialId'] ?? queryParams['id'] ?? '';
 
-  static RfwScreenPayload _buildAdminInstitutionsScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'accessibility_requests',
+      title: 'Solicitações de Acessibilidade',
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'listState': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+        'form': <String, Object>{
+          'materialId': materialId,
+          'type': '',
+          'description': '',
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar solicitações')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Solicitações de Acessibilidade", level: 1),
+    SizedBox(height: 16.0),
+    switch data.listState {
+      "empty": Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Nenhuma solicitação", level: 2),
+          SizedBox(height: 8.0),
+          Text(text: "Você não possui solicitações de acessibilidade."),
+        ],
+      ),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.items: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              label: item.label,
+              child: AccessibleListTile(
+                title: item.title,
+                subtitle: item.subtitle,
+                trailing: Text(
+                  text: item.statusLabel,
+                  style: { fontWeight: "w600" },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    },
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Nova Solicitação", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Tipo de Acessibilidade",
+            hint: "Ex.: Leitor de tela, Alto contraste, Legendas",
+            initialValue: data.form.type,
+            onChanged: event "fieldChanged" { key: "type" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Descrição",
+            hint: "Descreva sua necessidade",
+            maxLines: 3,
+            initialValue: data.form.description,
+            onChanged: event "fieldChanged" { key: "description" },
+          ),
+          SizedBox(height: 16.0),
+          ElevatedButton(
+            onPressed: event "submit" { endpoint: "/api/v1/accessibility-requests" },
+            child: Text(text: "Enviar Solicitação"),
+          ),
+        ],
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildNotificationsScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'notifications',
+      title: 'Notificações',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar notificações')}
+${_emptyState('Nenhuma notificação', 'Você não possui notificações no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Notificações", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          leading: Icon(
+            icon: item.iconCode,
+            fontFamily: "MaterialIcons",
+            color: item.iconColor,
+            semanticLabel: item.readLabel,
+          ),
+          title: item.title,
+          subtitle: item.message,
+          trailing: Text(
+            text: item.createdLabel,
+            style: { fontSize: 12.0 },
+          ),
+        ),
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Admin list screens.
+  // ---------------------------------------------------------------------
+
+  static RfwScreenPayload _buildAdminInstitutionsScreen(
+    Map<String, Object> data,
+  ) {
     return RfwScreenPayload(
       screenId: 'admin_institutions',
       title: 'Gerenciar Instituições',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/institutions'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar instituições"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
+${_errorState('Erro ao carregar instituições')}
+widget emptyState = Center(
+  child: Padding(
+    padding: [24.0],
+    child: Column(
+      mainAxisAlignment: "center",
+      crossAxisAlignment: "center",
+      children: [
+        SemanticHeader(text: "Nenhuma instituição cadastrada", level: 1),
+        SizedBox(height: 16.0),
+        Text(text: "Nenhuma instituição encontrada.", textAlign: "center"),
+        SizedBox(height: 24.0),
+        ElevatedButton(
+          onPressed: event "navigate" { screenId: "admin_institutions_form" },
+          child: Text(text: "Criar Instituição"),
         ),
-      );
-    }
-    final institutions = (snapshot.data as Map<String, dynamic>)['institutions'] as List<dynamic>? ?? [];
-    if (institutions.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhuma instituição cadastrada"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhuma instituição encontrada."),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "navigate" { screenId: "admin_institutions_form" },
-              child: Text(text: "Criar Instituição"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: institutions.length,
-      itemBuilder: (context, index) {
-        final inst = institutions[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: inst['name'] as String? ?? ''),
-            subtitle: Text(text: "Código: ${inst['code'] ?? ''} - ${inst['status'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "admin_institutions_form" id: inst['id'].toString() },
-              child: Text(text: "Editar"),
-            ),
+      ],
+    ),
+  ),
+);
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Gerenciar Instituições", level: 1),
+    SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "admin_institutions_form" },
+      child: Text(text: "Criar Instituição"),
+    ),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_institutions_form",
+              id: item.id
+            },
+            child: Text(text: "Editar"),
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminCampusesScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminCampusesScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final institutionId = queryParams['institutionId'] ?? '';
+
     return RfwScreenPayload(
       screenId: 'admin_campuses',
       title: 'Gerenciar Campi',
-      initialData: <String, Object>{'institutionId': institutionId},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'institutionId': institutionId,
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/campuses?institutionId=\${data.institutionId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar campi"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final campuses = (snapshot.data as Map<String, dynamic>)['campuses'] as List<dynamic>? ?? [];
-    if (campuses.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum campus cadastrado"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum campus encontrado para esta instituição."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: campuses.length,
-      itemBuilder: (context, index) {
-        final campus = campuses[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: campus['name'] as String? ?? ''),
-            subtitle: Text(text: "Código: ${campus['code'] ?? ''} - ${campus['city'] ?? ''}/${campus['state'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "admin_campuses_form" id: campus['id'].toString() institutionId: data.institutionId },
-              child: Text(text: "Editar"),
-            ),
+${_errorState('Erro ao carregar campi')}
+${_emptyState('Nenhum campus cadastrado', 'Nenhum campus encontrado para esta instituição.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Gerenciar Campi", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_campuses_form",
+              id: item.id,
+              institutionId: data.institutionId
+            },
+            child: Text(text: "Editar"),
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminDepartmentsScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminDepartmentsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final campusId = queryParams['campusId'] ?? '';
+
     return RfwScreenPayload(
       screenId: 'admin_departments',
       title: 'Gerenciar Departamentos',
-      initialData: <String, Object>{'campusId': campusId},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'campusId': campusId,
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/departments?campusId=\${data.campusId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar departamentos"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final departments = (snapshot.data as Map<String, dynamic>)['departments'] as List<dynamic>? ?? [];
-    if (departments.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum departamento cadastrado"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum departamento encontrado para este campus."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: departments.length,
-      itemBuilder: (context, index) {
-        final dept = departments[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: dept['name'] as String? ?? ''),
-            subtitle: Text(text: "Código: ${dept['code'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "admin_departments_form" id: dept['id'].toString() campusId: data.campusId },
-              child: Text(text: "Editar"),
-            ),
+${_errorState('Erro ao carregar departamentos')}
+${_emptyState('Nenhum departamento cadastrado', 'Nenhum departamento encontrado para este campus.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Gerenciar Departamentos", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_departments_form",
+              id: item.id,
+              campusId: data.campusId
+            },
+            child: Text(text: "Editar"),
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminAcademicPeriodsScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminAcademicPeriodsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final institutionId = queryParams['institutionId'] ?? '';
+
     return RfwScreenPayload(
       screenId: 'admin_academic_periods',
       title: 'Períodos Acadêmicos',
-      initialData: <String, Object>{'institutionId': institutionId},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'institutionId': institutionId,
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/academic-periods?institutionId=\${data.institutionId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar períodos acadêmicos"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final periods = (snapshot.data as Map<String, dynamic>)['academicPeriods'] as List<dynamic>? ?? [];
-    if (periods.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum período acadêmico cadastrado"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum período acadêmico encontrado."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: periods.length,
-      itemBuilder: (context, index) {
-        final period = periods[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: period['code'] as String? ?? ''),
-            subtitle: Text(text: "Início: ${period['startDate'] ?? ''} - Fim: ${period['endDate'] ?? ''}"),
-            trailing: Chip(label: Text(text: period['isActive'] == 1 ? 'Ativo' : 'Inativo')),
+${_errorState('Erro ao carregar períodos acadêmicos')}
+${_emptyState('Nenhum período acadêmico cadastrado', 'Nenhum período acadêmico encontrado.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Períodos Acadêmicos", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: Text(
+            text: item.statusLabel,
+            style: { fontWeight: "w600" },
           ),
-        );
-      },
-    );
-  },
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminRolesScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminRolesScreen(Map<String, Object> data) {
     return RfwScreenPayload(
       screenId: 'admin_roles',
       title: 'Roles do Sistema',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/roles'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar roles"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>? ?? [];
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: roles.length,
-      itemBuilder: (context, index) {
-        final role = roles[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: role['name'] as String? ?? ''),
-            subtitle: Text(text: "Código: ${role['code'] ?? ''} - ${role['description'] ?? ''}"),
-            trailing: Chip(label: Text(text: role['isSystem'] == 1 ? 'Sistema' : 'Custom')),
-            onTap: () => print('Role selected: ${role['code']}'),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminPermissionsScreen(Map<String, String> queryParams) {
-    final module = queryParams['module'] ?? '';
-    return RfwScreenPayload(
-      screenId: 'admin_permissions',
-      title: 'Permissões',
-      initialData: <String, Object>{'module': module},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/permissions?module=\${data.module}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar permissões"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final permissions = (snapshot.data as Map<String, dynamic>)['permissions'] as List<dynamic>? ?? [];
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: permissions.length,
-      itemBuilder: (context, index) {
-        final perm = permissions[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: perm['name'] as String? ?? ''),
-            subtitle: Text(text: "Código: ${perm['code'] ?? ''} - Módulo: ${perm['module'] ?? ''}"),
-            trailing: IconButton(
-              icon: Icon(Icons.info_outline),
-              onPressed: () => print('Permission: ${perm['code']}'),
-            ),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminUsersScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'admin_users',
-      title: 'Gerenciar Usuários',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/users'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar usuários"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final users = (snapshot.data as Map<String, dynamic>)['users'] as List<dynamic>? ?? [];
-    if (users.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum usuário cadastrado"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum usuário encontrado."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: users.length,
-      itemBuilder: (context, index) {
-        final user = users[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 16.0],
-          child: ListTile(
-            title: Text(text: user['name'] as String? ?? ''),
-            subtitle: Text(text: "${user['email'] ?? ''} - ${user['status'] ?? ''}"),
-            trailing: ElevatedButton(
-              onPressed: event "navigate" { screenId: "admin_users_form" id: user['id'].toString() },
-              child: Text(text: "Editar"),
-            ),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminUserRolesScreen(Map<String, String> queryParams) {
-    final targetUserId = queryParams['targetUserId'] ?? '';
-    return RfwScreenPayload(
-      screenId: 'admin_user_roles',
-      title: 'Roles do Usuário',
-      initialData: <String, Object>{'targetUserId': targetUserId},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/user-roles?targetUserId=\${data.targetUserId}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar roles do usuário"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>? ?? [];
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(text: "Roles atuais"),
-        SizedBox(height: 16.0),
-        if (roles.isEmpty)
-          Text(text: "Este usuário não possui roles atribuídas.")
-        else
-          ...roles.map((role) => AccessibleCard(
-            margin: [0.0, 0.0, 0.0, 12.0],
-            child: ListTile(
-              title: Text(text: role['name'] as String? ?? ''),
-              subtitle: Text(text: "Código: ${role['code'] ?? ''}"),
-              trailing: IconButton(
-                icon: Icon(Icons.delete_outline, color: Colors.red),
-                onPressed: () => print('Remove role: ${role['code']} from user: \${data.targetUserId}'),
-              ),
-            ),
-          )).toList(),
-        SizedBox(height: 24.0),
-        SemanticHeader(text: "Adicionar Role"),
-        SizedBox(height: 16.0),
-        Text(text: "Funcionalidade de adicionar role em desenvolvimento."),
-      ],
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminAuditLogsScreen(Map<String, String> queryParams) {
-    final limit = queryParams['limit'] ?? '100';
-    final offset = queryParams['offset'] ?? '0';
-    return RfwScreenPayload(
-      screenId: 'admin_audit_logs',
-      title: 'Logs de Auditoria',
-      initialData: <String, Object>{'limit': limit, 'offset': offset},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/audit-logs?limit=\${data.limit}&offset=\${data.offset}'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar logs de auditoria"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final logs = (snapshot.data as Map<String, dynamic>)['logs'] as List<dynamic>? ?? [];
-    if (logs.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum log de auditoria"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum log encontrado para os filtros atuais."),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: logs.length,
-      itemBuilder: (context, index) {
-        final log = logs[index] as Map<String, dynamic>;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 12.0],
-          child: ListTile(
-            title: Text(text: "${log['userId'] ?? ''} - ${log['action'] ?? ''}"),
-            subtitle: Text(text: "Timestamp: ${log['timestamp'] ?? ''} - Details: ${log['details'] ?? ''}"),
-            trailing: Text(text: "${index + 1}"),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminProcessingJobsScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'admin_processing_jobs',
-      title: 'Jobs de Processamento (bot-acess)',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/processing-jobs'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar jobs de processamento"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final jobs = (snapshot.data as Map<String, dynamic>)['jobs'] as List<dynamic>? ?? [];
-    if (jobs.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Nenhum job de processamento"),
-            SizedBox(height: 16.0),
-            Text(text: "Nenhum job do bot-acess encontrado."),
-            SizedBox(height: 24.0),
-            OutlinedButton(
-              onPressed: event "back" {},
-              child: Text(text: "Voltar"),
-            ),
-          ],
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: [16.0],
-      itemCount: jobs.length,
-      itemBuilder: (context, index) {
-        final job = jobs[index] as Map<String, dynamic>;
-        final status = job['status'] as String? ?? 'UNKNOWN';
-        Color statusColor = status == 'COMPLETED' ? Colors.green : 
-                            status == 'FAILED' ? Colors.red : Colors.orange;
-        return AccessibleCard(
-          margin: [0.0, 0.0, 0.0, 12.0],
-          child: ListTile(
-            title: Text(text: "Job: ${job['externalJobId'] ?? ''}"),
-            subtitle: Text(text: "Material ID: ${job['materialId'] ?? ''}"),
-            trailing: Chip(
-              label: Text(text: status),
-              backgroundColor: statusColor.withOpacity(0.2),
-            ),
-          ),
-        );
-      },
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminBackupsScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'admin_backups',
-      title: 'Backups do Sistema',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/backups'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar backups"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final backups = (snapshot.data as Map<String, dynamic>)['backups'] as List<dynamic>? ?? [];
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.builder(
-            padding: [16.0],
-            itemCount: backups.length,
-            itemBuilder: (context, index) {
-              final backup = backups[index] as Map<String, dynamic>;
-              return AccessibleCard(
-                margin: [0.0, 0.0, 0.0, 12.0],
-                child: ListTile(
-                  title: Text(text: backup['name'] as String? ?? ''),
-                  subtitle: Text(text: "Tamanho: ${backup['size'] ?? ''} - ${backup['createdAt'] ?? ''}"),
-                  trailing: IconButton(
-                    icon: Icon(Icons.download),
-                    onPressed: () => print('Download backup: ${backup['name']}'),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        Padding(
-          padding: [16.0],
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: "/api/v1/admin/backups" },
-            child: Text(text: "Criar Backup Manual"),
-          ),
-        ),
-        SizedBox(height: 12.0),
-        OutlinedButton(
-          onPressed: event "back" {},
-          child: Text(text: "Voltar"),
-        ),
-      ],
-    );
-  },
-);
-''',
-    );
-  }
-
-  static RfwScreenPayload _buildAdminSystemConfigScreen(Map<String, String> queryParams) {
-    return RfwScreenPayload(
-      screenId: 'admin_system_config',
-      title: 'Configurações do Sistema',
-      initialData: <String, Object>{},
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
-
-widget root = FutureBuilder(
-  future: httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/system-config'),
-  builder: (context, snapshot) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar configurações"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    final config = snapshot.data as Map<String, dynamic>;
-    return ListView(
-      padding: [16.0],
-      children: [
-        SemanticHeader(text: "Configurações Globais"),
-        SizedBox(height: 16.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
+${_errorState('Erro ao carregar roles')}
+${_emptyState('Nenhuma role cadastrada', 'Nenhuma role encontrada.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Roles do Sistema", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: Row(
+            mainAxisSize: "min",
             children: [
-              Text(text: "Versão do Sistema: ${config['version'] ?? '1.0.0'}"),
-              SizedBox(height: 8.0),
-              Text(text: "Ambiente: ${config['environment'] ?? 'production'}"),
-              SizedBox(height: 8.0),
-              Text(text: "Debug Mode: ${config['debug'] == true ? 'Sim' : 'Não'}"),
-              SizedBox(height: 16.0),
-              SemanticHeader(text: "Parâmetros de Integração"),
-              SizedBox(height: 8.0),
-              AccessibleTextField(
-                label: "Bot-acess Webhook URL",
-                hint: "URL do webhook do bot-acess",
-                initialValue: config['botAcessWebhookUrl'] ?? '',
-                onChanged: event "fieldChanged" { key: "botAcessWebhookUrl" },
+              Text(
+                text: item.statusLabel,
+                style: { fontWeight: "w600" },
               ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "URL Base SDUI",
-                hint: "URL base do servidor SDUI",
-                initialValue: config['sduiBaseUrl'] ?? '',
-                onChanged: event "fieldChanged" { key: "sduiBaseUrl" },
-              ),
-              SizedBox(height: 24.0),
+              SizedBox(width: 8.0),
               ElevatedButton(
-                onPressed: event "submit" { endpoint: "/api/v1/admin/system-config" },
-                child: Text(text: "Salvar Configurações"),
-              ),
-              SizedBox(height: 12.0),
-              OutlinedButton(
-                onPressed: event "back" {},
-                child: Text(text: "Voltar"),
+                onPressed: event "navigate" {
+                  screenId: "admin_roles_form",
+                  id: item.id
+                },
+                child: Text(text: "Editar"),
               ),
             ],
           ),
         ),
-      ],
-    );
-  },
+      ),
+    ),
+  ],
 );
 ''',
     );
   }
 
-  // ==================== ADMIN FORM SCREEN BUILDERS ====================
+  static RfwScreenPayload _buildAdminPermissionsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final module = queryParams['module'] ?? '';
 
-  static RfwScreenPayload _buildAdminInstitutionFormScreen(Map<String, String> queryParams) {
+    return RfwScreenPayload(
+      screenId: 'admin_permissions',
+      title: 'Permissões',
+      initialData: _merge(<String, Object>{
+        'module': module,
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar permissões')}
+${_emptyState('Nenhuma permissão cadastrada', 'Nenhuma permissão encontrada.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Permissões", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: AccessibleIcon(
+            icon: "info",
+            label: item.infoLabel,
+          ),
+        ),
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminUsersScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'admin_users',
+      title: 'Gerenciar Usuários',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar usuários')}
+${_emptyState('Nenhum usuário cadastrado', 'Nenhum usuário encontrado.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Gerenciar Usuários", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.name,
+          subtitle: item.subtitle,
+          trailing: ElevatedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_users_form",
+              id: item.id
+            },
+            child: Text(text: "Editar"),
+          ),
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminUserRolesScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final targetUserId = queryParams['targetUserId'] ?? '';
+
+    return RfwScreenPayload(
+      screenId: 'admin_user_roles',
+      title: 'Roles do Usuário',
+      initialData: _merge(<String, Object>{
+        'targetUserId': targetUserId,
+        'state': 'ready',
+        'listState': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar roles do usuário')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Roles atuais", level: 1),
+    SizedBox(height: 16.0),
+    switch data.listState {
+      "empty": Text(text: "Este usuário não possui roles atribuídas."),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.items: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              label: item.label,
+              child: AccessibleListTile(
+                title: item.name,
+                subtitle: item.subtitle,
+                trailing: Icon(
+                  icon: 0xE872,
+                  fontFamily: "MaterialIcons",
+                  color: 4294198070,
+                  semanticLabel: item.removeLabel,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Adicionar Role", level: 2),
+    SizedBox(height: 8.0),
+    Text(text: "Funcionalidade de adicionar role em desenvolvimento."),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminAuditLogsScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
+    final limit = queryParams['limit'] ?? '100';
+    final offset = queryParams['offset'] ?? '0';
+
+    return RfwScreenPayload(
+      screenId: 'admin_audit_logs',
+      title: 'Logs de Auditoria',
+      initialData: _merge(<String, Object>{
+        'limit': limit,
+        'offset': offset,
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar logs de auditoria')}
+${_emptyState('Nenhum log de auditoria', 'Nenhum log encontrado para os filtros atuais.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Logs de Auditoria", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.title,
+          subtitle: item.subtitle,
+          trailing: Text(text: item.indexLabel),
+        ),
+      ),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminProcessingJobsScreen(
+    Map<String, Object> data,
+  ) {
+    return RfwScreenPayload(
+      screenId: 'admin_processing_jobs',
+      title: 'Jobs de Processamento (bot-acess)',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar jobs de processamento')}
+${_emptyState('Nenhum job de processamento', 'Nenhum job do bot-acess encontrado.', backAction: true)}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Jobs de Processamento (bot-acess)", level: 1),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        label: item.label,
+        child: AccessibleListTile(
+          title: item.title,
+          subtitle: item.subtitle,
+          trailing: Text(
+            text: item.statusLabel,
+            style: { fontWeight: "w600" },
+          ),
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminBackupsScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'admin_backups',
+      title: 'Backups do Sistema',
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'listState': 'empty',
+        'errorMessage': '',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar backups')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Backups do Sistema", level: 1),
+    SizedBox(height: 16.0),
+    switch data.listState {
+      "empty": Text(text: "Nenhum backup encontrado."),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.items: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              label: item.label,
+              child: AccessibleListTile(
+                title: item.title,
+                subtitle: item.subtitle,
+                trailing: AccessibleIcon(
+                  icon: "download",
+                  label: item.downloadLabel,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    },
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "submit" { endpoint: "/api/v1/admin/backups" },
+      child: Text(text: "Criar Backup Manual"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  static RfwScreenPayload _buildAdminSystemConfigScreen(
+    Map<String, Object> data,
+  ) {
+    return RfwScreenPayload(
+      screenId: 'admin_system_config',
+      title: 'Configurações do Sistema',
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'versionLabel': 'Versão do Sistema: 1.0.0',
+        'environmentLabel': 'Ambiente: production',
+        'debugLabel': 'Debug Mode: Não',
+        'form': <String, Object>{'botAcessWebhookUrl': '', 'sduiBaseUrl': ''},
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar configurações')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Configurações do Sistema", level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Configurações Globais", level: 2),
+          SizedBox(height: 16.0),
+          Text(text: data.versionLabel),
+          SizedBox(height: 8.0),
+          Text(text: data.environmentLabel),
+          SizedBox(height: 8.0),
+          Text(text: data.debugLabel),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Parâmetros de Integração", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Bot-acess Webhook URL",
+            hint: "URL do webhook do bot-acess",
+            initialValue: data.form.botAcessWebhookUrl,
+            onChanged: event "fieldChanged" { key: "botAcessWebhookUrl" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "URL Base SDUI",
+            hint: "URL base do servidor SDUI",
+            initialValue: data.form.sduiBaseUrl,
+            onChanged: event "fieldChanged" { key: "sduiBaseUrl" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "submit" { endpoint: "/api/v1/admin/system-config" },
+      child: Text(text: "Salvar Configurações"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Admin form screens. The route layer loads the entity being edited
+  // into `form` (or reports an error state); creating starts blank.
+  // `submitEndpoint`/`submitLabel`/`formTitle` are composed server-side
+  // because RFW has no string interpolation or ternaries.
+  // ---------------------------------------------------------------------
+
+  static RfwScreenPayload _buildAdminInstitutionFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final institutionId = queryParams['id'] ?? '';
     final isEditing = institutionId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': institutionId,
-        'code': '',
-        'name': '',
-        'isActive': true,
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_institutions_form',
       title: isEditing ? 'Editar Instituição' : 'Nova Instituição',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing ? 'Editar Instituição' : 'Nova Instituição',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/institutions?id=$institutionId'
+            : '/api/v1/admin/institutions',
+        'form': <String, Object>{
+          'id': institutionId,
+          'code': '',
+          'name': '',
+          'isActive': true,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/institutions')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar instituição"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    // Pre-populate form if editing
-    if (data.isEditing == true && snapshot.hasData) {
-      final institutions = (snapshot.data as Map<String, dynamic>)['institutions'] as List<dynamic>;
-      final inst = institutions.firstWhere((i) => i['id'].toString() == data.form.id, orElse: () => null);
-      if (inst != null) {
-        data.form.code = inst['code'] ?? '';
-        data.form.name = inst['name'] ?? '';
-        data.form.isActive = inst['isActive'] == true;
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar instituição')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados da Instituição", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Código",
+            hint: "Ex.: UFG",
+            initialValue: data.form.code,
+            onChanged: event "fieldChanged" { key: "code" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Nome",
+            hint: "Ex.: Universidade Federal de Goiás",
+            initialValue: data.form.name,
+            onChanged: event "fieldChanged" { key: "name" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Ativa",
+            subtitle: "Instituição ativa no sistema",
+            value: data.form.isActive,
+            onChanged: event "fieldChanged" { key: "isActive" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Instituição" : "Nova Instituição",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados da instituição."
-              : "Preencha os campos para criar uma nova instituição.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados da Instituição"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Código",
-                hint: "Ex.: UFG",
-                initialValue: data.form.code,
-                onChanged: event "fieldChanged" { key: "code" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Nome",
-                hint: "Ex.: Universidade Federal de Goiás",
-                initialValue: data.form.name,
-                onChanged: event "fieldChanged" { key: "name" },
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Ativa",
-                subtitle: "Instituição ativa no sistema",
-                value: data.form.isActive,
-                onChanged: event "fieldChanged" { key: "isActive" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/institutions" + "?id=" + data.form.id : "/api/v1/admin/institutions" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_institutions" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" { screenId: "admin_institutions" },
+            child: Text(text: "Cancelar"),
+          ),
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminCampusFormScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminCampusFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final campusId = queryParams['id'] ?? '';
     final institutionId = queryParams['institutionId'] ?? '';
     final isEditing = campusId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': campusId,
-        'institutionId': institutionId,
-        'code': '',
-        'name': '',
-        'city': '',
-        'state': '',
-        'isActive': true,
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_campuses_form',
       title: isEditing ? 'Editar Campus' : 'Novo Campus',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing ? 'Editar Campus' : 'Novo Campus',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/campuses?id=$campusId'
+            : '/api/v1/admin/campuses',
+        'form': <String, Object>{
+          'id': campusId,
+          'institutionId': institutionId,
+          'code': '',
+          'name': '',
+          'city': '',
+          'state': '',
+          'isActive': true,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/campuses?institutionId=\${data.form.institutionId}')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar campus"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    if (data.isEditing == true && snapshot.hasData) {
-      final campuses = (snapshot.data as Map<String, dynamic>)['campuses'] as List<dynamic>;
-      final campus = campuses.firstWhere((c) => c['id'].toString() == data.form.id, orElse: () => null);
-      if (campus != null) {
-        data.form.code = campus['code'] ?? '';
-        data.form.name = campus['name'] ?? '';
-        data.form.city = campus['city'] ?? '';
-        data.form.state = campus['state'] ?? '';
-        data.form.isActive = campus['isActive'] == true;
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar campus')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados do Campus", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Instituição (ID)",
+            hint: "ID da instituição",
+            initialValue: data.form.institutionId,
+            onChanged: event "fieldChanged" { key: "institutionId" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Código",
+            hint: "Ex.: GOI",
+            initialValue: data.form.code,
+            onChanged: event "fieldChanged" { key: "code" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Nome",
+            hint: "Ex.: Campus Goiânia",
+            initialValue: data.form.name,
+            onChanged: event "fieldChanged" { key: "name" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Cidade",
+            hint: "Ex.: Goiânia",
+            initialValue: data.form.city,
+            onChanged: event "fieldChanged" { key: "city" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Estado (UF)",
+            hint: "Ex.: GO",
+            initialValue: data.form.state,
+            onChanged: event "fieldChanged" { key: "state" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Ativo",
+            subtitle: "Campus ativo no sistema",
+            value: data.form.isActive,
+            onChanged: event "fieldChanged" { key: "isActive" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Campus" : "Novo Campus",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados do campus."
-              : "Preencha os campos para criar um novo campus.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados do Campus"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Instituição (ID)",
-                hint: "ID da instituição",
-                initialValue: data.form.institutionId,
-                onChanged: event "fieldChanged" { key: "institutionId" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Código",
-                hint: "Ex.: GOI",
-                initialValue: data.form.code,
-                onChanged: event "fieldChanged" { key: "code" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Nome",
-                hint: "Ex.: Campus Goiânia",
-                initialValue: data.form.name,
-                onChanged: event "fieldChanged" { key: "name" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Cidade",
-                hint: "Ex.: Goiânia",
-                initialValue: data.form.city,
-                onChanged: event "fieldChanged" { key: "city" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Estado (UF)",
-                hint: "Ex.: GO",
-                initialValue: data.form.state,
-                onChanged: event "fieldChanged" { key: "state" },
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Ativo",
-                subtitle: "Campus ativo no sistema",
-                value: data.form.isActive,
-                onChanged: event "fieldChanged" { key: "isActive" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/campuses" + "?id=" + data.form.id : "/api/v1/admin/campuses" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_campuses" institutionId: data.form.institutionId },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_campuses",
+              institutionId: data.form.institutionId
+            },
+            child: Text(text: "Cancelar"),
+          ),
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminDepartmentFormScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminDepartmentFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final departmentId = queryParams['id'] ?? '';
     final campusId = queryParams['campusId'] ?? '';
     final isEditing = departmentId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': departmentId,
-        'campusId': campusId,
-        'code': '',
-        'name': '',
-        'isActive': true,
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_departments_form',
       title: isEditing ? 'Editar Departamento' : 'Novo Departamento',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing ? 'Editar Departamento' : 'Novo Departamento',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/departments?id=$departmentId'
+            : '/api/v1/admin/departments',
+        'form': <String, Object>{
+          'id': departmentId,
+          'campusId': campusId,
+          'code': '',
+          'name': '',
+          'isActive': true,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/departments?campusId=\${data.form.campusId}')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar departamento"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    if (data.isEditing == true && snapshot.hasData) {
-      final departments = (snapshot.data as Map<String, dynamic>)['departments'] as List<dynamic>;
-      final dept = departments.firstWhere((d) => d['id'].toString() == data.form.id, orElse: () => null);
-      if (dept != null) {
-        data.form.code = dept['code'] ?? '';
-        data.form.name = dept['name'] ?? '';
-        data.form.isActive = dept['isActive'] == true;
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar departamento')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados do Departamento", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Campus (ID)",
+            hint: "ID do campus",
+            initialValue: data.form.campusId,
+            onChanged: event "fieldChanged" { key: "campusId" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Código",
+            hint: "Ex.: INF",
+            initialValue: data.form.code,
+            onChanged: event "fieldChanged" { key: "code" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Nome",
+            hint: "Ex.: Instituto de Informática",
+            initialValue: data.form.name,
+            onChanged: event "fieldChanged" { key: "name" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Ativo",
+            subtitle: "Departamento ativo no sistema",
+            value: data.form.isActive,
+            onChanged: event "fieldChanged" { key: "isActive" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Departamento" : "Novo Departamento",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados do departamento."
-              : "Preencha os campos para criar um novo departamento.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados do Departamento"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Campus (ID)",
-                hint: "ID do campus",
-                initialValue: data.form.campusId,
-                onChanged: event "fieldChanged" { key: "campusId" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Código",
-                hint: "Ex.: INF",
-                initialValue: data.form.code,
-                onChanged: event "fieldChanged" { key: "code" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Nome",
-                hint: "Ex.: Instituto de Informática",
-                initialValue: data.form.name,
-                onChanged: event "fieldChanged" { key: "name" },
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Ativo",
-                subtitle: "Departamento ativo no sistema",
-                value: data.form.isActive,
-                onChanged: event "fieldChanged" { key: "isActive" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/departments" + "?id=" + data.form.id : "/api/v1/admin/departments" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_departments" campusId: data.form.campusId },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_departments",
+              campusId: data.form.campusId
+            },
+            child: Text(text: "Cancelar"),
+          ),
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminAcademicPeriodFormScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminAcademicPeriodFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final periodId = queryParams['id'] ?? '';
     final institutionId = queryParams['institutionId'] ?? '';
     final isEditing = periodId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': periodId,
-        'institutionId': institutionId,
-        'code': '',
-        'startDate': '',
-        'endDate': '',
-        'isActive': false,
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_academic_periods_form',
       title: isEditing ? 'Editar Período Acadêmico' : 'Novo Período Acadêmico',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing
+            ? 'Editar Período Acadêmico'
+            : 'Novo Período Acadêmico',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/academic-periods?id=$periodId'
+            : '/api/v1/admin/academic-periods',
+        'form': <String, Object>{
+          'id': periodId,
+          'institutionId': institutionId,
+          'code': '',
+          'startDate': '',
+          'endDate': '',
+          'isActive': false,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/academic-periods?institutionId=\${data.form.institutionId}')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar período acadêmico"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    if (data.isEditing == true && snapshot.hasData) {
-      final periods = (snapshot.data as Map<String, dynamic>)['academicPeriods'] as List<dynamic>;
-      final period = periods.firstWhere((p) => p['id'].toString() == data.form.id, orElse: () => null);
-      if (period != null) {
-        data.form.code = period['code'] ?? '';
-        data.form.startDate = period['startDate'] ?? '';
-        data.form.endDate = period['endDate'] ?? '';
-        data.form.isActive = period['isActive'] == 1;
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar período acadêmico')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados do Período", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Instituição (ID)",
+            hint: "ID da instituição",
+            initialValue: data.form.institutionId,
+            onChanged: event "fieldChanged" { key: "institutionId" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Código",
+            hint: "Ex.: 2024.1",
+            initialValue: data.form.code,
+            onChanged: event "fieldChanged" { key: "code" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Data Início (YYYY-MM-DD)",
+            hint: "Ex.: 2024-02-01",
+            initialValue: data.form.startDate,
+            onChanged: event "fieldChanged" { key: "startDate" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Data Fim (YYYY-MM-DD)",
+            hint: "Ex.: 2024-07-31",
+            initialValue: data.form.endDate,
+            onChanged: event "fieldChanged" { key: "endDate" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Período Ativo",
+            subtitle: "Marca este período como o atual",
+            value: data.form.isActive,
+            onChanged: event "fieldChanged" { key: "isActive" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Período Acadêmico" : "Novo Período Acadêmico",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados do período acadêmico."
-              : "Preencha os campos para criar um novo período acadêmico.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados do Período"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Instituição (ID)",
-                hint: "ID da instituição",
-                initialValue: data.form.institutionId,
-                onChanged: event "fieldChanged" { key: "institutionId" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Código",
-                hint: "Ex.: 2024.1",
-                initialValue: data.form.code,
-                onChanged: event "fieldChanged" { key: "code" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Data Início (YYYY-MM-DD)",
-                hint: "Ex.: 2024-02-01",
-                initialValue: data.form.startDate,
-                onChanged: event "fieldChanged" { key: "startDate" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Data Fim (YYYY-MM-DD)",
-                hint: "Ex.: 2024-07-31",
-                initialValue: data.form.endDate,
-                onChanged: event "fieldChanged" { key: "endDate" },
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Período Ativo",
-                subtitle: "Marca este período como o atual",
-                value: data.form.isActive,
-                onChanged: event "fieldChanged" { key: "isActive" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/academic-periods" + "?id=" + data.form.id : "/api/v1/admin/academic-periods" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_academic_periods" institutionId: data.form.institutionId },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" {
+              screenId: "admin_academic_periods",
+              institutionId: data.form.institutionId
+            },
+            child: Text(text: "Cancelar"),
+          ),
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminRoleFormScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminRoleFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final roleId = queryParams['id'] ?? '';
     final isEditing = roleId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': roleId,
-        'code': '',
-        'name': '',
-        'description': '',
-        'isSystem': false,
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_roles_form',
       title: isEditing ? 'Editar Role' : 'Nova Role',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing ? 'Editar Role' : 'Nova Role',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/roles?id=$roleId'
+            : '/api/v1/admin/roles',
+        'form': <String, Object>{
+          'id': roleId,
+          'code': '',
+          'name': '',
+          'description': '',
+          'isSystem': false,
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/roles')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar role"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    if (data.isEditing == true && snapshot.hasData) {
-      final roles = (snapshot.data as Map<String, dynamic>)['roles'] as List<dynamic>;
-      final role = roles.firstWhere((r) => r['id'].toString() == data.form.id, orElse: () => null);
-      if (role != null) {
-        data.form.code = role['code'] ?? '';
-        data.form.name = role['name'] ?? '';
-        data.form.description = role['description'] ?? '';
-        data.form.isSystem = role['isSystem'] == 1;
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar role')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados da Role", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Código",
+            hint: "Ex.: ADMIN",
+            initialValue: data.form.code,
+            onChanged: event "fieldChanged" { key: "code" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Nome",
+            hint: "Ex.: Administrador",
+            initialValue: data.form.name,
+            onChanged: event "fieldChanged" { key: "name" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Descrição",
+            hint: "Descrição da role",
+            initialValue: data.form.description,
+            onChanged: event "fieldChanged" { key: "description" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleSwitchTile(
+            title: "Role do Sistema",
+            subtitle: "Roles do sistema não podem ser removidas",
+            value: data.form.isSystem,
+            onChanged: event "fieldChanged" { key: "isSystem" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Role" : "Nova Role",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados da role."
-              : "Preencha os campos para criar uma nova role.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados da Role"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Código",
-                hint: "Ex.: ADMIN",
-                initialValue: data.form.code,
-                onChanged: event "fieldChanged" { key: "code" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Nome",
-                hint: "Ex.: Administrador",
-                initialValue: data.form.name,
-                onChanged: event "fieldChanged" { key: "name" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Descrição",
-                hint: "Descrição da role",
-                maxLines: 3,
-                initialValue: data.form.description,
-                onChanged: event "fieldChanged" { key: "description" },
-              ),
-              SizedBox(height: 16.0),
-              AccessibleSwitchTile(
-                title: "Role do Sistema",
-                subtitle: "Roles do sistema não podem ser removidas",
-                value: data.form.isSystem,
-                onChanged: event "fieldChanged" { key: "isSystem" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/roles" + "?id=" + data.form.id : "/api/v1/admin/roles" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_roles" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" { screenId: "admin_roles" },
+            child: Text(text: "Cancelar"),
+          ),
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );
   }
 
-  static RfwScreenPayload _buildAdminUserFormScreen(Map<String, String> queryParams) {
+  static RfwScreenPayload _buildAdminUserFormScreen(
+    Map<String, String> queryParams,
+    Map<String, Object> data,
+  ) {
     final userId = queryParams['id'] ?? '';
     final isEditing = userId.isNotEmpty;
-    final initialData = <String, Object>{
-      'form': <String, Object>{
-        'id': userId,
-        'name': '',
-        'email': '',
-        'password': '',
-        'status': 'ATIVO',
-        'institutionId': '',
-        'campusId': '',
-        'departmentId': '',
-        'roleCodes': <String>[],
-      },
-      'isEditing': isEditing,
-    };
 
     return RfwScreenPayload(
       screenId: 'admin_users_form',
       title: isEditing ? 'Editar Usuário' : 'Novo Usuário',
-      initialData: initialData,
-      rfwtxt: r'''
-import core.widgets;
-import core.material;
-import acessilia.accessibility;
-import acessilia.forms;
+      initialData: _merge(<String, Object>{
+        'state': 'ready',
+        'errorMessage': '',
+        'isEditing': isEditing,
+        'formTitle': isEditing ? 'Editar Usuário' : 'Novo Usuário',
+        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'submitEndpoint': isEditing
+            ? '/api/v1/admin/users?id=$userId'
+            : '/api/v1/admin/users',
+        'passwordLabel': isEditing ? 'Nova Senha (opcional)' : 'Senha',
+        'passwordHint': isEditing
+            ? 'Deixe em branco para não alterar'
+            : 'Ex.: Temp@123456',
+        'form': <String, Object>{
+          'id': userId,
+          'name': '',
+          'email': '',
+          'password': '',
+          'status': 'ACTIVE',
+          'institutionId': '',
+          'campusId': '',
+          'departmentId': '',
+          'roleCodes': '',
+        },
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
 
-widget root = FutureBuilder(
-  future: data.isEditing == true
-      ? httpGet('https://www.acessilia3.inf.ufg.br/app/api/v1/admin/users')
-      : Future.value(null),
-  builder: (context, snapshot) {
-    if (data.isEditing == true && snapshot.connectionState == ConnectionState.waiting) {
-      return Center(child: CircularProgressIndicator());
-    }
-    if (data.isEditing == true && snapshot.hasError) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SemanticHeader(text: "Erro ao carregar usuário"),
-            SizedBox(height: 16.0),
-            Text(text: "[snapshot.error]"),
-            SizedBox(height: 24.0),
-            ElevatedButton(
-              onPressed: event "refresh" {},
-              child: Text(text: "Tentar Novamente"),
-            ),
-          ],
-        ),
-      );
-    }
-    if (data.isEditing == true && snapshot.hasData) {
-      final users = (snapshot.data as Map<String, dynamic>)['users'] as List<dynamic>;
-      final user = users.firstWhere((u) => u['id'].toString() == data.form.id, orElse: () => null);
-      if (user != null) {
-        data.form.name = user['name'] ?? '';
-        data.form.email = user['email'] ?? '';
-        data.form.status = user['status'] ?? 'ATIVO';
-        data.form.institutionId = user['institutionId']?.toString() ?? '';
-        data.form.campusId = user['campusId']?.toString() ?? '';
-        data.form.departmentId = user['departmentId']?.toString() ?? '';
-        data.form.roleCodes = (user['roles'] as List<dynamic>? ?? []).cast<String>();
-      }
-    }
-    return ListView(
-      padding: [24.0],
+${_errorState('Erro ao carregar usuário')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.formTitle, level: 1),
+    SizedBox(height: 16.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Dados Pessoais", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Nome",
+            hint: "Ex.: João Silva",
+            initialValue: data.form.name,
+            onChanged: event "fieldChanged" { key: "name" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "E-mail",
+            hint: "Ex.: joao@ufg.br",
+            initialValue: data.form.email,
+            onChanged: event "fieldChanged" { key: "email" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: data.passwordLabel,
+            hint: data.passwordHint,
+            obscureText: true,
+            initialValue: data.form.password,
+            onChanged: event "fieldChanged" { key: "password" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Status",
+            hint: "ACTIVE, INACTIVE, BLOCKED",
+            initialValue: data.form.status,
+            onChanged: event "fieldChanged" { key: "status" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Vínculo Institucional (opcional)", level: 2),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Instituição (ID)",
+            hint: "ID da instituição",
+            initialValue: data.form.institutionId,
+            onChanged: event "fieldChanged" { key: "institutionId" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Campus (ID)",
+            hint: "ID do campus",
+            initialValue: data.form.campusId,
+            onChanged: event "fieldChanged" { key: "campusId" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Departamento (ID)",
+            hint: "ID do departamento",
+            initialValue: data.form.departmentId,
+            onChanged: event "fieldChanged" { key: "departmentId" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(
+            text: "Roles (códigos separados por vírgula)",
+            level: 2,
+          ),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Roles",
+            hint: "Ex.: ADMINISTRADOR, PROFESSOR, ALUNO",
+            initialValue: data.form.roleCodes,
+            onChanged: event "fieldChanged" { key: "roleCodes" },
+          ),
+        ],
+      ),
+    ),
+    SizedBox(height: 24.0),
+    Row(
       children: [
-        SemanticHeader(
-          text: data.isEditing == true ? "Editar Usuário" : "Novo Usuário",
-        ),
-        SizedBox(height: 8.0),
-        Text(
-          text: data.isEditing == true
-              ? "Atualize os dados do usuário."
-              : "Preencha os campos para criar um novo usuário.",
-        ),
-        SizedBox(height: 24.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Dados Pessoais"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Nome",
-                hint: "Ex.: João Silva",
-                initialValue: data.form.name,
-                onChanged: event "fieldChanged" { key: "name" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "E-mail",
-                hint: "Ex.: joao@ufg.br",
-                initialValue: data.form.email,
-                onChanged: event "fieldChanged" { key: "email" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: data.isEditing == true ? "Nova Senha (opcional)" : "Senha",
-                hint: data.isEditing == true ? "Deixe em branco para não alterar" : "Ex.: Temp@123456",
-                obscureText: true,
-                initialValue: '',
-                onChanged: event "fieldChanged" { key: "password" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Status",
-                hint: "ATIVO, INATIVO, BLOQUEADO",
-                initialValue: data.form.status,
-                onChanged: event "fieldChanged" { key: "status" },
-              ),
-            ],
+        Expanded(
+          child: ElevatedButton(
+            onPressed: event "submit" { endpoint: data.submitEndpoint },
+            child: Text(text: data.submitLabel),
           ),
         ),
-        SizedBox(height: 16.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Vínculo Institucional (opcional)"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Instituição (ID)",
-                hint: "ID da instituição",
-                initialValue: data.form.institutionId,
-                onChanged: event "fieldChanged" { key: "institutionId" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Campus (ID)",
-                hint: "ID do campus",
-                initialValue: data.form.campusId,
-                onChanged: event "fieldChanged" { key: "campusId" },
-              ),
-              SizedBox(height: 12.0),
-              AccessibleTextField(
-                label: "Departamento (ID)",
-                hint: "ID do departamento",
-                initialValue: data.form.departmentId,
-                onChanged: event "fieldChanged" { key: "departmentId" },
-              ),
-            ],
+        SizedBox(width: 12.0),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: event "navigate" { screenId: "admin_users" },
+            child: Text(text: "Cancelar"),
           ),
-        ),
-        SizedBox(height: 16.0),
-        AccessibleCard(
-          child: Column(
-            crossAxisAlignment: "start",
-            children: [
-              SemanticHeader(text: "Roles (códigos separados por vírgula)"),
-              SizedBox(height: 16.0),
-              AccessibleTextField(
-                label: "Roles",
-                hint: "Ex.: ADMIN, DOCENTE, DISCENTE",
-                initialValue: (data.form.roleCodes as List).join(','),
-                onChanged: event "fieldChanged" { key: "roleCodes" },
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 24.0),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: event "submit" { endpoint: data.isEditing == true ? "/api/v1/admin/users" + "?id=" + data.form.id : "/api/v1/admin/users" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: data.isEditing == true ? "Atualizar" : "Criar"),
-                ),
-              ),
-            ),
-            SizedBox(width: 12.0),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: event "navigate" { screenId: "admin_users" },
-                child: Padding(
-                  padding: [16.0, 12.0],
-                  child: Text(text: "Cancelar"),
-                ),
-              ),
-            ),
-          ],
         ),
       ],
-    );
-  },
+    ),
+  ],
 );
 ''',
     );

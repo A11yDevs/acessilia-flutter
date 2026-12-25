@@ -1,5 +1,5 @@
 name: acessilia_app
-description: Cliente Flutter de Server-Driven UI (RFW) do Acessilia, com acessibilidade e cache offline.
+description: Acessília — materiais de estudo acessíveis, com leitura por voz, alto contraste, fonte para dislexia e régua de leitura.
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -68,6 +68,24 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/logo.png
+    # Licença da fonte OpenDyslexic (SIL OFL 1.1), distribuída com o app.
+    - assets/fonts/OpenDyslexic-LICENSE-OFL.txt
+
+  # Fonte para dislexia, empacotada de verdade (sem fallback silencioso).
+  # Origem oficial: https://github.com/antijingoist/opendyslexic
+  # (compiled/*.otf) — SIL Open Font License 1.1, ver
+  # assets/fonts/OpenDyslexic-LICENSE-OFL.txt.
+  fonts:
+    - family: OpenDyslexic
+      fonts:
+        - asset: assets/fonts/OpenDyslexic-Regular.otf
+        - asset: assets/fonts/OpenDyslexic-Bold.otf
+          weight: 700
+        - asset: assets/fonts/OpenDyslexic-Italic.otf
+          style: italic
+        - asset: assets/fonts/OpenDyslexic-Bold-Italic.otf
+          weight: 700
+          style: italic
 
   # To add assets to your application, add an assets section, like this:
   # assets:

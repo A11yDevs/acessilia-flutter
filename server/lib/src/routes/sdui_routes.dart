@@ -34,9 +34,9 @@ import '../integrations/bot_acess/bot_acess_client.dart';
 import '../integrations/bot_acess/bot_acess_service.dart';
 
 /// Especificação OpenAPI carregada do arquivo lib/src/data/openapi.json.
-final Map<String, dynamic> openApiSpec = jsonDecode(
-  File('lib/src/data/openapi.json').readAsStringSync(),
-) as Map<String, dynamic>;
+final Map<String, dynamic> openApiSpec =
+    jsonDecode(File('lib/src/data/openapi.json').readAsStringSync())
+        as Map<String, dynamic>;
 
 String? _configuredToken(String? value) =>
     value != null && value.isNotEmpty ? value : null;
@@ -44,6 +44,33 @@ String? _configuredToken(String? value) =>
 String? _stringValue(Map<String, dynamic> data, String key) {
   final value = data[key];
   return value is String ? value : null;
+}
+
+/// Parses an id that may arrive as int or as a form string ("3").
+int? _intValue(Map<String, dynamic> data, String key) {
+  final value = data[key];
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+/// Role codes from the admin user form arrive as one comma-separated
+/// string ("ADMINISTRADOR, DOCENTE"); API clients may send a list.
+/// Both normalize to a trimmed, de-duplicated list of codes.
+List<String> _roleCodesValue(Map<String, dynamic> data) {
+  final raw = data['roleCodes'];
+  final Iterable<Object?> values = switch (raw) {
+    String text => text.split(','),
+    List list => list,
+    _ => const [],
+  };
+  final seen = <String>{};
+  return [
+    for (final value in values)
+      if (value.toString().trim().isNotEmpty &&
+          seen.add(value.toString().trim().toUpperCase()))
+        value.toString().trim().toUpperCase(),
+  ];
 }
 
 /// Middleware de controle de CORS
@@ -56,7 +83,7 @@ Middleware corsMiddleware() {
       .toSet();
 
   const baseHeaders = <String, String>{
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
         'Origin, Content-Type, Accept, Authorization',
     'Vary': 'Origin',
@@ -117,11 +144,12 @@ Router createSduiRouter({
   final users = UserRepository(db.db);
   final audit = AuditRepository(db.db);
   final hasher = passwordHasher ?? PasswordHasher.defaultHasher;
-  final sessions = sessionManager ??
+  final sessions =
+      sessionManager ??
       SessionManager(
         db.db,
-        secureCookies: (Platform.environment['SDUI_SECURE_COOKIES'] ?? '')
-            .toLowerCase() ==
+        secureCookies:
+            (Platform.environment['SDUI_SECURE_COOKIES'] ?? '').toLowerCase() ==
             'true',
       );
   final authService = AuthService(
@@ -170,17 +198,21 @@ Router createSduiRouter({
   final certificateService = CertificateService(db.db);
   final backupService = BackupService(db.db);
 
-  final effectiveApiToken =
-      _configuredToken(apiToken ?? Platform.environment['SDUI_API_TOKEN']);
-  final effectiveWebhookToken =
-      _configuredToken(webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN']);
+  final effectiveApiToken = _configuredToken(
+    apiToken ?? Platform.environment['SDUI_API_TOKEN'],
+  );
+  final effectiveWebhookToken = _configuredToken(
+    webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN'],
+  );
   final coreUrl = Platform.environment['BOT_ACESS_API_URL'];
 
   // --- Bot-acess (Core) integration ---
   final botAcessClient = BotAcessClient(
     baseUrl: coreUrl ?? '',
     apiKey: Platform.environment['BOT_ACESS_API_KEY'],
-    testMode: (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() == 'true',
+    testMode:
+        (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() ==
+        'true',
   );
   final botAcessService = BotAcessService(
     client: botAcessClient,
@@ -209,22 +241,16 @@ Router createSduiRouter({
         .where((line) => line.isNotEmpty)
         .toList();
 
-    return List<Map<String, dynamic>>.generate(
-      stripped.length,
-      (index) {
-        return <String, dynamic>{
-          'index': index,
-          'text': stripped[index],
-        };
-      },
-    );
+    return List<Map<String, dynamic>>.generate(stripped.length, (index) {
+      return <String, dynamic>{'index': index, 'text': stripped[index]};
+    });
   }
 
   /// Helper: retorna as vozes Piper disponíveis (para compatibilidade RFW).
   List<String> getAvailableVoices() => const <String>[
-        'pt_BR-cadu-medium',
-        'pt_BR-faber-medium',
-      ];
+    'pt_BR-cadu-medium',
+    'pt_BR-faber-medium',
+  ];
 
   /// Handler compartilhado para síntese de fala (GET e POST).
   Future<Response> handleTtsSynthesize(Request request) async {
@@ -242,7 +268,8 @@ Router createSduiRouter({
     }
     text ??= request.url.queryParameters['text'];
     voice = request.url.queryParameters['voice'] ?? voice;
-    rate = double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? rate;
+    rate =
+        double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? rate;
 
     final rawText = (text ?? '').trim();
     if (rawText.isEmpty) {
@@ -252,7 +279,11 @@ Router createSduiRouter({
     }
 
     try {
-      final wav = await ttsService.synthesizeChunk(rawText, voice: voice, rate: rate);
+      final wav = await ttsService.synthesizeChunk(
+        rawText,
+        voice: voice,
+        rate: rate,
+      );
       return Response(
         200,
         body: wav as List<int>,
@@ -262,9 +293,7 @@ Router createSduiRouter({
         },
       );
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.message,
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.message});
     } catch (e) {
       return _jsonResponse(500, <String, dynamic>{
         'error': 'Falha ao sintetizar áudio: $e',
@@ -300,8 +329,11 @@ Router createSduiRouter({
     return _jsonResponse(outcome.status, body).change(headers: headers);
   }
 
-  AuthOutcome performLogin(Request request, Map<String, dynamic> data,
-      {required bool useCookie}) {
+  AuthOutcome performLogin(
+    Request request,
+    Map<String, dynamic> data, {
+    required bool useCookie,
+  }) {
     final email = _stringValue(data, 'email')?.trim() ?? '';
     final password = _stringValue(data, 'password') ?? '';
     return authService.login(
@@ -318,10 +350,14 @@ Router createSduiRouter({
   // O OpenAPI documenta /api/v1/health e /api/v1/healthz; as rotas
   // históricas são /health e /healthz. Registrar os dois caminhos.
   Response healthHandler(Request request) {
-    const String commitHash =
-        String.fromEnvironment('GIT_COMMIT_HASH', defaultValue: 'unknown');
-    const String buildTime =
-        String.fromEnvironment('BUILD_TIME', defaultValue: 'unknown');
+    const String commitHash = String.fromEnvironment(
+      'GIT_COMMIT_HASH',
+      defaultValue: 'unknown',
+    );
+    const String buildTime = String.fromEnvironment(
+      'BUILD_TIME',
+      defaultValue: 'unknown',
+    );
     return _jsonResponse(200, <String, dynamic>{
       'status': 'ok',
       'service': 'acessilia-rfw-server',
@@ -362,10 +398,722 @@ Router createSduiRouter({
   router.get('/healthz', healthzHandler);
   router.get('/api/v1/healthz', healthzHandler);
 
+  // --- SDUI screen data ---
+  //
+  // The RFW templates in screen_builders.dart contain no data fetching:
+  // this provider resolves everything server-side and the result is
+  // merged into the screen's initialData (state/errorMessage/items/form).
+  // Permission checks mirror the equivalent REST endpoints, so a screen
+  // never exposes data its REST counterpart would refuse. The client
+  // must send its session credentials (Authorization: Bearer or cookie)
+  // when fetching screens, exactly as it does for the REST API.
+
+  Map<String, Object> screenError(String message) => <String, Object>{
+    'state': 'error',
+    'errorMessage': message,
+  };
+
+  bool canAny(Request request, List<String> permissions) {
+    final user = AcessiliaContext.identityOf(request)?.user;
+    return user != null && permissions.any(user.can);
+  }
+
+  Map<String, Object>? deniedUnless(Request request, List<String> permissions) {
+    if (canAny(request, permissions)) return null;
+    return screenError('Permissão negada: ${permissions.join(' ou ')}');
+  }
+
+  String dateLabel(DateTime value) => value.toIso8601String().substring(0, 10);
+
+  Map<String, Object> listData(List<Map<String, Object>> items) =>
+      <String, Object>{
+        'state': items.isEmpty ? 'empty' : 'ready',
+        'items': items,
+      };
+
+  // The admin screens read the migrated columns (status/city/state)
+  // directly here; AdminRepository targets the same real columns, so
+  // screens and REST endpoints agree on the schema.
+  List<Map<String, Object?>> screenRows(
+    String sql, [
+    List<Object?> params = const [],
+  ]) => db.db
+      .select(sql, params)
+      .map((row) => Map<String, Object?>.from(row))
+      .toList();
+
+  bool rowActive(Map<String, Object?> row) =>
+      row['status'] == 'ACTIVE' || row['is_active'] == 1;
+
+  Map<String, Object> screenData(
+    Request request,
+    String screenId,
+    Map<String, String> query,
+  ) {
+    final identity = AcessiliaContext.identityOf(request);
+    try {
+      switch (screenId) {
+        case 'preferences':
+          final userId =
+              identity?.user.id ?? int.tryParse(query['userId'] ?? '') ?? 0;
+          if (userId == 0) {
+            return screenError('userId é obrigatório');
+          }
+          final prefs = users.getPreferences(userId);
+          final contrastMode = prefs['contrastMode'] as String? ?? 'normal';
+          final fontSize = (prefs['fontSize'] as num?)?.toInt() ?? 16;
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'contrastMode': contrastMode,
+              'highContrast': contrastMode == 'high',
+              'dyslexiaFont': prefs['dyslexiaFont'] == true,
+              'fontSize': fontSize.toDouble(),
+              'fontSizeLabel': 'Tamanho da Fonte: ${fontSize}px',
+              'preferredDownloadFormat':
+                  prefs['preferredDownloadFormat'] as String? ?? 'HTML',
+              'readingRuler': prefs['readingRuler'] == true,
+            },
+          };
+        case 'materials':
+          final denied = deniedUnless(request, ['materiais.visualizar']);
+          if (denied != null) return denied;
+          return listData(
+            materials.list(limit: 200).map((m) {
+              final subject = m.subjectName ?? m.category;
+              return <String, Object>{
+                'id': m.id.toString(),
+                'title': m.title,
+                'description': m.description ?? '',
+                'subjectLabel': subject,
+                'metaLabel': 'Status: ${m.currentStatus}',
+                'label': '${m.title}, $subject, status ${m.currentStatus}',
+              };
+            }).toList(),
+          );
+        case 'material_detail':
+        case 'tts_player':
+          if (identity == null) {
+            return screenError('Não autorizado.');
+          }
+          final materialId = int.tryParse(query['id'] ?? '');
+          if (materialId == null) {
+            return screenError('Material não encontrado.');
+          }
+          final check = materials.checkScope(
+            materialId: materialId,
+            userId: identity.user.id,
+            users: users,
+            requirePublished: identity.user.roles.contains('ALUNO'),
+          );
+          if (!check.allowed || check.material == null) {
+            return screenError(check.reason ?? 'Sem acesso a este material');
+          }
+          final material = check.material!;
+          if (screenId == 'tts_player') {
+            final chunks = createTtsChunksFromHtml(material.description ?? '');
+            return <String, Object>{
+              'materialTitle': material.title,
+              'materialText': chunks.map((c) => c['text'] as String).join('\n'),
+            };
+          }
+          return <String, Object>{
+            'state': 'ready',
+            'materialTitle': material.title,
+            'subjectLabel': material.subjectName ?? material.category,
+            'description': material.description ?? '',
+          };
+        case 'courses':
+          final denied = deniedUnless(request, [
+            'cursos.visualizar',
+            'materiais.visualizar',
+            'usuarios.visualizar',
+          ]);
+          if (denied != null) return denied;
+          return listData(
+            academic.listCourses().map((c) {
+              final description = <String>[
+                c.modality,
+                '${c.durationSemesters} semestres',
+                if (c.departmentName != null) c.departmentName!,
+              ].join(' - ');
+              return <String, Object>{
+                'id': c.id.toString(),
+                'name': c.name,
+                'description': description,
+                'codeLabel': c.code,
+                'metaLabel': c.status,
+                'label': '${c.name}, código ${c.code}, $description',
+              };
+            }).toList(),
+          );
+        case 'course_detail':
+          final denied = deniedUnless(request, [
+            'cursos.visualizar',
+            'materiais.visualizar',
+            'usuarios.visualizar',
+          ]);
+          if (denied != null) return denied;
+          final courseId = int.tryParse(query['id'] ?? '');
+          final course = courseId == null
+              ? null
+              : academic.findCourseById(courseId);
+          if (course == null) {
+            return screenError('Curso não encontrado.');
+          }
+          return <String, Object>{
+            'state': 'ready',
+            'courseName': course.name,
+            'codeLabel': course.code,
+            'description': <String>[
+              course.modality,
+              '${course.durationSemesters} semestres',
+              if (course.departmentName != null) course.departmentName!,
+              course.status,
+            ].join(' - '),
+            'items': academic
+                .listClasses(courseId: course.id)
+                .map(
+                  (cls) => <String, Object>{
+                    'id': cls.id.toString(),
+                    'name': cls.subjectName ?? cls.code,
+                    'subtitle':
+                        'Professor: ${(cls.teacherNames ?? const []).join(', ')}',
+                    'label':
+                        '${cls.subjectName ?? cls.code}, turma ${cls.code}',
+                  },
+                )
+                .toList(),
+          };
+        case 'classes':
+          final denied = deniedUnless(request, ['turmas.visualizar']);
+          if (denied != null) return denied;
+          final courseId = int.tryParse(query['courseId'] ?? query['id'] ?? '');
+          return listData(
+            academic.listClasses(courseId: courseId).map((cls) {
+              final name = cls.subjectName ?? cls.code;
+              final teachers = (cls.teacherNames ?? const []).join(', ');
+              final schedule = cls.scheduleDescription ?? '';
+              return <String, Object>{
+                'id': cls.id.toString(),
+                'name': name,
+                'subtitle': 'Professor: $teachers - $schedule',
+                'label': '$name, turma ${cls.code}, professor $teachers',
+              };
+            }).toList(),
+          );
+        case 'enrollments':
+          if (identity == null) {
+            return screenError('Não autorizado.');
+          }
+          final classId = int.tryParse(query['id'] ?? '');
+          final enrollments = identity.user.can('usuarios.visualizar')
+              ? academic.listEnrollments(classId: classId)
+              : academic.listEnrollments(
+                  classId: classId,
+                  studentUserId: identity.user.id,
+                );
+          return listData(
+            enrollments.map((e) {
+              final name = e.studentName ?? 'Aluno ${e.studentUserId}';
+              return <String, Object>{
+                'id': e.id.toString(),
+                'title': name,
+                'subtitle': 'Status: ${e.status} - ${dateLabel(e.enrolledAt)}',
+                'statusLabel': e.status,
+                'label': '$name, status ${e.status}',
+              };
+            }).toList(),
+          );
+        case 'reviews':
+          final denied = deniedUnless(request, ['revisoes.visualizar']);
+          if (denied != null) return denied;
+          return listData(
+            reviews.list(limit: 200).map((r) {
+              final title = r.reviewerName ?? 'Revisor ${r.reviewerUserId}';
+              return <String, Object>{
+                'id': r.id.toString(),
+                'title': title,
+                'ratingLabel': r.status.value,
+                'comment': r.generalNotes ?? r.materialTitle ?? '',
+                'createdLabel': dateLabel(r.createdAt),
+                'label': 'Avaliação de $title, status ${r.status.value}',
+              };
+            }).toList(),
+          );
+        case 'certificates':
+          if (identity == null ||
+              !admin.hasPermission(identity.user.id, 'certificate_access')) {
+            return screenError('Permissão negada: certificate_access');
+          }
+          return listData(
+            certificates.listCertificates(limit: 200).map((c) {
+              final title = c.materialTitle ?? 'Certificado ${c.id}';
+              return <String, Object>{
+                'id': c.id.toString(),
+                'title': title,
+                'subtitle': 'Emitido em: ${dateLabel(c.issuedAt)}',
+                'label': '$title, emitido em ${dateLabel(c.issuedAt)}',
+              };
+            }).toList(),
+          );
+        case 'certificate_detail':
+          if (identity == null ||
+              !admin.hasPermission(identity.user.id, 'certificate_access')) {
+            return screenError('Permissão negada: certificate_access');
+          }
+          final certificateId = int.tryParse(query['id'] ?? '');
+          final cert = certificateId == null
+              ? null
+              : certificates.findById(certificateId);
+          if (cert == null) {
+            return screenError('Certificado não encontrado.');
+          }
+          return <String, Object>{
+            'state': 'ready',
+            'certificateTitle': cert.materialTitle ?? 'Certificado ${cert.id}',
+            'issuedLabel': 'Emitido em: ${dateLabel(cert.issuedAt)}',
+            'description':
+                'Status: ${cert.status} - Hash: ${cert.certificateHash}',
+          };
+        case 'accessibility_requests':
+          final denied = deniedUnless(request, ['solicitacoes.visualizar']);
+          if (denied != null) return denied;
+          final items = reqNotif
+              .listRequests(requesterId: identity!.user.id, limit: 200)
+              .map((r) {
+                final title = r.materialTitle ?? 'Solicitação ${r.id}';
+                return <String, Object>{
+                  'id': r.id.toString(),
+                  'title': title,
+                  'subtitle': 'Status: ${r.status} - ${dateLabel(r.createdAt)}',
+                  'statusLabel': r.status,
+                  'label': '$title, status ${r.status}',
+                };
+              })
+              .toList();
+          return <String, Object>{
+            'state': 'ready',
+            'listState': items.isEmpty ? 'empty' : 'ready',
+            'items': items,
+          };
+        case 'notifications':
+          if (identity == null) {
+            return screenError('Não autorizado.');
+          }
+          return listData(
+            reqNotif
+                .listNotifications(userId: identity.user.id, limit: 200)
+                .map(
+                  (n) => <String, Object>{
+                    'id': n.id.toString(),
+                    'title': n.title,
+                    'message': n.message,
+                    'createdLabel': dateLabel(n.createdAt),
+                    'readLabel': n.isRead ? 'Lida' : 'Não lida',
+                    // MaterialIcons drafts (read) / email (unread).
+                    'iconCode': n.isRead ? 57681 : 57534,
+                    'iconColor': n.isRead ? 4288585374 : 4280391411,
+                    'label': '${n.title}, ${n.isRead ? 'lida' : 'não lida'}',
+                  },
+                )
+                .toList(),
+          );
+        case 'admin_institutions':
+          final denied = deniedUnless(request, ['instituicoes.gerenciar']);
+          if (denied != null) return denied;
+          return listData(
+            screenRows(
+              'SELECT * FROM institutions ORDER BY name LIMIT 200',
+            ).map((i) {
+              final status = rowActive(i) ? 'Ativa' : 'Inativa';
+              return <String, Object>{
+                'id': '${i['id']}',
+                'name': '${i['name']}',
+                'subtitle': 'Código: ${i['code']} - $status',
+                'label': '${i['name']}, código ${i['code']}, $status',
+              };
+            }).toList(),
+          );
+        case 'admin_campuses':
+          final denied = deniedUnless(request, ['campuses.gerenciar']);
+          if (denied != null) return denied;
+          final institutionId = int.tryParse(query['institutionId'] ?? '');
+          return listData(
+            screenRows(
+              'SELECT * FROM campuses '
+              '${institutionId == null ? '' : 'WHERE institution_id = ? '}'
+              'ORDER BY name LIMIT 200',
+              [if (institutionId != null) institutionId],
+            ).map((c) {
+              final status = rowActive(c) ? 'Ativo' : 'Inativo';
+              final place = <String>[
+                if (c['city'] != null) '${c['city']}',
+                if (c['state'] != null) '${c['state']}',
+              ].join('/');
+              return <String, Object>{
+                'id': '${c['id']}',
+                'name': '${c['name']}',
+                'subtitle': 'Código: ${c['code']} - $place - $status',
+                'label': '${c['name']}, código ${c['code']}, $place, $status',
+              };
+            }).toList(),
+          );
+        case 'admin_departments':
+          final denied = deniedUnless(request, ['departamentos.gerenciar']);
+          if (denied != null) return denied;
+          final campusId = int.tryParse(query['campusId'] ?? '');
+          return listData(
+            screenRows(
+              'SELECT * FROM departments '
+              '${campusId == null ? '' : 'WHERE campus_id = ? '}'
+              'ORDER BY name LIMIT 200',
+              [if (campusId != null) campusId],
+            ).map((d) {
+              final status = rowActive(d) ? 'Ativo' : 'Inativo';
+              return <String, Object>{
+                'id': '${d['id']}',
+                'name': '${d['name']}',
+                'subtitle': 'Código: ${d['code']} - $status',
+                'label': '${d['name']}, código ${d['code']}, $status',
+              };
+            }).toList(),
+          );
+        case 'admin_academic_periods':
+          final denied = deniedUnless(request, ['cursos.gerenciar']);
+          if (denied != null) return denied;
+          return listData(
+            academic
+                .listPeriods(
+                  institutionId: int.tryParse(query['institutionId'] ?? ''),
+                )
+                .map((p) {
+                  final status = p.isActive ? 'Ativo' : 'Inativo';
+                  return <String, Object>{
+                    'id': p.id.toString(),
+                    'name': p.code,
+                    'subtitle':
+                        'Início: ${dateLabel(p.startDate)} - Fim: ${dateLabel(p.endDate)}',
+                    'statusLabel': status,
+                    'label': 'Período ${p.code}, $status',
+                  };
+                })
+                .toList(),
+          );
+        case 'admin_roles':
+          final denied = deniedUnless(request, ['usuarios.gerenciar']);
+          if (denied != null) return denied;
+          return listData(
+            screenRows('SELECT * FROM roles ORDER BY name LIMIT 200').map((r) {
+              final kind = r['is_system'] == 1 ? 'Sistema' : 'Custom';
+              return <String, Object>{
+                'id': '${r['id']}',
+                'name': '${r['name']}',
+                'subtitle': 'Código: ${r['code']} - ${r['description'] ?? ''}',
+                'statusLabel': kind,
+                'label': '${r['name']}, código ${r['code']}, $kind',
+              };
+            }).toList(),
+          );
+        case 'admin_permissions':
+          final denied = deniedUnless(request, ['usuarios.gerenciar']);
+          if (denied != null) return denied;
+          final module = query['module'] ?? '';
+          return listData(
+            screenRows(
+                  'SELECT * FROM permissions '
+                  '${module.isEmpty ? '' : 'WHERE module = ? '}'
+                  'ORDER BY module, code LIMIT 500',
+                  [if (module.isNotEmpty) module],
+                )
+                .map(
+                  (p) => <String, Object>{
+                    'id': '${p['id']}',
+                    'name': '${p['name']}',
+                    'subtitle': 'Código: ${p['code']} - Módulo: ${p['module']}',
+                    'infoLabel': 'Permissão ${p['code']}',
+                    'label': '${p['name']}, código ${p['code']}',
+                  },
+                )
+                .toList(),
+          );
+        case 'admin_users':
+          final denied = deniedUnless(request, ['usuarios.visualizar']);
+          if (denied != null) return denied;
+          return listData(
+            screenRows(
+                  'SELECT id, name, email, status FROM users '
+                  'ORDER BY name LIMIT 200',
+                )
+                .map(
+                  (u) => <String, Object>{
+                    'id': '${u['id']}',
+                    'name': '${u['name']}',
+                    'subtitle': '${u['email']} - ${u['status']}',
+                    'label':
+                        '${u['name']}, ${u['email']}, status ${u['status']}',
+                  },
+                )
+                .toList(),
+          );
+        case 'admin_user_roles':
+          final denied = deniedUnless(request, ['usuarios.visualizar']);
+          if (denied != null) return denied;
+          final targetUserId = int.tryParse(query['targetUserId'] ?? '');
+          if (targetUserId == null) {
+            return screenError('targetUserId é obrigatório');
+          }
+          final target = screenRows('SELECT id FROM users WHERE id = ?', [
+            targetUserId,
+          ]);
+          if (target.isEmpty) {
+            return screenError('Usuário não encontrado.');
+          }
+          final items =
+              screenRows(
+                    'SELECT r.code FROM user_roles ur '
+                    'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
+                    'ORDER BY r.code',
+                    [targetUserId],
+                  )
+                  .map((row) => '${row['code']}')
+                  .map(
+                    (code) => <String, Object>{
+                      'name': code,
+                      'subtitle': 'Código: $code',
+                      'removeLabel': 'Remover role $code',
+                      'label': 'Role $code',
+                    },
+                  )
+                  .toList();
+          return <String, Object>{
+            'state': 'ready',
+            'listState': items.isEmpty ? 'empty' : 'ready',
+            'items': items,
+          };
+        case 'admin_audit_logs':
+          final denied = deniedUnless(request, ['auditoria.visualizar']);
+          if (denied != null) return denied;
+          final limit = int.tryParse(query['limit'] ?? '') ?? 100;
+          final offset = int.tryParse(query['offset'] ?? '') ?? 0;
+          final logs = audit.list(limit: limit, offset: offset);
+          return listData(
+            List<Map<String, Object>>.generate(logs.length, (index) {
+              final log = logs[index];
+              final who = log['userName'] ?? log['userId'] ?? '';
+              final action = log['action'] ?? '';
+              return <String, Object>{
+                'id': '${log['id'] ?? ''}',
+                'title': '$who - $action',
+                'subtitle':
+                    'Timestamp: ${log['createdAt'] ?? ''} - Details: ${log['details'] ?? ''}',
+                'indexLabel': '${offset + index + 1}',
+                'label': 'Log ${offset + index + 1}, $who, $action',
+              };
+            }),
+          );
+        case 'admin_processing_jobs':
+          final denied = deniedUnless(request, ['processing_jobs.gerenciar']);
+          if (denied != null) return denied;
+          return listData(
+            monitoring.listRecentJobs(limit: 200).map((job) {
+              final external = job['external_job_id'] ?? job['id'] ?? '';
+              final status = job['status'] ?? 'UNKNOWN';
+              return <String, Object>{
+                'id': '${job['id'] ?? ''}',
+                'title': 'Job: $external',
+                'subtitle':
+                    'Versão do material: ${job['material_version_id'] ?? ''}',
+                'statusLabel': '$status',
+                'label': 'Job $external, status $status',
+              };
+            }).toList(),
+          );
+        case 'admin_backups':
+          final denied = deniedUnless(request, ['auditoria.visualizar']);
+          if (denied != null) return denied;
+          final items = monitoring
+              .listBackups(limit: 200)
+              .map(
+                (b) => <String, Object>{
+                  'id': b.id.toString(),
+                  'title': b.filename,
+                  'subtitle':
+                      'Tamanho: ${b.sizeHuman} - ${dateLabel(b.createdAt)}',
+                  'downloadLabel': 'Baixar backup ${b.filename}',
+                  'label': 'Backup ${b.filename}, ${b.sizeHuman}',
+                },
+              )
+              .toList();
+          return <String, Object>{
+            'state': 'ready',
+            'listState': items.isEmpty ? 'empty' : 'ready',
+            'items': items,
+          };
+        case 'admin_system_config':
+          final denied = deniedUnless(request, ['configuracoes.gerenciar']);
+          if (denied != null) return denied;
+          final config = <String, String>{
+            for (final entry in monitoring.listConfig()) entry.key: entry.value,
+          };
+          return <String, Object>{
+            'state': 'ready',
+            'versionLabel':
+                'Versão do Sistema: ${config['version'] ?? '1.0.0'}',
+            'environmentLabel':
+                'Ambiente: ${config['environment'] ?? 'production'}',
+            'debugLabel':
+                'Debug Mode: ${config['debug'] == 'true' ? 'Sim' : 'Não'}',
+            'form': <String, Object>{
+              'botAcessWebhookUrl': config['botAcessWebhookUrl'] ?? '',
+              'sduiBaseUrl': config['sduiBaseUrl'] ?? '',
+            },
+          };
+        case 'admin_institutions_form':
+          final denied = deniedUnless(request, ['instituicoes.gerenciar']);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final rows = screenRows('SELECT * FROM institutions WHERE id = ?', [
+            id,
+          ]);
+          if (rows.isEmpty) {
+            return screenError('Instituição não encontrada.');
+          }
+          final institution = rows.first;
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'code': '${institution['code']}',
+              'name': '${institution['name']}',
+              'isActive': rowActive(institution),
+            },
+          };
+        case 'admin_campuses_form':
+          final denied = deniedUnless(request, ['campuses.gerenciar']);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final rows = screenRows('SELECT * FROM campuses WHERE id = ?', [id]);
+          if (rows.isEmpty) {
+            return screenError('Campus não encontrado.');
+          }
+          final campus = rows.first;
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'institutionId': '${campus['institution_id']}',
+              'code': '${campus['code']}',
+              'name': '${campus['name']}',
+              'city': '${campus['city'] ?? ''}',
+              'state': '${campus['state'] ?? ''}',
+              'isActive': rowActive(campus),
+            },
+          };
+        case 'admin_departments_form':
+          final denied = deniedUnless(request, ['departamentos.gerenciar']);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final rows = screenRows('SELECT * FROM departments WHERE id = ?', [
+            id,
+          ]);
+          if (rows.isEmpty) {
+            return screenError('Departamento não encontrado.');
+          }
+          final department = rows.first;
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'campusId': '${department['campus_id']}',
+              'code': '${department['code']}',
+              'name': '${department['name']}',
+              'isActive': rowActive(department),
+            },
+          };
+        case 'admin_academic_periods_form':
+          final denied = deniedUnless(request, ['cursos.gerenciar']);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final period = academic.findPeriodById(id);
+          if (period == null) {
+            return screenError('Período acadêmico não encontrado.');
+          }
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'institutionId': period.institutionId.toString(),
+              'code': period.code,
+              'startDate': dateLabel(period.startDate),
+              'endDate': dateLabel(period.endDate),
+              'isActive': period.isActive,
+            },
+          };
+        case 'admin_roles_form':
+          final denied = deniedUnless(request, ['usuarios.gerenciar']);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final rows = screenRows('SELECT * FROM roles WHERE id = ?', [id]);
+          if (rows.isEmpty) {
+            return screenError('Role não encontrada.');
+          }
+          final role = rows.first;
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'code': '${role['code']}',
+              'name': '${role['name']}',
+              'description': '${role['description'] ?? ''}',
+              'isSystem': role['is_system'] == 1,
+            },
+          };
+        case 'admin_users_form':
+          final editing = (query['id'] ?? '').isNotEmpty;
+          final denied = deniedUnless(request, [
+            editing ? 'usuarios.editar' : 'usuarios.criar',
+          ]);
+          if (denied != null) return denied;
+          final id = int.tryParse(query['id'] ?? '');
+          if (id == null) return const <String, Object>{};
+          final rows = screenRows(
+            'SELECT id, name, email, status FROM users WHERE id = ?',
+            [id],
+          );
+          if (rows.isEmpty) {
+            return screenError('Usuário não encontrado.');
+          }
+          final user = rows.first;
+          final roleCodes = screenRows(
+            'SELECT r.code FROM user_roles ur '
+            'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
+            'ORDER BY r.code',
+            [id],
+          ).map((row) => '${row['code']}').join(',');
+          return <String, Object>{
+            'state': 'ready',
+            'form': <String, Object>{
+              'name': '${user['name']}',
+              'email': '${user['email']}',
+              'status': '${user['status']}',
+              'roleCodes': roleCodes,
+            },
+          };
+        default:
+          return const <String, Object>{};
+      }
+    } catch (_) {
+      return screenError('Erro interno ao carregar a tela.');
+    }
+  }
+
   router.get('/api/v1/screens/<screenId>', (Request request, String screenId) {
+    final query = request.url.queryParameters;
     final screen = ScreenBuilders.buildScreen(
       screenId,
-      queryParams: request.url.queryParameters,
+      queryParams: query,
+      data: screenData(request, screenId, query),
     );
 
     if (screen == null) {
@@ -373,34 +1121,6 @@ Router createSduiRouter({
         'error': 'Screen not found',
         'screenId': screenId,
       });
-    }
-
-    // Enriquece a tela tts_player com título e texto do material para síntese.
-    if (screenId == 'tts_player') {
-      final materialId = int.tryParse(request.url.queryParameters['id'] ?? '');
-      String materialTitle = '';
-      String materialText = '';
-      if (materialId != null) {
-        final material = materials.findById(materialId);
-        if (material != null) {
-          final html = material.description ?? '';
-          final chunks = createTtsChunksFromHtml(html);
-          materialText = chunks.map((c) => c['text'] as String).join('\n');
-          materialTitle = material.title;
-        }
-      }
-      final initialData = Map<String, Object>.from(screen.initialData);
-      initialData.addAll(<String, Object>{
-        'materialTitle': materialTitle,
-        'materialText': materialText,
-      });
-      final enriched = RfwScreenPayload(
-        screenId: screen.screenId,
-        title: screen.title,
-        rfwtxt: screen.rfwtxt,
-        initialData: initialData,
-      );
-      return _jsonResponse(200, enriched.toJson());
     }
 
     return _jsonResponse(200, screen.toJson());
@@ -446,7 +1166,9 @@ Router createSduiRouter({
     }
 
     final email = _stringValue(data, 'email')?.trim() ?? '';
-    if (email.isEmpty || !email.contains('@') || (_stringValue(data, 'password') ?? '').isEmpty) {
+    if (email.isEmpty ||
+        !email.contains('@') ||
+        (_stringValue(data, 'password') ?? '').isEmpty) {
       return _jsonResponse(422, <String, dynamic>{
         'ok': false,
         'message': 'Informe um e-mail e uma senha válidos.',
@@ -470,7 +1192,9 @@ Router createSduiRouter({
     }
 
     final email = _stringValue(data, 'email')?.trim() ?? '';
-    if (email.isEmpty || !email.contains('@') || (_stringValue(data, 'password') ?? '').isEmpty) {
+    if (email.isEmpty ||
+        !email.contains('@') ||
+        (_stringValue(data, 'password') ?? '').isEmpty) {
       return _jsonResponse(422, <String, dynamic>{
         'ok': false,
         'message': 'Informe um e-mail e uma senha válidos.',
@@ -504,10 +1228,10 @@ Router createSduiRouter({
     final error = request.url.queryParameters['error'];
     final message = status == 'ok'
         ? '<p role="status">Login realizado. O aplicativo Flutter continua a '
-            'navegação via SDUI.</p>'
+              'navegação via SDUI.</p>'
         : error == 'invalid'
-            ? '<p role="alert">E-mail ou senha inválidos.</p>'
-            : '';
+        ? '<p role="alert">E-mail ou senha inválidos.</p>'
+        : '';
     return Response.ok(
       '''<!doctype html>
 <html lang="pt-BR">
@@ -571,13 +1295,15 @@ Router createSduiRouter({
       return authResponse(outcome);
     }
     if (!outcome.isSuccess) {
-      return Response.found('/login?error=invalid', headers: {
-        if (outcome.cookie != null) 'set-cookie': outcome.cookie!,
-      });
+      return Response.found(
+        '/login?error=invalid',
+        headers: {if (outcome.cookie != null) 'set-cookie': outcome.cookie!},
+      );
     }
-    return Response.found('/login?status=ok', headers: {
-      if (outcome.cookie != null) 'set-cookie': outcome.cookie!,
-    });
+    return Response.found(
+      '/login?status=ok',
+      headers: {if (outcome.cookie != null) 'set-cookie': outcome.cookie!},
+    );
   });
 
   router.post('/logout', (Request request) {
@@ -591,9 +1317,10 @@ Router createSduiRouter({
     }
     final wantsHtml = (request.headers['accept'] ?? '').contains('text/html');
     if (wantsHtml) {
-      return Response.found('/login', headers: {
-        'set-cookie': sessions.clearCookieHeader(),
-      });
+      return Response.found(
+        '/login',
+        headers: {'set-cookie': sessions.clearCookieHeader()},
+      );
     }
     return _jsonResponse(200, <String, dynamic>{
       'success': true,
@@ -687,9 +1414,7 @@ Router createSduiRouter({
         'role': roleCode,
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -706,9 +1431,14 @@ Router createSduiRouter({
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-    final userId = identity?.user.id ?? int.tryParse(request.url.queryParameters['userId'] ?? '') ?? 0;
+    final userId =
+        identity?.user.id ??
+        int.tryParse(request.url.queryParameters['userId'] ?? '') ??
+        0;
     if (userId == 0) {
-      return _jsonResponse(400, <String, dynamic>{'error': 'userId é obrigatório'});
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'userId é obrigatório',
+      });
     }
     return _jsonResponse(200, users.getPreferences(userId));
   });
@@ -724,9 +1454,14 @@ Router createSduiRouter({
       }
     }
     final identity = AcessiliaContext.identityOf(request);
-    final userId = identity?.user.id ?? int.tryParse(request.url.queryParameters['userId'] ?? '') ?? 0;
+    final userId =
+        identity?.user.id ??
+        int.tryParse(request.url.queryParameters['userId'] ?? '') ??
+        0;
     if (userId == 0) {
-      return _jsonResponse(400, <String, dynamic>{'error': 'userId é obrigatório'});
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'userId é obrigatório',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -758,11 +1493,14 @@ Router createSduiRouter({
         user?.can('materiais.visualizar') != true &&
         user?.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
-        'error': 'Permissão negada: cursos.visualizar ou materiais.visualizar ou usuarios.visualizar',
+        'error':
+            'Permissão negada: cursos.visualizar ou materiais.visualizar ou usuarios.visualizar',
       });
     }
     final courses = academic.listCourses(
-      departmentId: int.tryParse(request.url.queryParameters['departmentId'] ?? ''),
+      departmentId: int.tryParse(
+        request.url.queryParameters['departmentId'] ?? '',
+      ),
       status: request.url.queryParameters['status'],
     );
     return _jsonResponse(200, <String, dynamic>{
@@ -796,10 +1534,12 @@ Router createSduiRouter({
     try {
       final courseId = academic.createCourse(
         departmentId: int.tryParse(data['departmentId']?.toString() ?? '') ?? 1,
-        code: _stringValue(data, 'code') ?? _stringValue(data, 'courseId') ?? '',
+        code:
+            _stringValue(data, 'code') ?? _stringValue(data, 'courseId') ?? '',
         name: _stringValue(data, 'name') ?? '',
         modality: _stringValue(data, 'modality') ?? 'PRESENCIAL',
-        durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? '') ?? 8,
+        durationSemesters:
+            int.tryParse(data['durationSemesters']?.toString() ?? '') ?? 8,
         status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
@@ -808,9 +1548,7 @@ Router createSduiRouter({
         'courseId': courseId.toString(),
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -829,7 +1567,9 @@ Router createSduiRouter({
         'error': 'Permissão negada: disciplinas.visualizar',
       });
     }
-    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
+    final departmentId = int.tryParse(
+      request.url.queryParameters['departmentId'] ?? '',
+    );
     final subjects = academic.listSubjects(
       departmentId: departmentId,
       status: request.url.queryParameters['status'],
@@ -865,10 +1605,12 @@ Router createSduiRouter({
     try {
       final subjectId = academic.createSubject(
         departmentId: int.tryParse(data['departmentId']?.toString() ?? '') ?? 1,
-        code: _stringValue(data, 'code') ?? _stringValue(data, 'subjectId') ?? '',
+        code:
+            _stringValue(data, 'code') ?? _stringValue(data, 'subjectId') ?? '',
         name: _stringValue(data, 'name') ?? '',
         description: _stringValue(data, 'description'),
-        workloadHours: int.tryParse(data['workloadHours']?.toString() ?? '') ?? 60,
+        workloadHours:
+            int.tryParse(data['workloadHours']?.toString() ?? '') ?? 60,
         status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
@@ -877,9 +1619,7 @@ Router createSduiRouter({
         'subjectId': subjectId.toString(),
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -900,9 +1640,15 @@ Router createSduiRouter({
         'error': 'Permissão negada: turmas.visualizar',
       });
     }
-    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
-    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
-    final academicPeriodId = int.tryParse(request.url.queryParameters['academicPeriodId'] ?? '');
+    final courseId = int.tryParse(
+      request.url.queryParameters['courseId'] ?? '',
+    );
+    final subjectId = int.tryParse(
+      request.url.queryParameters['subjectId'] ?? '',
+    );
+    final academicPeriodId = int.tryParse(
+      request.url.queryParameters['academicPeriodId'] ?? '',
+    );
     final classes = academic.listClasses(
       courseId: courseId,
       subjectId: subjectId,
@@ -941,10 +1687,13 @@ Router createSduiRouter({
       final classId = academic.createClass(
         courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 1,
         subjectId: int.tryParse(data['subjectId']?.toString() ?? '') ?? 1,
-        academicPeriodId: int.tryParse(data['academicPeriodId']?.toString() ?? '') ?? 1,
+        academicPeriodId:
+            int.tryParse(data['academicPeriodId']?.toString() ?? '') ?? 1,
         code: _stringValue(data, 'code') ?? _stringValue(data, 'classId') ?? '',
         location: _stringValue(data, 'location'),
-        scheduleDescription: _stringValue(data, 'scheduleDescription') ?? _stringValue(data, 'description'),
+        scheduleDescription:
+            _stringValue(data, 'scheduleDescription') ??
+            _stringValue(data, 'description'),
         status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
       return _jsonResponse(201, <String, dynamic>{
@@ -953,9 +1702,7 @@ Router createSduiRouter({
         'classId': classId.toString(),
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -978,7 +1725,8 @@ Router createSduiRouter({
         'error': 'Invalid or empty JSON object',
       });
     }
-    final studentUserId = int.tryParse(
+    final studentUserId =
+        int.tryParse(
           (data['studentUserId'] ?? data['userId'])?.toString() ?? '',
         ) ??
         identity.user.id;
@@ -1002,9 +1750,7 @@ Router createSduiRouter({
         'enrollmentId': enrollmentId.toString(),
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -1021,8 +1767,9 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
     }
-    final requestedUserId =
-        int.tryParse(request.url.queryParameters['studentUserId'] ?? '');
+    final requestedUserId = int.tryParse(
+      request.url.queryParameters['studentUserId'] ?? '',
+    );
     if (requestedUserId != null &&
         requestedUserId != identity.user.id &&
         !identity.user.can('usuarios.visualizar')) {
@@ -1044,8 +1791,10 @@ Router createSduiRouter({
 
   // Materials (expansão)
 
-
-  router.get('/api/v1/materials/<id>/tts/chunks', (Request request, String id) async {
+  router.get('/api/v1/materials/<id>/tts/chunks', (
+    Request request,
+    String id,
+  ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1061,10 +1810,13 @@ Router createSduiRouter({
     }
 
     // Try to get processed HTML from the latest processed version
-    final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+    final processedVersion = processedDocumentService
+        .findProcessedVersionOrNull(materialId);
     String html = '';
     if (processedVersion != null) {
-      final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+      final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(
+        processedVersion,
+      );
       html = enhanced ?? '';
     }
 
@@ -1082,7 +1834,10 @@ Router createSduiRouter({
   ///
   /// Sintetiza o `text` informado (ou o htmlContent do material, quando
   /// `text` não for fornecido) e retorna o áudio WAV.
-  router.get('/api/v1/materials/<id>/tts/audio', (Request request, String id) async {
+  router.get('/api/v1/materials/<id>/tts/audio', (
+    Request request,
+    String id,
+  ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1099,14 +1854,17 @@ Router createSduiRouter({
 
     final text = request.url.queryParameters['text'];
     final voice = request.url.queryParameters['voice'] ?? 'pt_BR-cadu-medium';
-    final rate = double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? 1.0;
+    final rate =
+        double.tryParse(request.url.queryParameters['rate'] ?? '1.0') ?? 1.0;
 
     // Try to get processed HTML from the latest processed version if no text provided
     String rawText = text?.trim() ?? '';
     if (rawText.isEmpty) {
-      final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+      final processedVersion = processedDocumentService
+          .findProcessedVersionOrNull(materialId);
       if (processedVersion != null) {
-        final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+        final enhanced = await processedDocumentService
+            .loadProcessedHtmlEnhanced(processedVersion);
         rawText = (enhanced ?? '').trim();
       }
     }
@@ -1117,7 +1875,11 @@ Router createSduiRouter({
     }
 
     try {
-      final wav = await ttsService.synthesizeChunk(rawText, voice: voice, rate: rate);
+      final wav = await ttsService.synthesizeChunk(
+        rawText,
+        voice: voice,
+        rate: rate,
+      );
       return Response(
         200,
         body: wav as List<int>,
@@ -1127,9 +1889,7 @@ Router createSduiRouter({
         },
       );
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.message,
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.message});
     } catch (e) {
       return _jsonResponse(500, <String, dynamic>{
         'error': 'Falha ao sintetizar áudio: $e',
@@ -1142,7 +1902,10 @@ Router createSduiRouter({
   /// Busca a versão `PROCESSADO_BOT` do material, carrega o HTML processado
   /// (cópia local primeiro, fetch remoto do Core como fallback) e o enriquece
   /// com o [MetaParser] para exibição acessível ao aluno.
-  router.get('/api/v1/materials/<id>/processed', (Request request, String id) async {
+  router.get('/api/v1/materials/<id>/processed', (
+    Request request,
+    String id,
+  ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1157,21 +1920,26 @@ Router createSduiRouter({
       });
     }
 
-    final processedVersion = processedDocumentService.findProcessedVersionOrNull(materialId);
+    final processedVersion = processedDocumentService
+        .findProcessedVersionOrNull(materialId);
     if (processedVersion == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Nenhuma versão processada encontrada para este material.',
       });
     }
 
-    final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(processedVersion);
+    final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(
+      processedVersion,
+    );
     if (enhanced == null) {
       return _jsonResponse(404, <String, dynamic>{
         'error': 'Documento processado não disponível.',
       });
     }
 
-    final meta = await processedDocumentService.loadProcessedMeta(processedVersion);
+    final meta = await processedDocumentService.loadProcessedMeta(
+      processedVersion,
+    );
 
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,
@@ -1198,7 +1966,10 @@ Router createSduiRouter({
   /// Dispara o processamento de um material no Core (bot-acess).
   ///
   /// Requer body com `documentId`, `filePath` e `mimeType`.
-  router.post('/api/v1/materials/<id>/process', (Request request, String id) async {
+  router.post('/api/v1/materials/<id>/process', (
+    Request request,
+    String id,
+  ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
@@ -1220,29 +1991,24 @@ Router createSduiRouter({
       });
     }
 
-    final documentId = _stringValue(data, 'documentId') ?? 'material_$materialId';
+    final documentId =
+        _stringValue(data, 'documentId') ?? 'material_$materialId';
     final filePath = _stringValue(data, 'filePath') ?? '';
-    final mimeType = _stringValue(data, 'mimeType') ?? 'application/octet-stream';
+    final mimeType =
+        _stringValue(data, 'mimeType') ?? 'application/octet-stream';
 
     final result = await botAcessService.dispatchJob(
       materialId: materialId,
       documentId: documentId,
       filePath: filePath,
       mimeType: mimeType,
-      metadata: {
-        'materialTitle': material.title,
-        'source': 'sdui',
-      },
+      metadata: {'materialTitle': material.title, 'source': 'sdui'},
     );
 
     final success = result['success'] as bool?;
     final statusCode = success == true ? 200 : 409;
     return _jsonResponse(statusCode, result);
   });
-
-
-
-
 
   // Accessibility requests
 
@@ -1270,7 +2036,10 @@ Router createSduiRouter({
 
     try {
       final requestId = reqNotif.createRequest(
-        materialId: (data['materialId'] as int?) ?? int.tryParse(data['materialId'].toString()) ?? 0,
+        materialId:
+            (data['materialId'] as int?) ??
+            int.tryParse(data['materialId'].toString()) ??
+            0,
         requesterUserId: identity?.user.id ?? 0,
         priority: _stringValue(data, 'priority') ?? 'NORMAL',
         specificNotes: _stringValue(data, 'description'),
@@ -1281,9 +2050,7 @@ Router createSduiRouter({
         'requestId': requestId.toString(),
       });
     } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': e.toString(),
-      });
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
     }
   });
 
@@ -1302,9 +2069,7 @@ Router createSduiRouter({
         'error': 'Permissão negada: solicitacoes.visualizar',
       });
     }
-    return _jsonResponse(200, <String, dynamic>{
-      'accessibilityRequests': [],
-    });
+    return _jsonResponse(200, <String, dynamic>{'accessibilityRequests': []});
   });
 
   // Webhooks
@@ -1365,658 +2130,917 @@ Router createSduiRouter({
     }
 
     return _jsonResponse(200, <String, dynamic>{
-        'success': true,
-        'externalJobId': externalJobId,
-        'status': status,
-        'jobId': result['jobId'],
-        'materialId': result['materialId'],
-        'versionId': result['versionId'],
-        'versionType': result['versionType'],
-        'message': result['message'],
-      });
+      'success': true,
+      'externalJobId': externalJobId,
+      'status': status,
+      'jobId': result['jobId'],
+      'materialId': result['materialId'],
+      'versionId': result['versionId'],
+      'versionType': result['versionType'],
+      'message': result['message'],
     });
+  });
 
-    // ==================== ADMIN ROUTES ====================
+  // ==================== ADMIN ROUTES ====================
 
-    // Institutions
-    router.get('/api/v1/admin/institutions', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('instituicoes.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
-      }
-      final isActiveStr = request.url.queryParameters['isActive'];
-      final isActive = isActiveStr == null ? null : isActiveStr == 'true';
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'institutions': admin.listInstitutions(isActive: isActive).map((i) => i.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/institutions', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('instituicoes.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: instituicoes.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final id = admin.createInstitution(
-        code: _stringValue(data, 'code') ?? '',
-        name: _stringValue(data, 'name') ?? '',
-        isActive: data['isActive'] as bool? ?? true,
-      );
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
-    });
-
-    // Campuses
-    router.get('/api/v1/admin/campuses', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('campuses.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
-      }
-      final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'campuses': admin.listCampuses(institutionId: institutionId).map((c) => c.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/campuses', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('campuses.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: campuses.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final id = admin.createCampus(
-        institutionId: int.tryParse(data['institutionId']?.toString() ?? '') ?? 1,
-        code: _stringValue(data, 'code') ?? '',
-        name: _stringValue(data, 'name') ?? '',
-        isActive: data['isActive'] as bool? ?? true,
-      );
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
-    });
-
-    // Departments
-    router.get('/api/v1/admin/departments', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('departamentos.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
-      }
-      final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'departments': admin.listDepartments(campusId: campusId).map((d) => d.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/departments', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('departamentos.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: departamentos.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final id = admin.createDepartment(
-        campusId: int.tryParse(data['campusId']?.toString() ?? '') ?? 1,
-        code: _stringValue(data, 'code') ?? '',
-        name: _stringValue(data, 'name') ?? '',
-        isActive: data['isActive'] as bool? ?? true,
-      );
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
-    });
-
-    // Academic Periods
-    router.get('/api/v1/admin/academic-periods', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('cursos.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
-      }
-      final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
-      return _jsonResponse(200, <String, dynamic>{'academicPeriods': academic.listPeriods(institutionId: institutionId).map((p) => p.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/academic-periods', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('cursos.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: cursos.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final id = academic.createPeriod(
-        institutionId: (data['institutionId'] as int?) ?? 1,
-        code: _stringValue(data, 'code') ?? '',
-        startDate: DateTime.tryParse(data['startDate']?.toString() ?? '') ?? DateTime.now(),
-        endDate: DateTime.tryParse(data['endDate']?.toString() ?? '') ?? DateTime.now().add(const Duration(days: 180)),
-        isActive: data['isActive'] as bool? ?? false,
-      );
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'id': id.toString()});
-    });
-
-    // Roles & Permissions
-    router.get('/api/v1/admin/roles', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'roles': admin.listRoles().map((r) => r.toJson()).toList()});
-    });
-
-    router.get('/api/v1/admin/permissions', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
-      }
-      final module = request.url.queryParameters['resource'] ??
-          request.url.queryParameters['module'];
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'permissions': admin.listPermissions(resource: module).map((p) => p.toJson()).toList()});
-    });
-
-    router.get('/api/v1/admin/role-permissions', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
-      }
-      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
-      if (roleId == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleId é obrigatório'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'permissions': admin.getPermissionsForRole(roleId)});
-    });
-
-    router.post('/api/v1/admin/role-permissions', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final roleId = (data['roleId'] as int?) ?? int.tryParse(data['roleId'].toString()) ?? 0;
-      final permissionId = (data['permissionId'] as int?) ?? int.tryParse(data['permissionId'].toString()) ?? 0;
-      if (roleId == 0 || permissionId == 0) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleId e permissionId são obrigatórios'});
-      }
-      admin.assignPermissionToRole(roleId, permissionId);
-      return _jsonResponse(200, <String, dynamic>{'success': true});
-    });
-
-    router.delete('/api/v1/admin/role-permissions', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.gerenciar'});
-      }
-      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
-      final permissionId = int.tryParse(request.url.queryParameters['permissionId'] ?? '');
-      if (roleId == null || permissionId == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'roleId e permissionId são obrigatórios'});
-      }
-      admin.removePermissionFromRole(roleId, permissionId);
-      return _jsonResponse(200, <String, dynamic>{'success': true});
-    });
-
-    // Users & User Roles
-    router.get('/api/v1/admin/users', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
-      }
-      final users = admin.listUsers(
-        status: request.url.queryParameters['status'],
-        query: request.url.queryParameters['q'],
-        institutionId: int.tryParse(request.url.queryParameters['institutionId'] ?? ''),
-        limit: int.tryParse(request.url.queryParameters['limit'] ?? '') ?? 200,
-        offset: int.tryParse(request.url.queryParameters['offset'] ?? '') ?? 0,
-      );
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'users': users.map((u) => u.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/users', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.criar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.criar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      try {
-        final userId = admin.createUser(
-          name: _stringValue(data, 'name') ?? '',
-          email: _stringValue(data, 'email') ?? '',
-          passwordHash: _stringValue(data, 'passwordHash') ?? 'hashed_password',
-          status: _stringValue(data, 'status') ?? 'ATIVO',
-          institutionId: int.tryParse(data['institutionId']?.toString() ?? ''),
-          campusId: int.tryParse(data['campusId']?.toString() ?? ''),
-          departmentId: int.tryParse(data['departmentId']?.toString() ?? ''),
-        );
-        // Assign roles if provided
-        final roleCodes = (data['roleCodes'] as List?)?.cast<String>() ?? [];
-        for (final code in roleCodes) {
-          final roleRows = db.db.select('SELECT id FROM roles WHERE code = ?', [code]);
-          if (roleRows.isNotEmpty) {
-            admin.assignRoleToUser(userId, roleRows.first['id'] as int);
-          }
-        }
-        return _jsonResponse(201, <String, dynamic>{'success': true, 'id': userId, 'userId': userId.toString()});
-      } catch (e) {
-        return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
-      }
-    });
-
-    router.get('/api/v1/admin/user-roles', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.visualizar'});
-      }
-      final targetUserId = int.tryParse(request.url.queryParameters['targetUserId'] ?? '');
-      if (targetUserId == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId é obrigatório'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'roles': admin.findUserById(targetUserId)?.roles ?? []});
-    });
-
-    router.post('/api/v1/admin/user-roles', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.editar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      final targetUserId = (data['targetUserId'] as int?) ?? int.tryParse(data['targetUserId'].toString()) ?? 0;
-      final roleId = (data['roleId'] as int?) ?? int.tryParse(data['roleId'].toString()) ?? 0;
-      if (targetUserId == 0 || roleId == 0) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleId são obrigatórios'});
-      }
-      admin.assignRoleToUser(targetUserId, roleId);
-      return _jsonResponse(200, <String, dynamic>{'success': true});
-    });
-
-    router.delete('/api/v1/admin/user-roles', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('usuarios.editar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: usuarios.editar'});
-      }
-      final targetUserId = int.tryParse(request.url.queryParameters['targetUserId'] ?? '');
-      final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
-      if (targetUserId == null || roleId == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'targetUserId e roleId são obrigatórios'});
-      }
-      admin.removeRoleFromUser(targetUserId, roleId);
-      return _jsonResponse(200, <String, dynamic>{'success': true});
-    });
-
-    // Audit Logs
-    router.get('/api/v1/admin/audit-logs', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      final limit = int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
-      final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'logs': audit.list(limit: limit, offset: offset)});
-    });
-
-    // Logs gerais (todos os logs de auditoria)
-    router.get('/api/v1/logs', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      return _jsonResponse(200, <String, dynamic>{
-        'logs': audit.list(limit: 1000),
-      });
-    });
-
-    // Export CSV de auditoria (LBI)
-    router.get('/api/v1/admin/auditoria.csv', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      final limit = int.tryParse(request.url.queryParameters['limit'] ?? '1000') ?? 1000;
-      final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
-      final logs = audit.list(limit: limit, offset: offset);
-      final buffer = StringBuffer('userId;action;timestamp;details\n');
-      for (final log in logs) {
-        final details = (log['details_json'] as String?) ?? '';
-        buffer.writeln(
-            '${log['userId'] ?? ''};${log['action'] ?? ''};${log['id'] ?? ''};$details');
-      }
-      final filename = 'relatorio_auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
-      return Response.ok(
-        buffer.toString(),
-        headers: <String, String>{
-          'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': 'attachment; filename="$filename"',
-        },
-      );
-    });
-
-    // Export CSV de materiais (reporte de acessibilidade/materiais)
-    router.get('/api/v1/admin/materiais.csv', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('materiais.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: materiais.visualizar'});
-      }
-      final allMaterials = materials.list();
-      final allSubjects = academic.listSubjects(limit: 1000);
-      final subjectsMap = <int, String>{};
-      for (final s in allSubjects) {
-        subjectsMap[s.id] = s.name;
-      }
-      final usersById = <int, String>{};
-      final allUsers = admin.listUsers(limit: 1000);
-      for (final u in allUsers) {
-        usersById[u.id] = u.name;
-      }
-      final versionsCount = <int, int>{};
-      for (final m in allMaterials) {
-        final vers = materials.versions(m.id);
-        versionsCount[m.id] = vers.length;
-      }
-      final buffer = StringBuffer('id;title;subject;category;teacher;status;total_versions;created_at\n');
-      for (final m in allMaterials) {
-        final id = m.id.toString();
-        final title = m.title.replaceAll(';', ' ');
-        final subjectName = subjectsMap[m.subjectId] ?? '';
-        final category = m.category;
-        final teacherName = usersById[m.teacherUserId] ?? '';
-        final status = m.currentStatus;
-        final totalVersions = versionsCount[m.id] ?? 0;
-        final createdAt = m.createdAt.toIso8601String();
-        buffer.writeln('$id;$title;$subjectName;$category;$teacherName;$status;$totalVersions;$createdAt');
-      }
-      final filename = 'relatorio_acessibilidade_materiais.csv';
-      return Response.ok(
-        buffer.toString(),
-        headers: <String, String>{
-          'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': 'attachment; filename="$filename"',
-        },
-      );
-    });
-
-    // Relatório de Conformidade Legal (LBI) - HTML
-    router.get('/api/v1/admin/conformidade-lbi.html', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      final allMaterials = materials.list();
-      final totalMaterials = allMaterials.length;
-      final approvedCount = allMaterials.where((m) => m.currentStatus == 'APROVADO' || m.currentStatus == 'PUBLICADO').length;
-      final allSubjects = academic.listSubjects(limit: 1000);
-      final totalSubjectsCovered = allSubjects.length;
-      final allRequests = reqNotif.listRequests(limit: 1000);
-      final totalRequests = allRequests.length;
-      final sampleMaterials = allMaterials
-          .where((m) => m.currentStatus == 'APROVADO' || m.currentStatus == 'PUBLICADO' || m.currentStatus == 'AGUARDANDO_REVISAO')
-          .take(20)
-          .toList();
-      final html = StringBuffer();
-      html.writeln('<html><head><title>Conformidade LBI</title></head><body>');
-      html.writeln('<h1>Relatório de Conformidade com a Lei Brasileira de Inclusão (LBI)</h1>');
-      html.writeln('<p>Data: ${DateTime.now().toIso8601String()}</p>');
-      html.writeln('<ul>');
-      html.writeln('<li>Total de materiais: $totalMaterials</li>');
-      html.writeln('<li>Materiais aprovados/publicados: $approvedCount</li>');
-      html.writeln('<li>Disciplinas cobertas: $totalSubjectsCovered</li>');
-      html.writeln('<li>Total de solicitações de acessibilidade: $totalRequests</li>');
-      html.writeln('</ul>');
-      html.writeln('<h2>Materiais em destaque</h2>');
-      html.writeln('<ul>');
-      for (final m in sampleMaterials) {
-        html.writeln('<li>${m.id} - ${m.title} (status: ${m.currentStatus})</li>');
-      }
-      html.writeln('</ul>');
-      html.writeln('</body></html>');
-      return _jsonResponse(200, <String, dynamic>{
-        'htmlReport': html.toString(),
-      });
-    });
-
-    // Processing Jobs (bot-acess monitoring)
-    router.get('/api/v1/admin/processing-jobs', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('processing_jobs.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: processing_jobs.gerenciar'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'jobs': monitoring.listRecentJobs()});
-    });
-
-    // Backups
-    router.get('/api/v1/admin/backups', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'backups': monitoring.listBackups().map((b) => b.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/backups', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('auditoria.visualizar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: auditoria.visualizar'});
-      }
-      // Trigger backup via monitoring service
-      final backup = await monitoring.createHotBackup(description: 'Manual backup', type: 'manual');
-      return _jsonResponse(201, <String, dynamic>{'success': true, 'message': 'Backup iniciado', 'backup': backup.toJson()});
-    });
-
-    // System Config
-    router.get('/api/v1/admin/system-config', (Request request) {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('configuracoes.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
-      }
-      return _jsonResponse(200, <String, dynamic>{'config': monitoring.listConfig().map((c) => c.toJson()).toList()});
-    });
-
-    router.post('/api/v1/admin/system-config', (Request request) async {
-      if (effectiveApiToken != null) {
-        final authToken = request.headers['authorization'];
-        if (authToken != 'Bearer $effectiveApiToken') {
-          return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-        }
-      }
-      final identity = AcessiliaContext.identityOf(request);
-      if (identity?.user.can('configuracoes.gerenciar') != true) {
-        return _jsonResponse(403, <String, dynamic>{'error': 'Permissão negada: configuracoes.gerenciar'});
-      }
-      final data = await _readJsonObject(request);
-      if (data == null) {
-        return _jsonResponse(400, <String, dynamic>{'error': 'Invalid or empty JSON object'});
-      }
-      // Update each config key
-      data.forEach((key, value) {
-        monitoring.setConfig(key.toString(), value.toString());
-      });
-      return _jsonResponse(200, <String, dynamic>{'success': true, 'config': monitoring.listConfig().map((c) => c.toJson()).toList()});
-    });
-
-    // ==================== ADMIN ROUTES END ====================
-
-    // Notifications stream
-
-    router.get('/api/v1/notifications/stream', (Request request) {
-    // SSE exige identidade autenticada (sessão/bearer) ou o token de
-    // serviço configurado; sem nenhum dos dois, não abrir o stream.
-    final hasServiceToken = effectiveApiToken != null &&
-        request.headers['authorization'] == 'Bearer $effectiveApiToken';
-    if (effectiveApiToken != null && !hasServiceToken) {
-      return _jsonResponse(401, <String, dynamic>{
-        'error': 'Não autorizado.',
+  // Institutions
+  router.get('/api/v1/admin/institutions', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('instituicoes.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: instituicoes.gerenciar',
       });
     }
-    if (!hasServiceToken &&
-        AcessiliaContext.identityOf(request) == null) {
-      return _jsonResponse(401, <String, dynamic>{
-        'error': 'Não autorizado.',
+    final isActiveStr = request.url.queryParameters['isActive'];
+    final isActive = isActiveStr == null ? null : isActiveStr == 'true';
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'institutions': admin
+          .listInstitutions(isActive: isActive)
+          .map((i) => i.toJson())
+          .toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/institutions', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('instituicoes.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: instituicoes.gerenciar',
       });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final id = admin.createInstitution(
+      code: _stringValue(data, 'code') ?? '',
+      name: _stringValue(data, 'name') ?? '',
+      isActive: data['isActive'] as bool? ?? true,
+      status: _stringValue(data, 'status'),
+      tradeName: _stringValue(data, 'tradeName'),
+      cnpj: _stringValue(data, 'cnpj'),
+    );
+    return _jsonResponse(201, <String, dynamic>{
+      'success': true,
+      'id': id.toString(),
+    });
+  });
+
+  // Campuses
+  router.get('/api/v1/admin/campuses', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('campuses.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: campuses.gerenciar',
+      });
+    }
+    final institutionId = int.tryParse(
+      request.url.queryParameters['institutionId'] ?? '',
+    );
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'campuses': admin
+          .listCampuses(institutionId: institutionId)
+          .map((c) => c.toJson())
+          .toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/campuses', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('campuses.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: campuses.gerenciar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final id = admin.createCampus(
+      institutionId: _intValue(data, 'institutionId') ?? 1,
+      code: _stringValue(data, 'code') ?? '',
+      name: _stringValue(data, 'name') ?? '',
+      city: _stringValue(data, 'city') ?? '',
+      state: _stringValue(data, 'state') ?? '',
+      isActive: data['isActive'] as bool? ?? true,
+      status: _stringValue(data, 'status'),
+    );
+    return _jsonResponse(201, <String, dynamic>{
+      'success': true,
+      'id': id.toString(),
+    });
+  });
+
+  // Departments
+  router.get('/api/v1/admin/departments', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('departamentos.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: departamentos.gerenciar',
+      });
+    }
+    final campusId = int.tryParse(
+      request.url.queryParameters['campusId'] ?? '',
+    );
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'departments': admin
+          .listDepartments(campusId: campusId)
+          .map((d) => d.toJson())
+          .toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/departments', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('departamentos.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: departamentos.gerenciar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final id = admin.createDepartment(
+      campusId: _intValue(data, 'campusId') ?? 1,
+      code: _stringValue(data, 'code') ?? '',
+      name: _stringValue(data, 'name') ?? '',
+      isActive: data['isActive'] as bool? ?? true,
+      status: _stringValue(data, 'status'),
+    );
+    return _jsonResponse(201, <String, dynamic>{
+      'success': true,
+      'id': id.toString(),
+    });
+  });
+
+  // Academic Periods
+  router.get('/api/v1/admin/academic-periods', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('cursos.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: cursos.gerenciar',
+      });
+    }
+    final institutionId = int.tryParse(
+      request.url.queryParameters['institutionId'] ?? '',
+    );
+    return _jsonResponse(200, <String, dynamic>{
+      'academicPeriods': academic
+          .listPeriods(institutionId: institutionId)
+          .map((p) => p.toJson())
+          .toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/academic-periods', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('cursos.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: cursos.gerenciar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final id = academic.createPeriod(
+      institutionId: _intValue(data, 'institutionId') ?? 1,
+      code: _stringValue(data, 'code') ?? '',
+      startDate:
+          DateTime.tryParse(data['startDate']?.toString() ?? '') ??
+          DateTime.now(),
+      endDate:
+          DateTime.tryParse(data['endDate']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(days: 180)),
+      isActive: data['isActive'] as bool? ?? false,
+    );
+    return _jsonResponse(201, <String, dynamic>{
+      'success': true,
+      'id': id.toString(),
+    });
+  });
+
+  // Roles & Permissions
+  router.get('/api/v1/admin/roles', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.gerenciar',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'roles': admin.listRoles().map((r) => r.toJson()).toList(),
+    });
+  });
+
+  router.get('/api/v1/admin/permissions', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.gerenciar',
+      });
+    }
+    final module =
+        request.url.queryParameters['resource'] ??
+        request.url.queryParameters['module'];
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'permissions': admin
+          .listPermissions(module: module)
+          .map((p) => p.toJson())
+          .toList(),
+    });
+  });
+
+  router.get('/api/v1/admin/role-permissions', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.gerenciar',
+      });
+    }
+    final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+    if (roleId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'roleId é obrigatório',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'permissions': admin.getPermissionsForRole(roleId),
+    });
+  });
+
+  router.post('/api/v1/admin/role-permissions', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.gerenciar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final roleId = _intValue(data, 'roleId') ?? 0;
+    final permissionId = _intValue(data, 'permissionId') ?? 0;
+    if (roleId == 0 || permissionId == 0) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'roleId e permissionId são obrigatórios',
+      });
+    }
+    admin.assignPermissionToRole(roleId, permissionId);
+    return _jsonResponse(200, <String, dynamic>{'success': true});
+  });
+
+  router.delete('/api/v1/admin/role-permissions', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.gerenciar',
+      });
+    }
+    final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+    final permissionId = int.tryParse(
+      request.url.queryParameters['permissionId'] ?? '',
+    );
+    if (roleId == null || permissionId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'roleId e permissionId são obrigatórios',
+      });
+    }
+    admin.removePermissionFromRole(roleId, permissionId);
+    return _jsonResponse(200, <String, dynamic>{'success': true});
+  });
+
+  // Users & User Roles
+  router.get('/api/v1/admin/users', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.visualizar',
+      });
+    }
+    final users = admin.listUsers(
+      status: request.url.queryParameters['status'],
+      query: request.url.queryParameters['q'],
+      limit: int.tryParse(request.url.queryParameters['limit'] ?? '') ?? 200,
+      offset: int.tryParse(request.url.queryParameters['offset'] ?? '') ?? 0,
+    );
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'users': users.map((u) => u.toJson()).toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/users', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.criar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.criar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    try {
+      // The admin form sends a plain `password`; hash it here instead
+      // of storing a placeholder. `passwordHash` stays accepted for
+      // API clients that pre-hash.
+      final plainPassword = _stringValue(data, 'password') ?? '';
+      final passwordHash =
+          _stringValue(data, 'passwordHash') ??
+          (plainPassword.isNotEmpty ? hasher.hash(plainPassword) : null);
+      if (passwordHash == null || passwordHash.isEmpty) {
+        return _jsonResponse(400, <String, dynamic>{
+          'error': 'Informe a senha do novo usuário.',
+        });
+      }
+      final userId = admin.createUser(
+        name: _stringValue(data, 'name') ?? '',
+        email: _stringValue(data, 'email') ?? '',
+        passwordHash: passwordHash,
+        status: _stringValue(data, 'status') ?? 'ACTIVE',
+      );
+      admin.setUserRoles(userId, _roleCodesValue(data));
+      return _jsonResponse(201, <String, dynamic>{
+        'success': true,
+        'id': userId,
+        'userId': userId.toString(),
+      });
+    } catch (e) {
+      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
+    }
+  });
+
+  router.get('/api/v1/admin/user-roles', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.visualizar',
+      });
+    }
+    final targetUserId = int.tryParse(
+      request.url.queryParameters['targetUserId'] ?? '',
+    );
+    if (targetUserId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'targetUserId é obrigatório',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'roles': admin.findUserById(targetUserId)?.roles ?? [],
+    });
+  });
+
+  router.post('/api/v1/admin/user-roles', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.editar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.editar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    final targetUserId = _intValue(data, 'targetUserId') ?? 0;
+    final roleId = _intValue(data, 'roleId') ?? 0;
+    if (targetUserId == 0 || roleId == 0) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'targetUserId e roleId são obrigatórios',
+      });
+    }
+    admin.assignRoleToUser(targetUserId, roleId);
+    return _jsonResponse(200, <String, dynamic>{'success': true});
+  });
+
+  router.delete('/api/v1/admin/user-roles', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('usuarios.editar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: usuarios.editar',
+      });
+    }
+    final targetUserId = int.tryParse(
+      request.url.queryParameters['targetUserId'] ?? '',
+    );
+    final roleId = int.tryParse(request.url.queryParameters['roleId'] ?? '');
+    if (targetUserId == null || roleId == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'targetUserId e roleId são obrigatórios',
+      });
+    }
+    admin.removeRoleFromUser(targetUserId, roleId);
+    return _jsonResponse(200, <String, dynamic>{'success': true});
+  });
+
+  // Audit Logs
+  router.get('/api/v1/admin/audit-logs', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '100') ?? 100;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'logs': audit.list(limit: limit, offset: offset),
+    });
+  });
+
+  // Logs gerais (todos os logs de auditoria)
+  router.get('/api/v1/logs', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'logs': audit.list(limit: 1000),
+    });
+  });
+
+  // Export CSV de auditoria (LBI)
+  router.get('/api/v1/admin/auditoria.csv', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '1000') ?? 1000;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final logs = audit.list(limit: limit, offset: offset);
+    final buffer = StringBuffer('userId;action;timestamp;details\n');
+    for (final log in logs) {
+      final details = (log['details_json'] as String?) ?? '';
+      buffer.writeln(
+        '${log['userId'] ?? ''};${log['action'] ?? ''};${log['id'] ?? ''};$details',
+      );
+    }
+    final filename =
+        'relatorio_auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+    return Response.ok(
+      buffer.toString(),
+      headers: <String, String>{
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="$filename"',
+      },
+    );
+  });
+
+  // Export CSV de materiais (reporte de acessibilidade/materiais)
+  router.get('/api/v1/admin/materiais.csv', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('materiais.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: materiais.visualizar',
+      });
+    }
+    final allMaterials = materials.list();
+    final allSubjects = academic.listSubjects(limit: 1000);
+    final subjectsMap = <int, String>{};
+    for (final s in allSubjects) {
+      subjectsMap[s.id] = s.name;
+    }
+    final usersById = <int, String>{};
+    final allUsers = admin.listUsers(limit: 1000);
+    for (final u in allUsers) {
+      usersById[u.id] = u.name;
+    }
+    final versionsCount = <int, int>{};
+    for (final m in allMaterials) {
+      final vers = materials.versions(m.id);
+      versionsCount[m.id] = vers.length;
+    }
+    final buffer = StringBuffer(
+      'id;title;subject;category;teacher;status;total_versions;created_at\n',
+    );
+    for (final m in allMaterials) {
+      final id = m.id.toString();
+      final title = m.title.replaceAll(';', ' ');
+      final subjectName = subjectsMap[m.subjectId] ?? '';
+      final category = m.category;
+      final teacherName = usersById[m.teacherUserId] ?? '';
+      final status = m.currentStatus;
+      final totalVersions = versionsCount[m.id] ?? 0;
+      final createdAt = m.createdAt.toIso8601String();
+      buffer.writeln(
+        '$id;$title;$subjectName;$category;$teacherName;$status;$totalVersions;$createdAt',
+      );
+    }
+    final filename = 'relatorio_acessibilidade_materiais.csv';
+    return Response.ok(
+      buffer.toString(),
+      headers: <String, String>{
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="$filename"',
+      },
+    );
+  });
+
+  // Relatório de Conformidade Legal (LBI) - HTML
+  router.get('/api/v1/admin/conformidade-lbi.html', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    final allMaterials = materials.list();
+    final totalMaterials = allMaterials.length;
+    final approvedCount = allMaterials
+        .where(
+          (m) =>
+              m.currentStatus == 'APROVADO' || m.currentStatus == 'PUBLICADO',
+        )
+        .length;
+    final allSubjects = academic.listSubjects(limit: 1000);
+    final totalSubjectsCovered = allSubjects.length;
+    final allRequests = reqNotif.listRequests(limit: 1000);
+    final totalRequests = allRequests.length;
+    final sampleMaterials = allMaterials
+        .where(
+          (m) =>
+              m.currentStatus == 'APROVADO' ||
+              m.currentStatus == 'PUBLICADO' ||
+              m.currentStatus == 'AGUARDANDO_REVISAO',
+        )
+        .take(20)
+        .toList();
+    final html = StringBuffer();
+    html.writeln('<html><head><title>Conformidade LBI</title></head><body>');
+    html.writeln(
+      '<h1>Relatório de Conformidade com a Lei Brasileira de Inclusão (LBI)</h1>',
+    );
+    html.writeln('<p>Data: ${DateTime.now().toIso8601String()}</p>');
+    html.writeln('<ul>');
+    html.writeln('<li>Total de materiais: $totalMaterials</li>');
+    html.writeln('<li>Materiais aprovados/publicados: $approvedCount</li>');
+    html.writeln('<li>Disciplinas cobertas: $totalSubjectsCovered</li>');
+    html.writeln(
+      '<li>Total de solicitações de acessibilidade: $totalRequests</li>',
+    );
+    html.writeln('</ul>');
+    html.writeln('<h2>Materiais em destaque</h2>');
+    html.writeln('<ul>');
+    for (final m in sampleMaterials) {
+      html.writeln(
+        '<li>${m.id} - ${m.title} (status: ${m.currentStatus})</li>',
+      );
+    }
+    html.writeln('</ul>');
+    html.writeln('</body></html>');
+    return _jsonResponse(200, <String, dynamic>{'htmlReport': html.toString()});
+  });
+
+  // Processing Jobs (bot-acess monitoring)
+  router.get('/api/v1/admin/processing-jobs', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('processing_jobs.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: processing_jobs.gerenciar',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'jobs': monitoring.listRecentJobs(),
+    });
+  });
+
+  // Backups
+  router.get('/api/v1/admin/backups', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'backups': monitoring.listBackups().map((b) => b.toJson()).toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/backups', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('auditoria.visualizar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: auditoria.visualizar',
+      });
+    }
+    // Trigger backup via monitoring service
+    final backup = await monitoring.createHotBackup(
+      description: 'Manual backup',
+      type: 'manual',
+    );
+    return _jsonResponse(201, <String, dynamic>{
+      'success': true,
+      'message': 'Backup iniciado',
+      'backup': backup.toJson(),
+    });
+  });
+
+  // System Config
+  router.get('/api/v1/admin/system-config', (Request request) {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('configuracoes.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: configuracoes.gerenciar',
+      });
+    }
+    return _jsonResponse(200, <String, dynamic>{
+      'config': monitoring.listConfig().map((c) => c.toJson()).toList(),
+    });
+  });
+
+  router.post('/api/v1/admin/system-config', (Request request) async {
+    if (effectiveApiToken != null) {
+      final authToken = request.headers['authorization'];
+      if (authToken != 'Bearer $effectiveApiToken') {
+        return _jsonResponse(401, <String, dynamic>{
+          'error': 'Não autorizado.',
+        });
+      }
+    }
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity?.user.can('configuracoes.gerenciar') != true) {
+      return _jsonResponse(403, <String, dynamic>{
+        'error': 'Permissão negada: configuracoes.gerenciar',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error': 'Invalid or empty JSON object',
+      });
+    }
+    // Update each config key
+    data.forEach((key, value) {
+      monitoring.setConfig(key.toString(), value.toString());
+    });
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'config': monitoring.listConfig().map((c) => c.toJson()).toList(),
+    });
+  });
+
+  // ==================== ADMIN ROUTES END ====================
+
+  // Notifications stream
+
+  router.get('/api/v1/notifications/stream', (Request request) {
+    // SSE exige identidade autenticada (sessão/bearer) ou o token de
+    // serviço configurado; sem nenhum dos dois, não abrir o stream.
+    final hasServiceToken =
+        effectiveApiToken != null &&
+        request.headers['authorization'] == 'Bearer $effectiveApiToken';
+    if (effectiveApiToken != null && !hasServiceToken) {
+      return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
+    }
+    if (!hasServiceToken && AcessiliaContext.identityOf(request) == null) {
+      return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
     }
 
     final controller = StreamController<List<int>>();
@@ -2068,10 +3092,10 @@ Router createSduiRouter({
 
   // Helper for unauthorized response
   Map<String, dynamic> unauthorizedResponse() => {
-        'success': false,
-        'error': 'unauthorized',
-        'message': 'Autenticação necessária.',
-      };
+    'success': false,
+    'error': 'unauthorized',
+    'message': 'Autenticação necessária.',
+  };
 
   // POST /api/v1/materials - Upload material (multipart/form-data)
   router.post('/api/v1/materials', (Request request) async {
@@ -2080,7 +3104,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.enviar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para enviar materiais'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para enviar materiais',
+      });
     }
     try {
       final result = await materialUpload.handleUpload(request, identity);
@@ -2102,9 +3130,17 @@ Router createSduiRouter({
         'version': result.version.toJson(),
       });
     } on UploadError catch (e) {
-      return _jsonResponse(e.statusCode, {'success': false, 'error': 'upload_error', 'message': e.message});
+      return _jsonResponse(e.statusCode, {
+        'success': false,
+        'error': 'upload_error',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao processar upload: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao processar upload: $e',
+      });
     }
   });
 
@@ -2115,14 +3151,24 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.visualizar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar materiais'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar materiais',
+      });
     }
     final status = request.url.queryParameters['status'];
-    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final subjectId = int.tryParse(
+      request.url.queryParameters['subjectId'] ?? '',
+    );
     final classId = int.tryParse(request.url.queryParameters['classId'] ?? '');
-    final teacherId = int.tryParse(request.url.queryParameters['teacherId'] ?? '');
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final teacherId = int.tryParse(
+      request.url.queryParameters['teacherId'] ?? '',
+    );
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final items = materials.list(
       status: status,
       subjectId: subjectId,
@@ -2135,11 +3181,13 @@ Router createSduiRouter({
       'success': true,
       // Aliases status/subject: cliente nativo e telas RFW leem esses nomes.
       'materials': items
-          .map((m) => <String, Object?>{
-                ...m.toJson(),
-                'status': m.currentStatus,
-                'subject': m.subjectName,
-              })
+          .map(
+            (m) => <String, Object?>{
+              ...m.toJson(),
+              'status': m.currentStatus,
+              'subject': m.subjectName,
+            },
+          )
           .toList(),
     });
   });
@@ -2152,7 +3200,11 @@ Router createSduiRouter({
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final check = materials.checkScope(
       materialId: materialId,
@@ -2161,7 +3213,11 @@ Router createSduiRouter({
       requirePublished: identity.user.roles.contains('ALUNO'),
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
     }
     final material = check.material!;
     return _jsonResponse(200, {
@@ -2190,7 +3246,11 @@ Router createSduiRouter({
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final check = materials.checkScope(
       materialId: materialId,
@@ -2199,7 +3259,11 @@ Router createSduiRouter({
       requirePublished: false,
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
     }
     final versions = materials.versions(materialId);
     return _jsonResponse(200, {
@@ -2217,12 +3281,20 @@ Router createSduiRouter({
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final v1 = int.tryParse(request.url.queryParameters['v1'] ?? '');
     final v2 = int.tryParse(request.url.queryParameters['v2'] ?? '');
     if (v1 == null || v2 == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'v1 e v2 são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'v1 e v2 são obrigatórios',
+      });
     }
     final check = materials.checkScope(
       materialId: materialId,
@@ -2231,7 +3303,11 @@ Router createSduiRouter({
       requirePublished: false,
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
     }
     // TODO: Implement actual diff logic
     return _jsonResponse(200, {
@@ -2244,28 +3320,48 @@ Router createSduiRouter({
   });
 
   // POST /api/v1/materials/<id>/alt-texts/<versionId> - Update alt-text
-  router.post('/api/v1/materials/<id>/alt-texts/<versionId>', (Request request, String id, String versionId) async {
+  router.post('/api/v1/materials/<id>/alt-texts/<versionId>', (
+    Request request,
+    String id,
+    String versionId,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.alt_texts')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar alt-texts'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar alt-texts',
+      });
     }
     final materialId = int.tryParse(id);
     final vid = int.tryParse(versionId);
     if (materialId == null || vid == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final altTextId = int.tryParse(data['altTextId']?.toString() ?? '');
     final humanAlt = data['humanReviewedAlt'] as String?;
     final status = data['status'] as String?;
     if (altTextId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'altTextId é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'altTextId é obrigatório',
+      });
     }
     materials.updateAltText(
       altTextId: altTextId,
@@ -2273,21 +3369,35 @@ Router createSduiRouter({
       status: status,
       reviewedByUserId: identity.user.id,
     );
-    return _jsonResponse(200, {'success': true, 'message': 'Alt-text atualizado'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Alt-text atualizado',
+    });
   });
 
   // POST /api/v1/materials/<id>/feedback - Add feedback
-  router.post('/api/v1/materials/<id>/feedback', (Request request, String id) async {
+  router.post('/api/v1/materials/<id>/feedback', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.roles.contains('ALUNO')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Apenas alunos podem enviar feedback'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Apenas alunos podem enviar feedback',
+      });
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final check = materials.checkScope(
       materialId: materialId,
@@ -2296,16 +3406,28 @@ Router createSduiRouter({
       requirePublished: true,
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final issueType = data['issueType'] as String?;
     final description = data['description'] as String?;
     if (issueType == null || description == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'issueType e description são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'issueType e description são obrigatórios',
+      });
     }
     final feedbackId = materials.addFeedback(
       materialId: materialId,
@@ -2324,28 +3446,50 @@ Router createSduiRouter({
   });
 
   // POST /api/v1/materials/feedbacks/<feedbackId>/status - Update feedback status
-  router.post('/api/v1/materials/feedbacks/<feedbackId>/status', (Request request, String feedbackId) async {
+  router.post('/api/v1/materials/feedbacks/<feedbackId>/status', (
+    Request request,
+    String feedbackId,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.feedbacks')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar feedbacks'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar feedbacks',
+      });
     }
     final fid = int.tryParse(feedbackId);
     if (fid == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final status = data['status'] as String?;
     if (status == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'status é obrigatório',
+      });
     }
     materials.updateFeedbackStatus(fid, status);
-    return _jsonResponse(200, {'success': true, 'message': 'Status do feedback atualizado'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Status do feedback atualizado',
+    });
   });
 
   // POST /api/v1/materials/bulk - Bulk actions on materials
@@ -2355,16 +3499,33 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('materiais.bulk')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para ações em lote'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para ações em lote',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
-    final materialIds = (data['materialIds'] as List?)?.map((e) => int.tryParse(e.toString()) ?? 0).where((e) => e > 0).toList() ?? [];
+    final materialIds =
+        (data['materialIds'] as List?)
+            ?.map((e) => int.tryParse(e.toString()) ?? 0)
+            .where((e) => e > 0)
+            .toList() ??
+        [];
     final action = data['action'] as String?;
     if (materialIds.isEmpty || action == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialIds e action são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'materialIds e action são obrigatórios',
+      });
     }
     final affected = materials.bulkAction(
       materialIds: materialIds,
@@ -2375,25 +3536,42 @@ Router createSduiRouter({
       userId: identity.user.id,
       action: 'MATERIAL_BULK_${action.toUpperCase()}',
       resource: 'material',
-      details: {'materialIds': materialIds, 'action': action, 'affected': affected},
+      details: {
+        'materialIds': materialIds,
+        'action': action,
+        'affected': affected,
+      },
     );
     return _jsonResponse(200, {'success': true, 'affected': affected});
   });
 
   // GET /api/v1/materials/<id>/download - Multi-format download
-  router.get('/api/v1/materials/<id>/download', (Request request, String id) async {
+  router.get('/api/v1/materials/<id>/download', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
-    final formatStr = request.url.queryParameters['format']?.toLowerCase() ?? 'html';
+    final formatStr =
+        request.url.queryParameters['format']?.toLowerCase() ?? 'html';
     final format = parseDownloadFormat(formatStr);
     if (format == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_format', 'message': 'Formato inválido. Use: html, txt, docx, pdf, pdf_ua, mp3, zip'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_format',
+        'message':
+            'Formato inválido. Use: html, txt, docx, pdf, pdf_ua, mp3, zip',
+      });
     }
     final check = materialDownload.checkDownloadScope(
       materialId: materialId,
@@ -2401,10 +3579,17 @@ Router createSduiRouter({
       format: format,
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': check.reason ?? 'Sem acesso a este material'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
     }
     try {
-      final (bytes, filename) = await materialDownload.generateDownload(materialId, format);
+      final (bytes, filename) = await materialDownload.generateDownload(
+        materialId,
+        format,
+      );
       return Response.ok(
         bytes,
         headers: {
@@ -2413,9 +3598,17 @@ Router createSduiRouter({
         },
       );
     } on UnsupportedError catch (e) {
-      return _jsonResponse(501, {'success': false, 'error': 'not_implemented', 'message': e.message});
+      return _jsonResponse(501, {
+        'success': false,
+        'error': 'not_implemented',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao gerar download: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao gerar download: $e',
+      });
     }
   });
 
@@ -2428,16 +3621,30 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para iniciar revisão'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para iniciar revisão',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
-    final materialVersionId = int.tryParse(data['materialVersionId']?.toString() ?? '');
+    final materialVersionId = int.tryParse(
+      data['materialVersionId']?.toString() ?? '',
+    );
     final notes = data['notes'] as String?;
     if (materialVersionId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialVersionId é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'materialVersionId é obrigatório',
+      });
     }
     try {
       final review = reviewService.startReview(
@@ -2447,39 +3654,75 @@ Router createSduiRouter({
       );
       return _jsonResponse(201, {'success': true, 'review': review.toJson()});
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message,
+      });
     } on StateError catch (e) {
-      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+      return _jsonResponse(409, {
+        'success': false,
+        'error': 'conflict',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao iniciar revisão: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao iniciar revisão: $e',
+      });
     }
   });
 
   // POST /api/v1/reviews/<id>/concluir - Conclude a review
-  router.post('/api/v1/reviews/<id>/concluir', (Request request, String id) async {
+  router.post('/api/v1/reviews/<id>/concluir', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para concluir revisão'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para concluir revisão',
+      });
     }
     final reviewId = int.tryParse(id);
     if (reviewId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final statusStr = data['status'] as String?;
     final notes = data['notes'] as String?;
     if (statusStr == null || notes == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status e notes são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'status e notes são obrigatórios',
+      });
     }
     final status = ReviewStatus.fromString(statusStr);
     if (status == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_status', 'message': 'Status inválido. Use: EM_ANDAMENTO, APROVADO, REPROVADO, CORRECAO_SOLICITADA'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_status',
+        'message':
+            'Status inválido. Use: EM_ANDAMENTO, APROVADO, REPROVADO, CORRECAO_SOLICITADA',
+      });
     }
     try {
       final review = reviewService.concludeReview(
@@ -2490,11 +3733,23 @@ Router createSduiRouter({
       );
       return _jsonResponse(200, {'success': true, 'review': review.toJson()});
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message,
+      });
     } on StateError catch (e) {
-      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+      return _jsonResponse(409, {
+        'success': false,
+        'error': 'conflict',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao concluir revisão: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao concluir revisão: $e',
+      });
     }
   });
 
@@ -2505,12 +3760,20 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.visualizar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar revisões'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar revisões',
+      });
     }
     final status = request.url.queryParameters['status'];
-    final reviewerId = int.tryParse(request.url.queryParameters['reviewerId'] ?? '');
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final reviewerId = int.tryParse(
+      request.url.queryParameters['reviewerId'] ?? '',
+    );
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final reviewsList = reviewService.listReviews(
       status: status,
       reviewerId: reviewerId,
@@ -2530,11 +3793,19 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.visualizar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar comentários'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar comentários',
+      });
     }
     final reviewId = int.tryParse(id);
     if (reviewId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final comments = reviewService.listComments(reviewId);
     return _jsonResponse(200, {
@@ -2544,27 +3815,46 @@ Router createSduiRouter({
   });
 
   // POST /api/v1/reviews/<id>/comentarios - Add comment to review
-  router.post('/api/v1/reviews/<id>/comentarios', (Request request, String id) async {
+  router.post('/api/v1/reviews/<id>/comentarios', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('revisoes.avaliar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para comentar revisão'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para comentar revisão',
+      });
     }
     final reviewId = int.tryParse(id);
     if (reviewId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final pageOrSection = data['pageOrSection'] as String?;
     final comment = data['comment'] as String?;
     final severity = data['severity'] as String? ?? 'OBSERVACAO';
     if (comment == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'comment é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'comment é obrigatório',
+      });
     }
     reviewService.addComment(
       reviewId: reviewId,
@@ -2573,7 +3863,10 @@ Router createSduiRouter({
       comment: comment,
       severity: severity,
     );
-    return _jsonResponse(201, {'success': true, 'message': 'Comentário adicionado'});
+    return _jsonResponse(201, {
+      'success': true,
+      'message': 'Comentário adicionado',
+    });
   });
 
   // ==================== PHASE 2: ACCESSIBILITY REQUESTS ROUTES ====================
@@ -2585,17 +3878,29 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.criar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para criar solicitações'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para criar solicitações',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final materialId = int.tryParse(data['materialId']?.toString() ?? '');
     final priority = data['priority'] as String? ?? 'NORMAL';
     final specificNotes = data['specificNotes'] as String?;
     if (materialId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialId é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'materialId é obrigatório',
+      });
     }
     try {
       final requestObj = reqNotifService.createRequest(
@@ -2604,11 +3909,22 @@ Router createSduiRouter({
         priority: priority,
         specificNotes: specificNotes,
       );
-      return _jsonResponse(201, {'success': true, 'request': requestObj.toJson()});
+      return _jsonResponse(201, {
+        'success': true,
+        'request': requestObj.toJson(),
+      });
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao criar solicitação: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao criar solicitação: $e',
+      });
     }
   });
 
@@ -2619,13 +3935,21 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.visualizar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para visualizar solicitações'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar solicitações',
+      });
     }
     final status = request.url.queryParameters['status'];
     final priority = request.url.queryParameters['priority'];
-    final requesterId = int.tryParse(request.url.queryParameters['requesterId'] ?? '');
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final requesterId = int.tryParse(
+      request.url.queryParameters['requesterId'] ?? '',
+    );
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final requests = reqNotifService.listRequests(
       status: status,
       priority: priority,
@@ -2640,33 +3964,55 @@ Router createSduiRouter({
   });
 
   // POST /api/v1/solicitacoes/<id>/status - Update request status
-  router.post('/api/v1/solicitacoes/<id>/status', (Request request, String id) async {
+  router.post('/api/v1/solicitacoes/<id>/status', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('solicitacoes.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar solicitações'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar solicitações',
+      });
     }
     final reqId = int.tryParse(id);
     if (reqId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_body', 'message': 'Corpo inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Corpo inválido',
+      });
     }
     final status = data['status'] as String?;
     final notes = data['notes'] as String?;
     if (status == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'status é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'status é obrigatório',
+      });
     }
     reqNotifService.updateRequestStatus(
       id: reqId,
       status: status,
       notes: notes,
     );
-    return _jsonResponse(200, {'success': true, 'message': 'Status da solicitação atualizado'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Status da solicitação atualizado',
+    });
   });
 
   // ==================== PHASE 2: NOTIFICATIONS ROUTES ====================
@@ -2678,8 +4024,10 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     final unreadOnly = request.url.queryParameters['unread'] == 'true';
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final notifications = reqNotifService.listNotifications(
       userId: identity.user.id,
       unreadOnly: unreadOnly,
@@ -2710,10 +4058,17 @@ Router createSduiRouter({
     }
     final notificationId = int.tryParse(id);
     if (notificationId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_id', 'message': 'ID inválido'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_id',
+        'message': 'ID inválido',
+      });
     }
     reqNotifService.markAsRead(notificationId);
-    return _jsonResponse(200, {'success': true, 'message': 'Marcada como lida'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Marcada como lida',
+    });
   });
 
   // POST /api/v1/notificacoes/ler-todas - Mark all as read
@@ -2723,7 +4078,10 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     reqNotifService.markAllAsRead(identity.user.id);
-    return _jsonResponse(200, {'success': true, 'message': 'Todas marcadas como lidas'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Todas marcadas como lidas',
+    });
   });
 
   // ==================== PHASE 3: ACADEMIC ROUTES ====================
@@ -2744,7 +4102,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('instituicoes.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar instituições'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar instituições',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -2755,7 +4117,8 @@ Router createSduiRouter({
       code: data['code'] as String,
       name: data['name'] as String,
       modality: data['modality'] as String? ?? 'PRESENCIAL',
-      durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? '8') ?? 8,
+      durationSemesters:
+          int.tryParse(data['durationSemesters']?.toString() ?? '8') ?? 8,
       status: data['status'] as String? ?? 'ACTIVE',
     );
     return _jsonResponse(201, {'success': true, 'id': id});
@@ -2767,7 +4130,9 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final campusId = int.tryParse(request.url.queryParameters['campusId'] ?? '');
+    final campusId = int.tryParse(
+      request.url.queryParameters['campusId'] ?? '',
+    );
     final departments = academic.listDepartments(campusId: campusId);
     return _jsonResponse(200, {'success': true, 'departments': departments});
   });
@@ -2785,19 +4150,29 @@ Router createSduiRouter({
     }
     final course = academic.findCourseById(courseId);
     if (course == null) {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Curso não encontrado'});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Curso não encontrado',
+      });
     }
     return _jsonResponse(200, {'success': true, 'course': course.toJson()});
   });
 
-
-  router.put('/api/v1/academic/courses/<id>', (Request request, String id) async {
+  router.put('/api/v1/academic/courses/<id>', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar cursos'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar cursos',
+      });
     }
     final courseId = int.tryParse(id);
     if (courseId == null) {
@@ -2812,7 +4187,9 @@ Router createSduiRouter({
       code: data['code'] as String?,
       name: data['name'] as String?,
       modality: data['modality'] as String?,
-      durationSemesters: int.tryParse(data['durationSemesters']?.toString() ?? ''),
+      durationSemesters: int.tryParse(
+        data['durationSemesters']?.toString() ?? '',
+      ),
       status: data['status'] as String?,
     );
     return _jsonResponse(200, {'success': true});
@@ -2824,7 +4201,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar cursos'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar cursos',
+      });
     }
     final courseId = int.tryParse(id);
     if (courseId == null) {
@@ -2836,20 +4217,26 @@ Router createSduiRouter({
 
   // Subjects
 
-
   // Curriculum Matrix
   router.get('/api/v1/academic/course-subjects', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
-    final subjectId = int.tryParse(request.url.queryParameters['subjectId'] ?? '');
+    final courseId = int.tryParse(
+      request.url.queryParameters['courseId'] ?? '',
+    );
+    final subjectId = int.tryParse(
+      request.url.queryParameters['subjectId'] ?? '',
+    );
     final items = academic.listCourseSubjects(
       courseId: courseId,
       subjectId: subjectId,
     );
-    return _jsonResponse(200, {'success': true, 'items': items.map((i) => i.toJson()).toList()});
+    return _jsonResponse(200, {
+      'success': true,
+      'items': items.map((i) => i.toJson()).toList(),
+    });
   });
 
   router.post('/api/v1/academic/course-subjects', (Request request) async {
@@ -2858,7 +4245,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar matriz curricular'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar matriz curricular',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -2867,7 +4258,8 @@ Router createSduiRouter({
     final id = academic.addCourseSubject(
       courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 0,
       subjectId: int.tryParse(data['subjectId']?.toString() ?? '') ?? 0,
-      recommendedSemester: int.tryParse(data['recommendedSemester']?.toString() ?? '1') ?? 1,
+      recommendedSemester:
+          int.tryParse(data['recommendedSemester']?.toString() ?? '1') ?? 1,
       isMandatory: data['isMandatory'] as bool? ?? true,
     );
     return _jsonResponse(201, {'success': true, 'id': id});
@@ -2879,14 +4271,19 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final institutionId = int.tryParse(
+      request.url.queryParameters['institutionId'] ?? '',
+    );
     final isActiveStr = request.url.queryParameters['isActive'];
     final isActive = isActiveStr == null ? null : isActiveStr == 'true';
     final periods = academic.listPeriods(
       institutionId: institutionId,
       isActive: isActive,
     );
-    return _jsonResponse(200, {'success': true, 'periods': periods.map((p) => p.toJson()).toList()});
+    return _jsonResponse(200, {
+      'success': true,
+      'periods': periods.map((p) => p.toJson()).toList(),
+    });
   });
 
   router.post('/api/v1/academic/periods', (Request request) async {
@@ -2895,7 +4292,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar períodos'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar períodos',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -2904,8 +4305,12 @@ Router createSduiRouter({
     final id = academic.createPeriod(
       institutionId: int.tryParse(data['institutionId']?.toString() ?? '') ?? 0,
       code: data['code'] as String,
-      startDate: DateTime.tryParse(data['startDate'] as String? ?? '') ?? DateTime.now(),
-      endDate: DateTime.tryParse(data['endDate'] as String? ?? '') ?? DateTime.now().add(const Duration(days: 180)),
+      startDate:
+          DateTime.tryParse(data['startDate'] as String? ?? '') ??
+          DateTime.now(),
+      endDate:
+          DateTime.tryParse(data['endDate'] as String? ?? '') ??
+          DateTime.now().add(const Duration(days: 180)),
       isActive: data['isActive'] as bool? ?? false,
     );
     return _jsonResponse(201, {'success': true, 'id': id});
@@ -2924,19 +4329,29 @@ Router createSduiRouter({
     }
     final detail = academic.getClassDetail(classId);
     if (detail == null) {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Turma não encontrada'});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Turma não encontrada',
+      });
     }
     return _jsonResponse(200, {'success': true, 'class': detail.toJson()});
   });
 
-
-  router.put('/api/v1/academic/classes/<id>', (Request request, String id) async {
+  router.put('/api/v1/academic/classes/<id>', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar turmas',
+      });
     }
     final classId = int.tryParse(id);
     if (classId == null) {
@@ -2962,7 +4377,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar turmas',
+      });
     }
     final classId = int.tryParse(id);
     if (classId == null) {
@@ -2973,13 +4392,20 @@ Router createSduiRouter({
   });
 
   // Class Teachers
-  router.post('/api/v1/academic/classes/<id>/teachers', (Request request, String id) async {
+  router.post('/api/v1/academic/classes/<id>/teachers', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar turmas',
+      });
     }
     final classId = int.tryParse(id);
     if (classId == null) {
@@ -2997,7 +4423,11 @@ Router createSduiRouter({
     return _jsonResponse(201, {'success': true});
   });
 
-  router.delete('/api/v1/academic/classes/<id>/teachers/<teacherId>', (Request request, String id, String teacherId) {
+  router.delete('/api/v1/academic/classes/<id>/teachers/<teacherId>', (
+    Request request,
+    String id,
+    String teacherId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3028,18 +4458,27 @@ Router createSduiRouter({
       return _jsonResponse(400, {'success': false, 'error': 'invalid_params'});
     }
     academic.unenrollStudent(classId, studentUserId);
-    return _jsonResponse(200, {'success': true, 'message': 'Matrícula removida'});
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Matrícula removida',
+    });
   });
 
-
   // Monitors
-  router.post('/api/v1/academic/classes/<id>/monitors', (Request request, String id) async {
+  router.post('/api/v1/academic/classes/<id>/monitors', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar turmas'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar turmas',
+      });
     }
     final classId = int.tryParse(id);
     if (classId == null) {
@@ -3063,14 +4502,20 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final departmentId = int.tryParse(request.url.queryParameters['departmentId'] ?? '');
-    final profiles = academic.listTeacherProfiles(
-      departmentId: departmentId,
+    final departmentId = int.tryParse(
+      request.url.queryParameters['departmentId'] ?? '',
     );
-    return _jsonResponse(200, {'success': true, 'profiles': profiles.map((p) => p.toJson()).toList()});
+    final profiles = academic.listTeacherProfiles(departmentId: departmentId);
+    return _jsonResponse(200, {
+      'success': true,
+      'profiles': profiles.map((p) => p.toJson()).toList(),
+    });
   });
 
-  router.get('/api/v1/academic/teacher-profiles/<userId>', (Request request, String userId) {
+  router.get('/api/v1/academic/teacher-profiles/<userId>', (
+    Request request,
+    String userId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3081,7 +4526,11 @@ Router createSduiRouter({
     }
     final profile = academic.getTeacherProfile(uid);
     if (profile == null) {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Perfil docente não encontrado'});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Perfil docente não encontrado',
+      });
     }
     return _jsonResponse(200, {'success': true, 'profile': profile.toJson()});
   });
@@ -3092,7 +4541,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar perfis'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar perfis',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -3113,11 +4566,14 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final courseId = int.tryParse(request.url.queryParameters['courseId'] ?? '');
-    final profiles = academic.listStudentProfiles(
-      courseId: courseId,
+    final courseId = int.tryParse(
+      request.url.queryParameters['courseId'] ?? '',
     );
-    return _jsonResponse(200, {'success': true, 'profiles': profiles.map((p) => p.toJson()).toList()});
+    final profiles = academic.listStudentProfiles(courseId: courseId);
+    return _jsonResponse(200, {
+      'success': true,
+      'profiles': profiles.map((p) => p.toJson()).toList(),
+    });
   });
 
   router.post('/api/v1/academic/student-profiles', (Request request) async {
@@ -3126,7 +4582,11 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!identity.user.can('cursos.gerenciar')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar perfis'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar perfis',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -3136,13 +4596,17 @@ Router createSduiRouter({
       userId: int.tryParse(data['userId']?.toString() ?? '') ?? 0,
       courseId: int.tryParse(data['courseId']?.toString() ?? '') ?? 0,
       entryPeriodId: int.tryParse(data['entryPeriodId']?.toString() ?? '') ?? 0,
-      currentSemester: int.tryParse(data['currentSemester']?.toString() ?? '1') ?? 1,
+      currentSemester:
+          int.tryParse(data['currentSemester']?.toString() ?? '1') ?? 1,
     );
     return _jsonResponse(201, {'success': true});
   });
 
   // Accessibility Preferences
-  router.get('/api/v1/academic/accessibility-preferences/<userId>', (Request request, String userId) {
+  router.get('/api/v1/academic/accessibility-preferences/<userId>', (
+    Request request,
+    String userId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3155,7 +4619,10 @@ Router createSduiRouter({
     return _jsonResponse(200, {'success': true, 'preferences': prefs});
   });
 
-  router.post('/api/v1/academic/accessibility-preferences/<userId>', (Request request, String userId) async {
+  router.post('/api/v1/academic/accessibility-preferences/<userId>', (
+    Request request,
+    String userId,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3181,8 +4648,10 @@ Router createSduiRouter({
 
   // Institutions (Admin)
 
-
-  router.put('/api/v1/admin/institutions/<id>', (Request request, String id) async {
+  router.put('/api/v1/admin/institutions/<id>', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3200,14 +4669,20 @@ Router createSduiRouter({
     }
     admin.updateInstitution(
       instId,
-      code: data['code'] as String?,
-      name: data['name'] as String?,
+      code: _stringValue(data, 'code'),
+      name: _stringValue(data, 'name'),
       isActive: data['isActive'] as bool?,
+      status: _stringValue(data, 'status'),
+      tradeName: _stringValue(data, 'tradeName'),
+      cnpj: _stringValue(data, 'cnpj'),
     );
     return _jsonResponse(200, {'success': true});
   });
 
-  router.delete('/api/v1/admin/institutions/<id>', (Request request, String id) {
+  router.delete('/api/v1/admin/institutions/<id>', (
+    Request request,
+    String id,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3224,7 +4699,6 @@ Router createSduiRouter({
   });
 
   // Campuses (Admin)
-
 
   router.put('/api/v1/admin/campuses/<id>', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
@@ -3244,9 +4718,13 @@ Router createSduiRouter({
     }
     admin.updateCampus(
       campusId,
-      code: data['code'] as String?,
-      name: data['name'] as String?,
+      institutionId: _intValue(data, 'institutionId'),
+      code: _stringValue(data, 'code'),
+      name: _stringValue(data, 'name'),
+      city: _stringValue(data, 'city'),
+      state: _stringValue(data, 'state'),
       isActive: data['isActive'] as bool?,
+      status: _stringValue(data, 'status'),
     );
     return _jsonResponse(200, {'success': true});
   });
@@ -3266,8 +4744,10 @@ Router createSduiRouter({
 
   // Departments (Admin)
 
-
-  router.put('/api/v1/admin/departments/<id>', (Request request, String id) async {
+  router.put('/api/v1/admin/departments/<id>', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3285,8 +4765,42 @@ Router createSduiRouter({
     }
     admin.updateDepartment(
       deptId,
-      code: data['code'] as String?,
-      name: data['name'] as String?,
+      campusId: _intValue(data, 'campusId'),
+      code: _stringValue(data, 'code'),
+      name: _stringValue(data, 'name'),
+      isActive: data['isActive'] as bool?,
+      status: _stringValue(data, 'status'),
+    );
+    return _jsonResponse(200, {'success': true});
+  });
+
+  // Academic Periods (Admin) — the edit form submits here via PUT;
+  // only POST existed before, so editing a period could never save.
+  router.put('/api/v1/admin/academic-periods/<id>', (
+    Request request,
+    String id,
+  ) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!admin.hasPermission(identity.user.id, 'cursos.gerenciar')) {
+      return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
+    }
+    final periodId = int.tryParse(id);
+    if (periodId == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    academic.updatePeriod(
+      periodId,
+      institutionId: _intValue(data, 'institutionId'),
+      code: _stringValue(data, 'code'),
+      startDate: DateTime.tryParse(_stringValue(data, 'startDate') ?? ''),
+      endDate: DateTime.tryParse(_stringValue(data, 'endDate') ?? ''),
       isActive: data['isActive'] as bool?,
     );
     return _jsonResponse(200, {'success': true});
@@ -3319,10 +4833,19 @@ Router createSduiRouter({
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
+    final code = _stringValue(data, 'code')?.trim() ?? '';
+    final name = _stringValue(data, 'name')?.trim() ?? '';
+    if (code.isEmpty || name.isEmpty) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'code e name são obrigatórios',
+      });
+    }
     final id = admin.createRole(
-      code: data['code'] as String,
-      name: data['name'] as String,
-      description: data['description'] as String? ?? '',
+      code: code,
+      name: name,
+      description: _stringValue(data, 'description') ?? '',
       isSystem: data['isSystem'] as bool? ?? false,
     );
     return _jsonResponse(201, {'success': true, 'id': id});
@@ -3346,9 +4869,10 @@ Router createSduiRouter({
     }
     admin.updateRole(
       roleId,
-      code: data['code'] as String?,
-      name: data['name'] as String?,
-      description: data['description'] as String?,
+      code: _stringValue(data, 'code'),
+      name: _stringValue(data, 'name'),
+      description: _stringValue(data, 'description'),
+      isSystem: data['isSystem'] as bool?,
     );
     return _jsonResponse(200, {'success': true});
   });
@@ -3369,10 +4893,13 @@ Router createSduiRouter({
       admin.deleteRole(roleId);
       return _jsonResponse(200, {'success': true});
     } on StateError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'conflict', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'conflict',
+        'message': e.message,
+      });
     }
   });
-
 
   router.post('/api/v1/admin/permissions', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
@@ -3386,17 +4913,34 @@ Router createSduiRouter({
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
+    final code = _stringValue(data, 'code')?.trim() ?? '';
+    final name = _stringValue(data, 'name')?.trim() ?? '';
+    if (code.isEmpty || name.isEmpty) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'code e name são obrigatórios',
+      });
+    }
+    // Schema groups by `module`; accept the old `resource` name and
+    // fall back to the code prefix ("usuarios.criar" -> "usuarios").
+    final module =
+        _stringValue(data, 'module') ??
+        _stringValue(data, 'resource') ??
+        code.split('.').first;
     final id = admin.createPermission(
-      code: data['code'] as String,
-      name: data['name'] as String,
-      description: data['description'] as String? ?? '',
-      resource: data['resource'] as String,
-      action: data['action'] as String,
+      code: code,
+      name: name,
+      description: _stringValue(data, 'description') ?? '',
+      module: module,
     );
     return _jsonResponse(201, {'success': true, 'id': id});
   });
 
-  router.put('/api/v1/admin/permissions/<id>', (Request request, String id) async {
+  router.put('/api/v1/admin/permissions/<id>', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3414,9 +4958,10 @@ Router createSduiRouter({
     }
     admin.updatePermission(
       permId,
-      code: data['code'] as String?,
-      name: data['name'] as String?,
-      description: data['description'] as String?,
+      code: _stringValue(data, 'code'),
+      name: _stringValue(data, 'name'),
+      description: _stringValue(data, 'description'),
+      module: _stringValue(data, 'module') ?? _stringValue(data, 'resource'),
     );
     return _jsonResponse(200, {'success': true});
   });
@@ -3435,7 +4980,11 @@ Router createSduiRouter({
   });
 
   // Role Permissions assignment
-  router.post('/api/v1/admin/roles/<roleId>/permissions/<permId>', (Request request, String roleId, String permId) {
+  router.post('/api/v1/admin/roles/<roleId>/permissions/<permId>', (
+    Request request,
+    String roleId,
+    String permId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3452,7 +5001,11 @@ Router createSduiRouter({
     return _jsonResponse(200, {'success': true});
   });
 
-  router.delete('/api/v1/admin/roles/<roleId>/permissions/<permId>', (Request request, String roleId, String permId) {
+  router.delete('/api/v1/admin/roles/<roleId>/permissions/<permId>', (
+    Request request,
+    String roleId,
+    String permId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3485,11 +5038,14 @@ Router createSduiRouter({
     }
     final user = admin.findUserById(uid);
     if (user == null) {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Usuário não encontrado'});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Usuário não encontrado',
+      });
     }
     return _jsonResponse(200, {'success': true, 'user': user.toJson()});
   });
-
 
   router.put('/api/v1/admin/users/<id>', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
@@ -3507,15 +5063,30 @@ Router createSduiRouter({
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
-    admin.updateUser(
-      uid,
-      name: data['name'] as String?,
-      email: data['email'] as String?,
-      status: data['status'] as String?,
-      institutionId: int.tryParse(data['institutionId']?.toString() ?? ''),
-      campusId: int.tryParse(data['campusId']?.toString() ?? ''),
-      departmentId: int.tryParse(data['departmentId']?.toString() ?? ''),
-    );
+    try {
+      admin.updateUser(
+        uid,
+        name: _stringValue(data, 'name'),
+        email: _stringValue(data, 'email'),
+        status: _stringValue(data, 'status'),
+      );
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message,
+      });
+    }
+    // Optional new password from the edit form (blank = keep current).
+    final plainPassword = _stringValue(data, 'password') ?? '';
+    if (plainPassword.isNotEmpty) {
+      admin.resetUserPassword(uid, hasher.hash(plainPassword));
+    }
+    // Role codes from the form (comma-separated string or list)
+    // replace the user's roles when the field is present.
+    if (data.containsKey('roleCodes')) {
+      admin.setUserRoles(uid, _roleCodesValue(data));
+    }
     return _jsonResponse(200, {'success': true});
   });
 
@@ -3535,11 +5106,18 @@ Router createSduiRouter({
       admin.deleteUser(uid);
       return _jsonResponse(200, {'success': true});
     } on StateError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'conflict', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'conflict',
+        'message': e.message,
+      });
     }
   });
 
-  router.post('/api/v1/admin/users/<id>/reset-password', (Request request, String id) async {
+  router.post('/api/v1/admin/users/<id>/reset-password', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3555,16 +5133,27 @@ Router createSduiRouter({
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
-    final newHash = data['passwordHash'] as String?;
+    final plainPassword = _stringValue(data, 'password') ?? '';
+    final newHash =
+        _stringValue(data, 'passwordHash') ??
+        (plainPassword.isNotEmpty ? hasher.hash(plainPassword) : null);
     if (newHash == null || newHash.isEmpty) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'passwordHash é obrigatório'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'password é obrigatório',
+      });
     }
     admin.resetUserPassword(uid, newHash);
     return _jsonResponse(200, {'success': true});
   });
 
   // User Roles assignment
-  router.post('/api/v1/admin/users/<userId>/roles/<roleId>', (Request request, String userId, String roleId) {
+  router.post('/api/v1/admin/users/<userId>/roles/<roleId>', (
+    Request request,
+    String userId,
+    String roleId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3581,7 +5170,11 @@ Router createSduiRouter({
     return _jsonResponse(200, {'success': true});
   });
 
-  router.delete('/api/v1/admin/users/<userId>/roles/<roleId>', (Request request, String userId, String roleId) {
+  router.delete('/api/v1/admin/users/<userId>/roles/<roleId>', (
+    Request request,
+    String userId,
+    String roleId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3599,7 +5192,10 @@ Router createSduiRouter({
   });
 
   // User permissions check
-  router.get('/api/v1/admin/users/<userId>/permissions', (Request request, String userId) {
+  router.get('/api/v1/admin/users/<userId>/permissions', (
+    Request request,
+    String userId,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3615,7 +5211,6 @@ Router createSduiRouter({
     return _jsonResponse(200, {'success': true, 'permissions': perms});
   });
 
-
   // ==================== PHASE 3: CERTIFICATE ROUTES ====================
 
   // Generate certificate for approved material version
@@ -3625,18 +5220,29 @@ Router createSduiRouter({
       return _jsonResponse(401, unauthorizedResponse());
     }
     if (!admin.hasPermission(identity.user.id, 'certificate_manage')) {
-      return _jsonResponse(403, {'success': false, 'error': 'forbidden', 'message': 'Sem permissão para gerenciar certificados'});
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar certificados',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
     final materialId = int.tryParse(data['materialId']?.toString() ?? '');
-    final materialVersionId = int.tryParse(data['materialVersionId']?.toString() ?? '');
+    final materialVersionId = int.tryParse(
+      data['materialVersionId']?.toString() ?? '',
+    );
     final reviewId = int.tryParse(data['reviewId']?.toString() ?? '');
-    final validityDays = int.tryParse(data['validityDays']?.toString() ?? '365') ?? 365;
+    final validityDays =
+        int.tryParse(data['validityDays']?.toString() ?? '365') ?? 365;
     if (materialId == null || materialVersionId == null || reviewId == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'materialId, materialVersionId e reviewId são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'materialId, materialVersionId e reviewId são obrigatórios',
+      });
     }
     try {
       final cert = await certificateService.generateCertificate(
@@ -3646,18 +5252,36 @@ Router createSduiRouter({
         reviewerUserId: identity.user.id,
         validityDays: validityDays,
       );
-      return _jsonResponse(201, {'success': true, 'certificate': cert.toJson()});
+      return _jsonResponse(201, {
+        'success': true,
+        'certificate': cert.toJson(),
+      });
     } on ArgumentError catch (e) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': e.message});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message,
+      });
     } on StateError catch (e) {
-      return _jsonResponse(409, {'success': false, 'error': 'conflict', 'message': e.message});
+      return _jsonResponse(409, {
+        'success': false,
+        'error': 'conflict',
+        'message': e.message,
+      });
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao gerar certificado: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao gerar certificado: $e',
+      });
     }
   });
 
   // Validate certificate by hash (public endpoint)
-  router.get('/api/v1/certificates/validate/<hash>', (Request request, String hash) {
+  router.get('/api/v1/certificates/validate/<hash>', (
+    Request request,
+    String hash,
+  ) {
     final result = certificateService.validateCertificate(hash);
     final isValid = result['valid'] as bool? ?? false;
     return _jsonResponse(isValid ? 200 : 404, result);
@@ -3667,7 +5291,11 @@ Router createSduiRouter({
   router.get('/certificados/<hash>', (Request request, String hash) {
     final data = certificateService.getCertificatePageData(hash);
     if (data.isEmpty) {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': 'Certificado não encontrado'});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Certificado não encontrado',
+      });
     }
     return _jsonResponse(200, {'success': true, ...data});
   });
@@ -3681,17 +5309,24 @@ Router createSduiRouter({
     if (!admin.hasPermission(identity.user.id, 'certificate_access')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
-    final materialId = int.tryParse(request.url.queryParameters['materialId'] ?? '');
+    final materialId = int.tryParse(
+      request.url.queryParameters['materialId'] ?? '',
+    );
     final status = request.url.queryParameters['status'];
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final certs = certificates.listCertificates(
       materialId: materialId,
       status: status,
       limit: limit,
       offset: offset,
     );
-    return _jsonResponse(200, {'success': true, 'certificates': certs.map((c) => c.toJson()).toList()});
+    return _jsonResponse(200, {
+      'success': true,
+      'certificates': certs.map((c) => c.toJson()).toList(),
+    });
   });
 
   // Certificate stats
@@ -3705,7 +5340,10 @@ Router createSduiRouter({
   });
 
   // Revoke certificate
-  router.post('/api/v1/certificates/<id>/revoke', (Request request, String id) async {
+  router.post('/api/v1/certificates/<id>/revoke', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3724,7 +5362,10 @@ Router createSduiRouter({
   });
 
   // Renew certificate
-  router.post('/api/v1/certificates/<id>/renew', (Request request, String id) async {
+  router.post('/api/v1/certificates/<id>/renew', (
+    Request request,
+    String id,
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3737,7 +5378,8 @@ Router createSduiRouter({
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
     }
     final data = await _readJsonObject(request);
-    final additionalDays = int.tryParse(data?['additionalDays']?.toString() ?? '365') ?? 365;
+    final additionalDays =
+        int.tryParse(data?['additionalDays']?.toString() ?? '365') ?? 365;
     certificateService.renewCertificate(certId, additionalDays);
     return _jsonResponse(200, {'success': true});
   });
@@ -3755,7 +5397,10 @@ Router createSduiRouter({
     }
     final coreUrl = Platform.environment['BOT_ACESS_API_URL'] ?? '';
     final coreApiKey = Platform.environment['BOT_ACESS_API_KEY'];
-    final health = await monitoring.getFullHealthStatus(coreUrl: coreUrl, coreApiKey: coreApiKey);
+    final health = await monitoring.getFullHealthStatus(
+      coreUrl: coreUrl,
+      coreApiKey: coreApiKey,
+    );
     final isHealthy = health['healthy'] as bool? ?? false;
     return _jsonResponse(isHealthy ? 200 : 503, {'success': true, ...health});
   });
@@ -3786,10 +5431,15 @@ Router createSduiRouter({
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    final limit = int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
-    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
+    final offset =
+        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     final backups = monitoring.listBackups(limit: limit, offset: offset);
-    return _jsonResponse(200, {'success': true, 'backups': backups.map((b) => b.toJson()).toList()});
+    return _jsonResponse(200, {
+      'success': true,
+      'backups': backups.map((b) => b.toJson()).toList(),
+    });
   });
 
   // Create hot backup
@@ -3810,17 +5460,31 @@ Router createSduiRouter({
         type: type,
       );
       if (result.success) {
-        return _jsonResponse(201, {'success': true, 'backup': result.backup!.toJson()});
+        return _jsonResponse(201, {
+          'success': true,
+          'backup': result.backup!.toJson(),
+        });
       } else {
-        return _jsonResponse(500, {'success': false, 'error': 'backup_failed', 'message': result.error});
+        return _jsonResponse(500, {
+          'success': false,
+          'error': 'backup_failed',
+          'message': result.error,
+        });
       }
     } catch (e) {
-      return _jsonResponse(500, {'success': false, 'error': 'internal_error', 'message': 'Erro ao criar backup: $e'});
+      return _jsonResponse(500, {
+        'success': false,
+        'error': 'internal_error',
+        'message': 'Erro ao criar backup: $e',
+      });
     }
   });
 
   // Delete backup
-  router.delete('/api/v1/monitoring/backups/<id>', (Request request, String id) {
+  router.delete('/api/v1/monitoring/backups/<id>', (
+    Request request,
+    String id,
+  ) {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -3833,7 +5497,11 @@ Router createSduiRouter({
     if (result.success) {
       return _jsonResponse(200, {'success': true});
     } else {
-      return _jsonResponse(404, {'success': false, 'error': 'not_found', 'message': result.error});
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': result.error,
+      });
     }
   });
 
@@ -3857,7 +5525,10 @@ Router createSduiRouter({
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
     final config = monitoring.listConfig();
-    return _jsonResponse(200, {'success': true, 'config': config.map((c) => c.toJson()).toList()});
+    return _jsonResponse(200, {
+      'success': true,
+      'config': config.map((c) => c.toJson()).toList(),
+    });
   });
 
   router.post('/api/v1/monitoring/config', (Request request) async {
@@ -3876,7 +5547,11 @@ Router createSduiRouter({
     final value = data['value'] as String?;
     final description = data['description'] as String?;
     if (key == null || value == null) {
-      return _jsonResponse(400, {'success': false, 'error': 'invalid_params', 'message': 'key e value são obrigatórios'});
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'key e value são obrigatórios',
+      });
     }
     monitoring.setConfig(key, value, description: description);
     return _jsonResponse(200, {'success': true});
@@ -3896,7 +5571,8 @@ Router createSduiRouter({
     final from = DateTime.tryParse(request.url.queryParameters['from'] ?? '');
     final to = DateTime.tryParse(request.url.queryParameters['to'] ?? '');
     final csv = reportService.generateAuditCsv(from: from, to: to);
-    final filename = 'auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+    final filename =
+        'auditoria_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
     return Response.ok(
       csv,
       headers: <String, String>{
@@ -3916,7 +5592,8 @@ Router createSduiRouter({
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
     final csv = reportService.generateMaterialsCsv();
-    final filename = 'materiais_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
+    final filename =
+        'materiais_${DateTime.now().toIso8601String().substring(0, 10)}.csv';
     return Response.ok(
       csv,
       headers: <String, String>{
@@ -3937,7 +5614,9 @@ Router createSduiRouter({
     }
     final from = DateTime.tryParse(request.url.queryParameters['from'] ?? '');
     final to = DateTime.tryParse(request.url.queryParameters['to'] ?? '');
-    final institutionId = int.tryParse(request.url.queryParameters['institutionId'] ?? '');
+    final institutionId = int.tryParse(
+      request.url.queryParameters['institutionId'] ?? '',
+    );
     final html = reportService.generateLbiComplianceHtml(
       periodStart: from,
       periodEnd: to,
@@ -3964,10 +5643,13 @@ Router createSduiRouter({
   });
 
   // Swagger UI em /docs
-  router.get('/docs', SwaggerUI.fromFile(
-    File('lib/src/data/openapi.json'),
-    title: 'Acessília SDUI API',
-  ).call);
+  router.get(
+    '/docs',
+    SwaggerUI.fromFile(
+      File('lib/src/data/openapi.json'),
+      title: 'Acessília SDUI API',
+    ).call,
+  );
 
   return router;
 }

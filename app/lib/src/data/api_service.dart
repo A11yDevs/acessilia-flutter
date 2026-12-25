@@ -90,33 +90,48 @@ class UserMe {
       );
 }
 
-/// Preferências de acessibilidade do usuário.
-class AccessibilityPreferences {
-  const AccessibilityPreferences({
+/// Preferências de acessibilidade como trafegam na API
+/// (`/api/v1/usuarios/preferencias`).
+///
+/// Não confundir com `AccessibilityPreferences` de
+/// `presentation/accessibility_preferences.dart` (estado aplicado em
+/// tempo real na interface): os dois nomes iguais tornavam os imports
+/// ambíguos em `main.dart`/`rfw_screen_page.dart`.
+class ApiAccessibilityPreferences {
+  const ApiAccessibilityPreferences({
     this.contrastMode = 'normal',
     this.fontSize = 16,
     this.dyslexiaFont = false,
+    this.readingRuler = false,
     this.preferredDownloadFormat = 'HTML',
   });
 
+  /// 'normal' ou 'high' (derivado do interruptor `highContrast` da tela).
   final String contrastMode;
   final int fontSize;
   final bool dyslexiaFont;
+  final bool readingRuler;
   final String preferredDownloadFormat;
 
-  factory AccessibilityPreferences.fromJson(Map<String, dynamic> json) =>
-      AccessibilityPreferences(
-        contrastMode: json['contrastMode'] as String? ?? 'normal',
+  bool get highContrast => contrastMode == 'high';
+
+  factory ApiAccessibilityPreferences.fromJson(Map<String, dynamic> json) =>
+      ApiAccessibilityPreferences(
+        contrastMode: json['contrastMode'] as String? ??
+            (json['highContrast'] == true ? 'high' : 'normal'),
         fontSize: (json['fontSize'] as num?)?.toInt() ?? 16,
         dyslexiaFont: json['dyslexiaFont'] as bool? ?? false,
+        readingRuler: json['readingRuler'] as bool? ?? false,
         preferredDownloadFormat:
             json['preferredDownloadFormat'] as String? ?? 'HTML',
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'contrastMode': contrastMode,
+    'highContrast': highContrast,
     'fontSize': fontSize,
     'dyslexiaFont': dyslexiaFont,
+    'readingRuler': readingRuler,
     'preferredDownloadFormat': preferredDownloadFormat,
   };
 }
@@ -212,7 +227,11 @@ class ApiService {
         _httpClient = httpClient ?? http.Client(),
         _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
-  static const _tokenKey = 'acessilia_api_token';
+  /// Chave do token de sessão no SharedPreferences. Compartilhada com
+  /// o RfwRepository, que precisa mandar o mesmo Bearer ao buscar
+  /// telas SDUI protegidas.
+  static const tokenPrefsKey = 'acessilia_api_token';
+  static const _tokenKey = tokenPrefsKey;
   static const _userIdKey = 'acessilia_user_id';
 
   final String baseUrl;
@@ -337,7 +356,7 @@ class ApiService {
   }
 
   /// Retorna as preferências de acessibilidade do usuário.
-  Future<AccessibilityPreferences> getPreferences(
+  Future<ApiAccessibilityPreferences> getPreferences(
     String userId, {
     String? token,
   }) async {
@@ -354,7 +373,7 @@ class ApiService {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return AccessibilityPreferences.fromJson(data);
+      return ApiAccessibilityPreferences.fromJson(data);
     }
 
     final error = _extractError(response.body);
@@ -366,9 +385,9 @@ class ApiService {
   }
 
   /// Salva as preferências de acessibilidade do usuário.
-  Future<AccessibilityPreferences> savePreferences(
+  Future<ApiAccessibilityPreferences> savePreferences(
     String userId,
-    AccessibilityPreferences prefs, {
+    ApiAccessibilityPreferences prefs, {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl${AppApiEndpoints.usuariosPreferencias}');
@@ -386,7 +405,12 @@ class ApiService {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return AccessibilityPreferences.fromJson(data);
+      // O servidor responde {success, preferences: {...}}; sem desembrulhar,
+      // o retorno virava sempre os defaults (contraste normal, régua off).
+      final saved = data['preferences'];
+      return ApiAccessibilityPreferences.fromJson(
+        saved is Map<String, dynamic> ? saved : data,
+      );
     }
 
     final error = _extractError(response.body);

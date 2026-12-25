@@ -290,15 +290,18 @@ class UserRepository {
   /// Get UI preferences for a user from the user_ui_preferences table.
   Map<String, dynamic> getPreferences(int userId) {
     final rows = _db.select(
-      'SELECT contrast_mode, font_size, dyslexia_font, preferred_download_format '
+      'SELECT contrast_mode, font_size, dyslexia_font, '
+      'preferred_download_format, reading_ruler '
       'FROM user_ui_preferences WHERE user_id = ?',
       [userId],
     );
     if (rows.isEmpty) {
       return {
         'contrastMode': 'normal',
+        'highContrast': false,
         'fontSize': 16,
         'dyslexiaFont': false,
+        'readingRuler': false,
         'preferredDownloadFormat': 'HTML',
       };
     }
@@ -319,22 +322,33 @@ class UserRepository {
       default:
         fontSize = 16;
     }
+    final contrastMode = row['contrast_mode'] as String;
     return {
-      'contrastMode': row['contrast_mode'] as String,
+      'contrastMode': contrastMode,
+      'highContrast': contrastMode == 'high',
       'fontSize': fontSize,
       'dyslexiaFont': (row['dyslexia_font'] as int) == 1,
+      'readingRuler': ((row['reading_ruler'] as int?) ?? 0) == 1,
       'preferredDownloadFormat': row['preferred_download_format'] as String,
     };
   }
 
   /// Save UI preferences for a user to the user_ui_preferences table.
   void savePreferences(int userId, Map<String, dynamic> data) {
-    final contrastMode = data['contrastMode'] as String? ?? 'normal';
+    // The preferences screen's switch emits `highContrast: bool`; the
+    // persisted/API form is `contrastMode: 'high' | 'normal'`. Accept
+    // either, with an explicit contrastMode taking precedence, and
+    // never let an out-of-domain value hit the CHECK constraint.
+    final rawContrastMode = data['contrastMode'] as String?;
+    final contrastMode = switch (rawContrastMode) {
+      'high' || 'normal' => rawContrastMode!,
+      _ => data['highContrast'] == true ? 'high' : 'normal',
+    };
     final fontSizeInput = data['fontSize'];
     // Convert fontSize to the expected string format for the DB constraint
     // DB expects: 'normal' (16px), 'font-lg' (20px), 'font-xl' (24px)
     String fontSize;
-    if (fontSizeInput is int) {
+    if (fontSizeInput is num) {
       if (fontSizeInput <= 16) {
         fontSize = 'normal';
       } else if (fontSizeInput <= 20) {
@@ -342,26 +356,41 @@ class UserRepository {
       } else {
         fontSize = 'font-xl';
       }
-    } else if (fontSizeInput is String) {
+    } else if (fontSizeInput is String &&
+        const {'normal', 'font-lg', 'font-xl'}.contains(fontSizeInput)) {
       fontSize = fontSizeInput;
     } else {
       fontSize = 'normal';
     }
     final dyslexiaFont = data['dyslexiaFont'] == true ? 1 : 0;
-    final preferredDownloadFormatInput = data['preferredDownloadFormat'] as String? ?? 'HTML';
+    final readingRuler = data['readingRuler'] == true ? 1 : 0;
+    final preferredDownloadFormatInput =
+        data['preferredDownloadFormat'] as String? ?? 'HTML';
     // DB expects lowercase: 'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'
-    final preferredDownloadFormat = preferredDownloadFormatInput.toLowerCase();
+    final lowered = preferredDownloadFormatInput.toLowerCase();
+    final preferredDownloadFormat =
+        const {'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'}.contains(lowered)
+            ? lowered
+            : 'html';
 
     _db.execute(
-      '''INSERT INTO user_ui_preferences (user_id, contrast_mode, font_size, dyslexia_font, preferred_download_format, updated_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      '''INSERT INTO user_ui_preferences (user_id, contrast_mode, font_size, dyslexia_font, preferred_download_format, reading_ruler, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
          ON CONFLICT(user_id) DO UPDATE SET
            contrast_mode = excluded.contrast_mode,
            font_size = excluded.font_size,
            dyslexia_font = excluded.dyslexia_font,
            preferred_download_format = excluded.preferred_download_format,
+           reading_ruler = excluded.reading_ruler,
            updated_at = CURRENT_TIMESTAMP''',
-      [userId, contrastMode, fontSize, dyslexiaFont, preferredDownloadFormat],
+      [
+        userId,
+        contrastMode,
+        fontSize,
+        dyslexiaFont,
+        preferredDownloadFormat,
+        readingRuler,
+      ],
     );
   }
 

@@ -721,6 +721,7 @@ class AcademicRepository {
   }
 
   void updatePeriod(int id, {
+    int? institutionId,
     String? code,
     DateTime? startDate,
     DateTime? endDate,
@@ -733,12 +734,13 @@ class AcademicRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+    add('institution_id', institutionId);
     add('code', code);
     add('start_date', startDate?.toIso8601String());
     add('end_date', endDate?.toIso8601String());
     add('is_active', isActive == null ? null : (isActive ? 1 : 0));
     if (sets.isEmpty) return;
-    sets.add('updated_at = CURRENT_TIMESTAMP');
+    // academic_periods has no updated_at column in the migrated schema.
     params.add(id);
     _db.execute('UPDATE academic_periods SET ${sets.join(', ')} WHERE id = ?', params);
   }

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/data/api_service.dart';
 import 'src/data/rfw_repository.dart';
+import 'src/presentation/accessibility_preferences.dart';
 import 'src/presentation/rfw_screen_page.dart';
 
 // Build version: 2026-12-13-windows-build
@@ -24,15 +25,7 @@ class AcessiliaApp extends StatefulWidget {
 }
 
 class _AcessiliaAppState extends State<AcessiliaApp> {
-  // Accessibility preferences
-  bool _highContrast = false;
-  double _fontSize = 16.0;
-  bool _dyslexiaFont = false;
-  bool _readingRuler = false;
-  String _contrastMode = 'normal';
-  String _preferredDownloadFormat = 'HTML';
-
-  // User ID for loading preferences
+  AccessibilityPreferences _preferences = const AccessibilityPreferences();
   String? _userId;
 
   @override
@@ -51,13 +44,17 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
   Future<void> _loadAccessibilityPreferences() async {
     // First load from local cache (SharedPreferences) for instant UI
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
-      _highContrast = prefs.getBool('highContrast') ?? false;
-      _fontSize = (prefs.getDouble('fontSize') ?? 16.0).clamp(12.0, 28.0);
-      _dyslexiaFont = prefs.getBool('dyslexiaFont') ?? false;
-      _readingRuler = prefs.getBool('readingRuler') ?? false;
-      _contrastMode = prefs.getString('contrastMode') ?? 'normal';
-      _preferredDownloadFormat = prefs.getString('preferredDownloadFormat') ?? 'HTML';
+      _preferences = AccessibilityPreferences(
+        highContrast: prefs.getBool('highContrast') ?? false,
+        fontSize: (prefs.getDouble('fontSize') ?? 16.0).clamp(12.0, 28.0),
+        dyslexiaFont: prefs.getBool('dyslexiaFont') ?? false,
+        readingRuler: prefs.getBool('readingRuler') ?? false,
+        contrastMode: prefs.getString('contrastMode') ?? 'normal',
+        preferredDownloadFormat:
+            prefs.getString('preferredDownloadFormat') ?? 'HTML',
+      );
       _userId = prefs.getString('acessilia_user_id');
     });
 
@@ -67,13 +64,15 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         final serverPrefs = await widget.apiService.getPreferences(_userId!);
         if (mounted) {
           setState(() {
-            _highContrast = serverPrefs.contrastMode == 'high';
-            _fontSize = serverPrefs.fontSize.toDouble().clamp(12.0, 28.0);
-            _dyslexiaFont = serverPrefs.dyslexiaFont;
-            _preferredDownloadFormat = serverPrefs.preferredDownloadFormat;
-            _contrastMode = serverPrefs.contrastMode;
+            _preferences = _preferences.copyWith(
+              highContrast: serverPrefs.contrastMode == 'high',
+              fontSize: serverPrefs.fontSize.toDouble(),
+              dyslexiaFont: serverPrefs.dyslexiaFont,
+              readingRuler: serverPrefs.readingRuler,
+              preferredDownloadFormat: serverPrefs.preferredDownloadFormat,
+              contrastMode: serverPrefs.contrastMode,
+            );
           });
-          // Cache server preferences locally
           await _cachePreferencesLocally();
         }
       } catch (_) {
@@ -84,65 +83,154 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
 
   Future<void> _cachePreferencesLocally() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('highContrast', _highContrast);
-    await prefs.setDouble('fontSize', _fontSize);
-    await prefs.setBool('dyslexiaFont', _dyslexiaFont);
-    await prefs.setBool('readingRuler', _readingRuler);
-    await prefs.setString('contrastMode', _contrastMode);
-    await prefs.setString('preferredDownloadFormat', _preferredDownloadFormat);
+    await prefs.setBool('highContrast', _preferences.highContrast);
+    await prefs.setDouble('fontSize', _preferences.fontSize);
+    await prefs.setBool('dyslexiaFont', _preferences.dyslexiaFont);
+    await prefs.setBool('readingRuler', _preferences.readingRuler);
+    await prefs.setString('contrastMode', _preferences.contrastMode);
+    await prefs.setString(
+      'preferredDownloadFormat',
+      _preferences.preferredDownloadFormat,
+    );
   }
 
-  Future<void> _onHighContrastChanged(bool enabled) async {
-    if (_highContrast != enabled) {
-      setState(() => _highContrast = enabled);
-      await _cachePreferencesLocally();
-    }
+  /// Aplica QUALQUER preferência (contraste, fonte, tamanho, régua) em tempo
+  /// real: reconstrói tema/fonte/régua na hora e persiste localmente. Não
+  /// depende de salvar no servidor.
+  void _onPreferencesChanged(AccessibilityPreferences next) {
+    if (next == _preferences) return;
+    setState(() => _preferences = next);
+    _cachePreferencesLocally();
   }
-
 
   @override
   Widget build(BuildContext context) {
-    // Apply dyslexia font if enabled
-    final textTheme = _dyslexiaFont
-        ? ThemeData.light().textTheme.apply(
-            fontFamily: 'OpenDyslexic',
-            fontSizeFactor: _fontSize / 16.0,
-          )
-        : ThemeData.light().textTheme.apply(
-            fontSizeFactor: _fontSize / 16.0,
+    final prefs = _preferences;
+    // OpenDyslexic empacotada em assets/fonts/ e declarada no pubspec.yaml.
+    final baseTextTheme = ThemeData.light().textTheme;
+    final textTheme = baseTextTheme.apply(
+      fontFamily: prefs.dyslexiaFont ? 'OpenDyslexic' : null,
+      fontSizeFactor: prefs.fontSize / 16.0,
+    );
+    final colorScheme = prefs.highContrast
+        ? ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0))
+        : ColorScheme.fromSeed(
+            seedColor: const Color(0xFF0B57D0),
+            brightness: Brightness.light,
           );
 
     return MaterialApp(
-      title: 'Acessilia RFW',
+      title: 'Acessília',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: _highContrast
-            ? ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0))
-            : ColorScheme.fromSeed(
-                seedColor: const Color(0xFF0B57D0),
-                brightness: Brightness.light,
-              ),
+        colorScheme: colorScheme,
         useMaterial3: true,
         textTheme: textTheme,
-        // Apply font size scaling globally
         visualDensity: VisualDensity.adaptivePlatformDensity,
+        // Foco de teclado sempre visível e forte em todo o app.
+        focusColor: colorScheme.primary.withValues(alpha: 0.22),
+        hoverColor: colorScheme.primary.withValues(alpha: 0.10),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: accessibleButtonStyleForScheme(colorScheme),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: accessibleButtonStyleForScheme(colorScheme),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: accessibleButtonStyleForScheme(
+            colorScheme,
+            minimumSize: const Size(64, 48),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: ButtonStyle(
+            minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+            side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+              if (states.contains(WidgetState.focused)) {
+                return BorderSide(color: colorScheme.primary, width: 3);
+              }
+              return null;
+            }),
+            overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+              if (states.contains(WidgetState.focused)) {
+                return colorScheme.primary.withValues(alpha: 0.22);
+              }
+              return null;
+            }),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          border: const OutlineInputBorder(),
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: colorScheme.primary, width: 3),
+          ),
+        ),
+        sliderTheme: SliderThemeData(
+          activeTrackColor: colorScheme.primary,
+          thumbColor: colorScheme.primary,
+          overlayColor: colorScheme.primary.withValues(alpha: 0.22),
+          valueIndicatorColor: colorScheme.primary,
+        ),
+        switchTheme: SwitchThemeData(
+          overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+            if (states.contains(WidgetState.focused)) {
+              return colorScheme.primary.withValues(alpha: 0.22);
+            }
+            return null;
+          }),
+        ),
       ),
-      home: _ReadingRulerOverlay(
-        enabled: _readingRuler,
+      home: ReadingRulerOverlay(
+        enabled: prefs.readingRuler,
         child: RfwScreenPage(
           screenId: 'home',
           repository: widget.repository,
           apiService: widget.apiService,
-          onHighContrastChanged: _onHighContrastChanged,
+          preferences: prefs,
+          onPreferencesChanged: _onPreferencesChanged,
         ),
       ),
     );
   }
 }
 
-/// Overlay widget that shows a reading ruler (horizontal line) to help focus on text lines.
-class _ReadingRulerOverlay extends StatefulWidget {
-  const _ReadingRulerOverlay({
+/// Mesmo estilo de foco dos widgets locais, a partir do [ColorScheme] (o tema
+/// é montado antes de existir um [BuildContext] do app).
+ButtonStyle accessibleButtonStyleForScheme(
+  ColorScheme scheme, {
+  Size minimumSize = const Size(88, 48),
+}) {
+  return ButtonStyle(
+    minimumSize: WidgetStatePropertyAll<Size>(minimumSize),
+    padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+      EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    ),
+    side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+      if (states.contains(WidgetState.focused)) {
+        return BorderSide(color: scheme.primary, width: 3);
+      }
+      return null;
+    }),
+    overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+      if (states.contains(WidgetState.focused)) {
+        return scheme.primary.withValues(alpha: 0.22);
+      }
+      return null;
+    }),
+  );
+}
+
+/// Régua de leitura: linha guia horizontal controlável por mouse, toque E
+/// teclado, sem roubar foco nem criar parada de Tab.
+///
+/// Atalhos (funcionam com o foco em qualquer elemento da tela, via
+/// [Shortcuts]/[Actions] no topo da árvore — sem autofocus competindo):
+/// - Alt+R: mostra/esconde a régua;
+/// - Alt+Seta para cima/baixo: move a régua (Shift = passo maior);
+/// - Alt+Home / Alt+End: régua para o topo/fim da tela.
+class ReadingRulerOverlay extends StatefulWidget {
+  const ReadingRulerOverlay({
+    super.key,
     required this.enabled,
     required this.child,
   });
@@ -151,89 +239,119 @@ class _ReadingRulerOverlay extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_ReadingRulerOverlay> createState() => _ReadingRulerOverlayState();
+  State<ReadingRulerOverlay> createState() => _ReadingRulerOverlayState();
 }
 
-class _ReadingRulerOverlayState extends State<_ReadingRulerOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  Offset _rulerPosition = Offset.zero;
+class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   bool _showRuler = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 150),
-      vsync: this,
-    );
-  }
+  /// Posição vertical da régua como fração da altura da tela (0–1), para
+  /// sobreviver a redimensionamentos.
+  double _rulerFraction = 0.5;
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _toggleRuler() {
-    setState(() {
-      _showRuler = !_showRuler;
-    });
-    if (_showRuler) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
+  void didUpdateWidget(ReadingRulerOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Ligar a preferência mostra a régua na hora; desligar esconde.
+    if (widget.enabled && !oldWidget.enabled) {
+      _showRuler = true;
+    } else if (!widget.enabled) {
+      _showRuler = false;
     }
+  }
+
+  void _toggleRuler() => setState(() => _showRuler = !_showRuler);
+
+  void _moveRuler(double deltaFraction) {
+    setState(() {
+      _showRuler = true;
+      _rulerFraction = (_rulerFraction + deltaFraction).clamp(0.0, 1.0);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) {
-      return widget.child;
-    }
+    if (!widget.enabled) return widget.child;
 
-    return Stack(
-      children: [
-        widget.child,
-        // Keyboard shortcut listener for Alt+R to toggle reading ruler
-        FocusableActionDetector(
-          autofocus: true,
-          shortcuts: <LogicalKeySet, Intent>{
-            LogicalKeySet(LogicalKeyboardKey.alt, LogicalKeyboardKey.keyR):
-                const _ToggleReadingRulerIntent(),
-          },
-          actions: <Type, Action<Intent>>{
-            _ToggleReadingRulerIntent: CallbackAction<_ToggleReadingRulerIntent>(
-              onInvoke: (_) => _toggleRuler(),
-            ),
-          },
-          child: const SizedBox.shrink(),
-        ),
-        // Reading ruler overlay
-        if (_showRuler)
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onPanUpdate: (details) {
-                setState(() {
-                  _rulerPosition = Offset(
-                    _rulerPosition.dx,
-                    (_rulerPosition.dy + details.delta.dy)
-                        .clamp(0.0, MediaQuery.of(context).size.height - 2),
-                  );
-                });
-              },
-              onTap: _toggleRuler,
-              child: CustomPaint(
-                painter: _ReadingRulerPainter(
-                  rulerY: _rulerPosition.dy,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
+    // Shortcuts/Actions não criam nó de foco: os atalhos são resolvidos a
+    // partir do elemento focado, sem autofocus e sem parada de Tab extra.
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        const SingleActivator(LogicalKeyboardKey.keyR, alt: true):
+            const _ToggleReadingRulerIntent(),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+            const _MoveReadingRulerIntent(0.03),
+        const SingleActivator(
+          LogicalKeyboardKey.arrowDown,
+          alt: true,
+          shift: true,
+        ): const _MoveReadingRulerIntent(0.12),
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+            const _MoveReadingRulerIntent(-0.03),
+        const SingleActivator(
+          LogicalKeyboardKey.arrowUp,
+          alt: true,
+          shift: true,
+        ): const _MoveReadingRulerIntent(-0.12),
+        const SingleActivator(LogicalKeyboardKey.home, alt: true):
+            const _MoveReadingRulerIntent(-1),
+        const SingleActivator(LogicalKeyboardKey.end, alt: true):
+            const _MoveReadingRulerIntent(1),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _ToggleReadingRulerIntent:
+              CallbackAction<_ToggleReadingRulerIntent>(
+            onInvoke: (_) {
+              _toggleRuler();
+              return null;
+            },
           ),
-      ],
+          _MoveReadingRulerIntent: CallbackAction<_MoveReadingRulerIntent>(
+            onInvoke: (intent) {
+              _moveRuler(intent.deltaFraction);
+              return null;
+            },
+          ),
+        },
+        child: Stack(
+          children: <Widget>[
+            widget.child,
+            if (_showRuler)
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final height = constraints.maxHeight;
+                    // Listener (não GestureDetector): não disputa a arena de
+                    // gestos, então rolagem e cliques sob a régua continuam
+                    // funcionando; arrastar com botão/toque pressionado
+                    // move a régua.
+                    return Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerMove: (event) {
+                        if (height <= 0 || event.buttons == 0) return;
+                        setState(() {
+                          _rulerFraction =
+                              (_rulerFraction + event.delta.dy / height)
+                                  .clamp(0.0, 1.0);
+                        });
+                      },
+                      child: ExcludeSemantics(
+                        child: CustomPaint(
+                          painter: _ReadingRulerPainter(
+                            rulerY: _rulerFraction * height,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -242,44 +360,47 @@ class _ToggleReadingRulerIntent extends Intent {
   const _ToggleReadingRulerIntent();
 }
 
+class _MoveReadingRulerIntent extends Intent {
+  const _MoveReadingRulerIntent(this.deltaFraction);
+  final double deltaFraction;
+}
+
 class _ReadingRulerPainter extends CustomPainter {
-  _ReadingRulerPainter({
-    required this.rulerY,
-    required this.color,
-  });
+  _ReadingRulerPainter({required this.rulerY, required this.color});
 
   final double rulerY;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color.withValues(alpha: 0.3)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-
-    // Draw horizontal ruler line
-    canvas.drawLine(
-      Offset(0, rulerY),
-      Offset(size.width, rulerY),
-      paint,
-    );
-
-    // Draw semi-transparent overlay above and below ruler
-    final fillPaint = Paint()
-      ..color = color.withValues(alpha: 0.05)
+    // Faixa de leitura clara entre áreas escurecidas + linha guia forte:
+    // o contraste não depende só da cor (há escurecimento acima/abaixo).
+    final dimPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.35)
       ..style = PaintingStyle.fill;
-
-    // Area above ruler
+    const bandHeight = 36.0;
+    final bandTop = (rulerY - bandHeight / 2).clamp(0.0, size.height);
+    final bandBottom = (rulerY + bandHeight / 2).clamp(0.0, size.height);
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, bandTop), dimPaint);
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, rulerY),
-      fillPaint,
+      Rect.fromLTWH(0, bandBottom, size.width, size.height - bandBottom),
+      dimPaint,
     );
 
-    // Area below ruler (2px height ruler)
-    canvas.drawRect(
-      Rect.fromLTWH(0, rulerY + 2, size.width, size.height - rulerY - 2),
-      fillPaint,
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(0, rulerY), Offset(size.width, rulerY), linePaint);
+    canvas.drawLine(
+      Offset(0, bandTop),
+      Offset(size.width, bandTop),
+      linePaint..strokeWidth = 1.5,
+    );
+    canvas.drawLine(
+      Offset(0, bandBottom),
+      Offset(size.width, bandBottom),
+      linePaint,
     );
   }
 

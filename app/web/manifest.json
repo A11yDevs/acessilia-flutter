@@ -1,11 +1,11 @@
 {
-    "name": "acessilia_app",
-    "short_name": "acessilia_app",
+    "name": "Acessília — Materiais de estudo acessíveis",
+    "short_name": "Acessília",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Acessília: materiais de estudo acessíveis, com leitura por voz, alto contraste, fonte para dislexia, régua de leitura e navegação completa por teclado e leitor de tela.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
@@ -31,5 +31,6 @@
             "type": "image/png",
             "purpose": "maskable"
         }
-    ]
+    ],
+    "lang": "pt-BR"
 }

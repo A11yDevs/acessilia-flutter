@@ -1,31 +1,86 @@
 import 'package:sqlite3/sqlite3.dart';
 
+/// Admin repository for institutional, RBAC, and user management.
+///
+/// Every query below targets the columns that actually exist in the
+/// migrated schema (`server/migrations/001_initial_schema.sql`):
+///
+/// - `institutions` / `campuses` / `departments` have
+///   `status IN ('ACTIVE', 'INACTIVE')`, not `is_active`; campuses also
+///   have NOT NULL `city`/`state`.
+/// - `roles` has no `updated_at` and `description` is nullable.
+/// - `permissions` has `module`, not `resource`/`action`.
+/// - `users` has no `institution_id`/`campus_id`/`department_id`, and
+///   `status IN ('ACTIVE', 'INACTIVE', 'SUSPENDED', 'BLOCKED')`.
+///
+/// The SDUI admin screens read the same real columns directly (see
+/// `screenData` in sdui_routes.dart); the JSON shapes here keep the
+/// derived `isActive` flag the screens/forms already use.
+
+DateTime _parseDate(Object? value) =>
+    DateTime.tryParse(value as String? ?? '') ??
+    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+String _statusFromIsActive(bool? isActive, String? status) {
+  if (status != null && status.isNotEmpty) {
+    final normalized = status.trim().toUpperCase();
+    if (normalized == 'ACTIVE' || normalized == 'ATIVO') return 'ACTIVE';
+    if (normalized == 'INACTIVE' || normalized == 'INATIVO') {
+      return 'INACTIVE';
+    }
+    throw ArgumentError.value(status, 'status', 'Status inválido');
+  }
+  return (isActive ?? true) ? 'ACTIVE' : 'INACTIVE';
+}
+
+/// Normalizes a user status coming from the admin form (which uses the
+/// Portuguese labels ATIVO/INATIVO/BLOQUEADO) to the schema values.
+String normalizeUserStatus(String? status) {
+  final normalized = (status ?? 'ACTIVE').trim().toUpperCase();
+  return switch (normalized) {
+    'ACTIVE' || 'ATIVO' => 'ACTIVE',
+    'INACTIVE' || 'INATIVO' => 'INACTIVE',
+    'SUSPENDED' || 'SUSPENSO' => 'SUSPENDED',
+    'BLOCKED' || 'BLOQUEADO' => 'BLOCKED',
+    _ => throw ArgumentError.value(status, 'status', 'Status inválido'),
+  };
+}
+
 /// Institution row.
 class Institution {
   Institution({
     required this.id,
     required this.code,
     required this.name,
-    required this.isActive,
+    required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.tradeName,
+    this.cnpj,
   });
 
   final int id;
   final String code;
   final String name;
-  final bool isActive;
+  final String? tradeName;
+  final String? cnpj;
+  final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  bool get isActive => status == 'ACTIVE';
+
   Map<String, Object?> toJson() => {
-        'id': id,
-        'code': code,
-        'name': name,
-        'isActive': isActive,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-      };
+    'id': id,
+    'code': code,
+    'name': name,
+    if (tradeName != null) 'tradeName': tradeName,
+    if (cnpj != null) 'cnpj': cnpj,
+    'status': status,
+    'isActive': isActive,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+  };
 }
 
 /// Campus row with institution info.
@@ -35,7 +90,9 @@ class Campus {
     required this.institutionId,
     required this.code,
     required this.name,
-    required this.isActive,
+    required this.city,
+    required this.state,
+    required this.status,
     required this.createdAt,
     required this.updatedAt,
     this.institutionName,
@@ -45,21 +102,28 @@ class Campus {
   final int institutionId;
   final String code;
   final String name;
-  final bool isActive;
+  final String city;
+  final String state;
+  final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? institutionName;
 
+  bool get isActive => status == 'ACTIVE';
+
   Map<String, Object?> toJson() => {
-        'id': id,
-        'institutionId': institutionId,
-        'code': code,
-        'name': name,
-        'isActive': isActive,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        if (institutionName != null) 'institutionName': institutionName,
-      };
+    'id': id,
+    'institutionId': institutionId,
+    'code': code,
+    'name': name,
+    'city': city,
+    'state': state,
+    'status': status,
+    'isActive': isActive,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    if (institutionName != null) 'institutionName': institutionName,
+  };
 }
 
 /// Department row with campus info.
@@ -69,7 +133,7 @@ class Department {
     required this.campusId,
     required this.code,
     required this.name,
-    required this.isActive,
+    required this.status,
     required this.createdAt,
     required this.updatedAt,
     this.campusName,
@@ -79,24 +143,27 @@ class Department {
   final int campusId;
   final String code;
   final String name;
-  final bool isActive;
+  final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? campusName;
 
+  bool get isActive => status == 'ACTIVE';
+
   Map<String, Object?> toJson() => {
-        'id': id,
-        'campusId': campusId,
-        'code': code,
-        'name': name,
-        'isActive': isActive,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        if (campusName != null) 'campusName': campusName,
-      };
+    'id': id,
+    'campusId': campusId,
+    'code': code,
+    'name': name,
+    'status': status,
+    'isActive': isActive,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    if (campusName != null) 'campusName': campusName,
+  };
 }
 
-/// Role row with permissions.
+/// Role row with permissions. The schema has no `roles.updated_at`.
 class Role {
   Role({
     required this.id,
@@ -105,7 +172,6 @@ class Role {
     required this.description,
     required this.isSystem,
     required this.createdAt,
-    required this.updatedAt,
     this.permissions = const [],
   });
 
@@ -115,22 +181,21 @@ class Role {
   final String description;
   final bool isSystem;
   final DateTime createdAt;
-  final DateTime updatedAt;
   List<String> permissions;
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'code': code,
-        'name': name,
-        'description': description,
-        'isSystem': isSystem,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'permissions': permissions,
-      };
+    'id': id,
+    'code': code,
+    'name': name,
+    'description': description,
+    'isSystem': isSystem,
+    'createdAt': createdAt.toIso8601String(),
+    'permissions': permissions,
+  };
 }
 
-/// User summary for admin listings.
+/// User summary for admin listings. The schema has no
+/// institution/campus/department columns on `users`.
 class AdminUserSummary {
   AdminUserSummary({
     required this.id,
@@ -141,9 +206,6 @@ class AdminUserSummary {
     required this.createdAt,
     required this.updatedAt,
     this.roles = const [],
-    this.institutionName,
-    this.campusName,
-    this.departmentName,
   });
 
   final int id;
@@ -154,34 +216,28 @@ class AdminUserSummary {
   final DateTime createdAt;
   final DateTime updatedAt;
   List<String> roles;
-  final String? institutionName;
-  final String? campusName;
-  final String? departmentName;
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'status': status,
-        'lastLoginAt': lastLoginAt?.toIso8601String(),
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'roles': roles,
-        if (institutionName != null) 'institutionName': institutionName,
-        if (campusName != null) 'campusName': campusName,
-        if (departmentName != null) 'departmentName': departmentName,
-      };
+    'id': id,
+    'name': name,
+    'email': email,
+    'status': status,
+    'lastLoginAt': lastLoginAt?.toIso8601String(),
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'roles': roles,
+  };
 }
 
-/// Permission row.
+/// Permission row. The schema groups permissions by `module`
+/// (there is no `resource`/`action` pair).
 class Permission {
   Permission({
     required this.id,
     required this.code,
     required this.name,
     required this.description,
-    required this.resource,
-    required this.action,
+    required this.module,
     required this.createdAt,
   });
 
@@ -189,22 +245,22 @@ class Permission {
   final String code;
   final String name;
   final String description;
-  final String resource;
-  final String action;
+  final String module;
   final DateTime createdAt;
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'code': code,
-        'name': name,
-        'description': description,
-        'resource': resource,
-        'action': action,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'code': code,
+    'name': name,
+    'description': description,
+    'module': module,
+    // Back-compat for clients that read the old (never persisted)
+    // `resource` field: it always meant the module grouping.
+    'resource': module,
+    'createdAt': createdAt.toIso8601String(),
+  };
 }
 
-/// Admin repository for institutional, RBAC, and user management.
 class AdminRepository {
   AdminRepository(this._db);
 
@@ -219,12 +275,17 @@ class AdminRepository {
     return rows.isEmpty ? null : _institutionFromRow(rows.first);
   }
 
-  List<Institution> listInstitutions({bool? isActive, int limit = 200, int offset = 0}) {
-    final where = isActive != null ? 'WHERE is_active = ?' : '';
-    final params = isActive != null ? [isActive ? 1 : 0] : [];
-    params.add(limit);
-    params.add(offset);
-
+  List<Institution> listInstitutions({
+    bool? isActive,
+    int limit = 200,
+    int offset = 0,
+  }) {
+    final where = isActive != null ? 'WHERE status = ?' : '';
+    final params = <Object?>[
+      if (isActive != null) isActive ? 'ACTIVE' : 'INACTIVE',
+      limit,
+      offset,
+    ];
     final rows = _db.select(
       'SELECT * FROM institutions $where ORDER BY name LIMIT ? OFFSET ?',
       params,
@@ -233,28 +294,38 @@ class AdminRepository {
   }
 
   int countInstitutions({bool? isActive}) {
-    final where = isActive != null ? 'WHERE is_active = ?' : '';
-    final params = isActive != null ? [isActive ? 1 : 0] : [];
-    return _db.select('SELECT COUNT(*) AS total FROM institutions $where', params).first['total'] as int;
+    final where = isActive != null ? 'WHERE status = ?' : '';
+    final params = isActive != null ? [isActive ? 'ACTIVE' : 'INACTIVE'] : [];
+    return _db
+            .select('SELECT COUNT(*) AS total FROM institutions $where', params)
+            .first['total']
+        as int;
   }
 
   int createInstitution({
     required String code,
     required String name,
     bool isActive = true,
+    String? status,
+    String? tradeName,
+    String? cnpj,
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO institutions (code, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [code, name, isActive ? 1 : 0, now, now],
+      'INSERT INTO institutions (code, name, trade_name, cnpj, status) '
+      'VALUES (?, ?, ?, ?, ?)',
+      [code, name, tradeName, cnpj, _statusFromIsActive(isActive, status)],
     );
     return _db.lastInsertRowId;
   }
 
-  void updateInstitution(int id, {
+  void updateInstitution(
+    int id, {
     String? code,
     String? name,
     bool? isActive,
+    String? status,
+    String? tradeName,
+    String? cnpj,
   }) {
     final sets = <String>[];
     final params = <Object?>[];
@@ -263,13 +334,21 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
     add('code', code);
     add('name', name);
-    add('is_active', isActive == null ? null : (isActive ? 1 : 0));
+    add('trade_name', tradeName);
+    add('cnpj', cnpj);
+    if (isActive != null || status != null) {
+      add('status', _statusFromIsActive(isActive, status));
+    }
     if (sets.isEmpty) return;
     sets.add('updated_at = CURRENT_TIMESTAMP');
     params.add(id);
-    _db.execute('UPDATE institutions SET ${sets.join(', ')} WHERE id = ?', params);
+    _db.execute(
+      'UPDATE institutions SET ${sets.join(', ')} WHERE id = ?',
+      params,
+    );
   }
 
   void deleteInstitution(int id) {
@@ -281,9 +360,11 @@ class AdminRepository {
       id: row['id'] as int,
       code: row['code'] as String,
       name: row['name'] as String,
-      isActive: (row['is_active'] as int) == 1,
-      createdAt: DateTime.parse(row['created_at'] as String),
-      updatedAt: DateTime.parse(row['updated_at'] as String),
+      tradeName: row['trade_name'] as String?,
+      cnpj: row['cnpj'] as String?,
+      status: row['status'] as String? ?? 'ACTIVE',
+      createdAt: _parseDate(row['created_at']),
+      updatedAt: _parseDate(row['updated_at']),
     );
   }
 
@@ -293,13 +374,19 @@ class AdminRepository {
 
   Campus? findCampusById(int id) {
     final rows = _db.select(
-      'SELECT c.*, i.name AS institution_name FROM campuses c JOIN institutions i ON i.id = c.institution_id WHERE c.id = ?',
+      'SELECT c.*, i.name AS institution_name FROM campuses c '
+      'JOIN institutions i ON i.id = c.institution_id WHERE c.id = ?',
       [id],
     );
     return rows.isEmpty ? null : _campusFromRow(rows.first);
   }
 
-  List<Campus> listCampuses({int? institutionId, bool? isActive, int limit = 200, int offset = 0}) {
+  List<Campus> listCampuses({
+    int? institutionId,
+    bool? isActive,
+    int limit = 200,
+    int offset = 0,
+  }) {
     final where = <String>[];
     final params = <Object?>[];
     if (institutionId != null) {
@@ -307,14 +394,17 @@ class AdminRepository {
       params.add(institutionId);
     }
     if (isActive != null) {
-      where.add('c.is_active = ?');
-      params.add(isActive ? 1 : 0);
+      where.add('c.status = ?');
+      params.add(isActive ? 'ACTIVE' : 'INACTIVE');
     }
     params.add(limit);
     params.add(offset);
 
     final rows = _db.select(
-      'SELECT c.*, i.name AS institution_name FROM campuses c JOIN institutions i ON i.id = c.institution_id ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY c.name LIMIT ? OFFSET ?',
+      'SELECT c.*, i.name AS institution_name FROM campuses c '
+      'JOIN institutions i ON i.id = c.institution_id '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
+      'ORDER BY c.name LIMIT ? OFFSET ?',
       params,
     );
     return rows.map(_campusFromRow).toList();
@@ -328,30 +418,52 @@ class AdminRepository {
       params.add(institutionId);
     }
     if (isActive != null) {
-      where.add('is_active = ?');
-      params.add(isActive ? 1 : 0);
+      where.add('status = ?');
+      params.add(isActive ? 'ACTIVE' : 'INACTIVE');
     }
-    return _db.select('SELECT COUNT(*) AS total FROM campuses ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}', params).first['total'] as int;
+    return _db
+            .select(
+              'SELECT COUNT(*) AS total FROM campuses '
+              '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}',
+              params,
+            )
+            .first['total']
+        as int;
   }
 
   int createCampus({
     required int institutionId,
     required String code,
     required String name,
+    String city = '',
+    String state = '',
     bool isActive = true,
+    String? status,
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO campuses (institution_id, code, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [institutionId, code, name, isActive ? 1 : 0, now, now],
+      'INSERT INTO campuses (institution_id, code, name, city, state, status) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        institutionId,
+        code,
+        name,
+        city,
+        state,
+        _statusFromIsActive(isActive, status),
+      ],
     );
     return _db.lastInsertRowId;
   }
 
-  void updateCampus(int id, {
+  void updateCampus(
+    int id, {
+    int? institutionId,
     String? code,
     String? name,
+    String? city,
+    String? state,
     bool? isActive,
+    String? status,
   }) {
     final sets = <String>[];
     final params = <Object?>[];
@@ -360,9 +472,15 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
+    add('institution_id', institutionId);
     add('code', code);
     add('name', name);
-    add('is_active', isActive == null ? null : (isActive ? 1 : 0));
+    add('city', city);
+    add('state', state);
+    if (isActive != null || status != null) {
+      add('status', _statusFromIsActive(isActive, status));
+    }
     if (sets.isEmpty) return;
     sets.add('updated_at = CURRENT_TIMESTAMP');
     params.add(id);
@@ -379,9 +497,11 @@ class AdminRepository {
       institutionId: row['institution_id'] as int,
       code: row['code'] as String,
       name: row['name'] as String,
-      isActive: (row['is_active'] as int) == 1,
-      createdAt: DateTime.parse(row['created_at'] as String),
-      updatedAt: DateTime.parse(row['updated_at'] as String),
+      city: row['city'] as String? ?? '',
+      state: row['state'] as String? ?? '',
+      status: row['status'] as String? ?? 'ACTIVE',
+      createdAt: _parseDate(row['created_at']),
+      updatedAt: _parseDate(row['updated_at']),
       institutionName: row['institution_name'] as String?,
     );
   }
@@ -392,13 +512,19 @@ class AdminRepository {
 
   Department? findDepartmentById(int id) {
     final rows = _db.select(
-      'SELECT d.*, c.name AS campus_name FROM departments d JOIN campuses c ON c.id = d.campus_id WHERE d.id = ?',
+      'SELECT d.*, c.name AS campus_name FROM departments d '
+      'JOIN campuses c ON c.id = d.campus_id WHERE d.id = ?',
       [id],
     );
     return rows.isEmpty ? null : _departmentFromRow(rows.first);
   }
 
-  List<Department> listDepartments({int? campusId, bool? isActive, int limit = 200, int offset = 0}) {
+  List<Department> listDepartments({
+    int? campusId,
+    bool? isActive,
+    int limit = 200,
+    int offset = 0,
+  }) {
     final where = <String>[];
     final params = <Object?>[];
     if (campusId != null) {
@@ -406,14 +532,17 @@ class AdminRepository {
       params.add(campusId);
     }
     if (isActive != null) {
-      where.add('d.is_active = ?');
-      params.add(isActive ? 1 : 0);
+      where.add('d.status = ?');
+      params.add(isActive ? 'ACTIVE' : 'INACTIVE');
     }
     params.add(limit);
     params.add(offset);
 
     final rows = _db.select(
-      'SELECT d.*, c.name AS campus_name FROM departments d JOIN campuses c ON c.id = d.campus_id ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY d.name LIMIT ? OFFSET ?',
+      'SELECT d.*, c.name AS campus_name FROM departments d '
+      'JOIN campuses c ON c.id = d.campus_id '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
+      'ORDER BY d.name LIMIT ? OFFSET ?',
       params,
     );
     return rows.map(_departmentFromRow).toList();
@@ -427,10 +556,17 @@ class AdminRepository {
       params.add(campusId);
     }
     if (isActive != null) {
-      where.add('is_active = ?');
-      params.add(isActive ? 1 : 0);
+      where.add('status = ?');
+      params.add(isActive ? 'ACTIVE' : 'INACTIVE');
     }
-    return _db.select('SELECT COUNT(*) AS total FROM departments ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}', params).first['total'] as int;
+    return _db
+            .select(
+              'SELECT COUNT(*) AS total FROM departments '
+              '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}',
+              params,
+            )
+            .first['total']
+        as int;
   }
 
   int createDepartment({
@@ -438,19 +574,23 @@ class AdminRepository {
     required String code,
     required String name,
     bool isActive = true,
+    String? status,
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO departments (campus_id, code, name, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [campusId, code, name, isActive ? 1 : 0, now, now],
+      'INSERT INTO departments (campus_id, code, name, status) '
+      'VALUES (?, ?, ?, ?)',
+      [campusId, code, name, _statusFromIsActive(isActive, status)],
     );
     return _db.lastInsertRowId;
   }
 
-  void updateDepartment(int id, {
+  void updateDepartment(
+    int id, {
+    int? campusId,
     String? code,
     String? name,
     bool? isActive,
+    String? status,
   }) {
     final sets = <String>[];
     final params = <Object?>[];
@@ -459,13 +599,20 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
+    add('campus_id', campusId);
     add('code', code);
     add('name', name);
-    add('is_active', isActive == null ? null : (isActive ? 1 : 0));
+    if (isActive != null || status != null) {
+      add('status', _statusFromIsActive(isActive, status));
+    }
     if (sets.isEmpty) return;
     sets.add('updated_at = CURRENT_TIMESTAMP');
     params.add(id);
-    _db.execute('UPDATE departments SET ${sets.join(', ')} WHERE id = ?', params);
+    _db.execute(
+      'UPDATE departments SET ${sets.join(', ')} WHERE id = ?',
+      params,
+    );
   }
 
   void deleteDepartment(int id) {
@@ -478,9 +625,9 @@ class AdminRepository {
       campusId: row['campus_id'] as int,
       code: row['code'] as String,
       name: row['name'] as String,
-      isActive: (row['is_active'] as int) == 1,
-      createdAt: DateTime.parse(row['created_at'] as String),
-      updatedAt: DateTime.parse(row['updated_at'] as String),
+      status: row['status'] as String? ?? 'ACTIVE',
+      createdAt: _parseDate(row['created_at']),
+      updatedAt: _parseDate(row['updated_at']),
       campusName: row['campus_name'] as String?,
     );
   }
@@ -498,7 +645,10 @@ class AdminRepository {
   }
 
   List<Role> listRoles({int limit = 200, int offset = 0}) {
-    final rows = _db.select('SELECT * FROM roles ORDER BY code LIMIT ? OFFSET ?', [limit, offset]);
+    final rows = _db.select(
+      'SELECT * FROM roles ORDER BY code LIMIT ? OFFSET ?',
+      [limit, offset],
+    );
     final roles = rows.map(_roleFromRow).toList();
     for (final role in roles) {
       role.permissions = getPermissionsForRole(role.id);
@@ -507,27 +657,30 @@ class AdminRepository {
   }
 
   int countRoles() {
-    return _db.select('SELECT COUNT(*) AS total FROM roles').first['total'] as int;
+    return _db.select('SELECT COUNT(*) AS total FROM roles').first['total']
+        as int;
   }
 
   int createRole({
     required String code,
     required String name,
-    required String description,
+    String description = '',
     bool isSystem = false,
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO roles (code, name, description, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [code, name, description, isSystem ? 1 : 0, now, now],
+      'INSERT INTO roles (code, name, description, is_system) '
+      'VALUES (?, ?, ?, ?)',
+      [code, name, description, isSystem ? 1 : 0],
     );
     return _db.lastInsertRowId;
   }
 
-  void updateRole(int id, {
+  void updateRole(
+    int id, {
     String? code,
     String? name,
     String? description,
+    bool? isSystem,
   }) {
     final sets = <String>[];
     final params = <Object?>[];
@@ -536,17 +689,18 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
     add('code', code);
     add('name', name);
     add('description', description);
+    add('is_system', isSystem == null ? null : (isSystem ? 1 : 0));
     if (sets.isEmpty) return;
-    sets.add('updated_at = CURRENT_TIMESTAMP');
+    // roles has no updated_at column in the migrated schema.
     params.add(id);
     _db.execute('UPDATE roles SET ${sets.join(', ')} WHERE id = ?', params);
   }
 
   void deleteRole(int id) {
-    // Check if system role
     final rows = _db.select('SELECT is_system FROM roles WHERE id = ?', [id]);
     if (rows.isNotEmpty && (rows.first['is_system'] as int) == 1) {
       throw StateError('Cannot delete system role');
@@ -556,18 +710,27 @@ class AdminRepository {
 
   List<String> getPermissionsForRole(int roleId) {
     final rows = _db.select(
-      'SELECT p.code FROM permissions p JOIN role_permissions rp ON rp.permission_id = p.id WHERE rp.role_id = ? ORDER BY p.resource, p.action',
+      'SELECT p.code FROM permissions p '
+      'JOIN role_permissions rp ON rp.permission_id = p.id '
+      'WHERE rp.role_id = ? ORDER BY p.module, p.code',
       [roleId],
     );
     return rows.map((r) => r['code'] as String).toList();
   }
 
   void assignPermissionToRole(int roleId, int permissionId) {
-    _db.execute('INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)', [roleId, permissionId]);
+    _db.execute(
+      'INSERT OR IGNORE INTO role_permissions (role_id, permission_id) '
+      'VALUES (?, ?)',
+      [roleId, permissionId],
+    );
   }
 
   void removePermissionFromRole(int roleId, int permissionId) {
-    _db.execute('DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ?', [roleId, permissionId]);
+    _db.execute(
+      'DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ?',
+      [roleId, permissionId],
+    );
   }
 
   Role _roleFromRow(Row row) {
@@ -575,10 +738,9 @@ class AdminRepository {
       id: row['id'] as int,
       code: row['code'] as String,
       name: row['name'] as String,
-      description: row['description'] as String,
-      isSystem: (row['is_system'] as int) == 1,
-      createdAt: DateTime.parse(row['created_at'] as String),
-      updatedAt: DateTime.parse(row['updated_at'] as String),
+      description: row['description'] as String? ?? '',
+      isSystem: (row['is_system'] as int? ?? 0) == 1,
+      createdAt: _parseDate(row['created_at']),
     );
   }
 
@@ -591,44 +753,58 @@ class AdminRepository {
     return rows.isEmpty ? null : _permissionFromRow(rows.first);
   }
 
-  List<Permission> listPermissions({String? resource, int limit = 500, int offset = 0}) {
-    final where = resource != null ? 'WHERE resource = ?' : '';
-    final params = resource != null ? [resource] : [];
-    params.add(limit);
-    params.add(offset);
-
+  /// [resource] is accepted as a deprecated alias of [module] (the old
+  /// repository filtered on a `resource` column that never existed).
+  List<Permission> listPermissions({
+    String? module,
+    String? resource,
+    int limit = 500,
+    int offset = 0,
+  }) {
+    final effectiveModule = module ?? resource;
+    final where = effectiveModule != null ? 'WHERE module = ?' : '';
+    final params = <Object?>[
+      if (effectiveModule != null) effectiveModule,
+      limit,
+      offset,
+    ];
     final rows = _db.select(
-      'SELECT * FROM permissions $where ORDER BY resource, action LIMIT ? OFFSET ?',
+      'SELECT * FROM permissions $where ORDER BY module, code LIMIT ? OFFSET ?',
       params,
     );
     return rows.map(_permissionFromRow).toList();
   }
 
-  int countPermissions({String? resource}) {
-    final where = resource != null ? 'WHERE resource = ?' : '';
-    final params = resource != null ? [resource] : [];
-    return _db.select('SELECT COUNT(*) AS total FROM permissions $where', params).first['total'] as int;
+  int countPermissions({String? module, String? resource}) {
+    final effectiveModule = module ?? resource;
+    final where = effectiveModule != null ? 'WHERE module = ?' : '';
+    final params = effectiveModule != null ? [effectiveModule] : [];
+    return _db
+            .select('SELECT COUNT(*) AS total FROM permissions $where', params)
+            .first['total']
+        as int;
   }
 
   int createPermission({
     required String code,
     required String name,
-    required String description,
-    required String resource,
-    required String action,
+    String description = '',
+    required String module,
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO permissions (code, name, description, resource, action, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [code, name, description, resource, action, now],
+      'INSERT INTO permissions (code, name, description, module) '
+      'VALUES (?, ?, ?, ?)',
+      [code, name, description, module],
     );
     return _db.lastInsertRowId;
   }
 
-  void updatePermission(int id, {
+  void updatePermission(
+    int id, {
     String? code,
     String? name,
     String? description,
+    String? module,
   }) {
     final sets = <String>[];
     final params = <Object?>[];
@@ -637,12 +813,17 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
     add('code', code);
     add('name', name);
     add('description', description);
+    add('module', module);
     if (sets.isEmpty) return;
     params.add(id);
-    _db.execute('UPDATE permissions SET ${sets.join(', ')} WHERE id = ?', params);
+    _db.execute(
+      'UPDATE permissions SET ${sets.join(', ')} WHERE id = ?',
+      params,
+    );
   }
 
   void deletePermission(int id) {
@@ -654,10 +835,9 @@ class AdminRepository {
       id: row['id'] as int,
       code: row['code'] as String,
       name: row['name'] as String,
-      description: row['description'] as String,
-      resource: row['resource'] as String,
-      action: row['action'] as String,
-      createdAt: DateTime.parse(row['created_at'] as String),
+      description: row['description'] as String? ?? '',
+      module: row['module'] as String? ?? '',
+      createdAt: _parseDate(row['created_at']),
     );
   }
 
@@ -666,15 +846,7 @@ class AdminRepository {
   // ──────────────────────────────────────────────────────────────
 
   AdminUserSummary? findUserById(int id) {
-    final rows = _db.select(
-      'SELECT u.*, i.name AS institution_name, c.name AS campus_name, d.name AS department_name '
-      'FROM users u '
-      'LEFT JOIN institutions i ON i.id = u.institution_id '
-      'LEFT JOIN campuses c ON c.id = u.campus_id '
-      'LEFT JOIN departments d ON d.id = u.department_id '
-      'WHERE u.id = ?',
-      [id],
-    );
+    final rows = _db.select('SELECT * FROM users WHERE id = ?', [id]);
     if (rows.isEmpty) return null;
     final user = _userSummaryFromRow(rows.first);
     user.roles = _getUserRoles(id);
@@ -684,36 +856,27 @@ class AdminRepository {
   List<AdminUserSummary> listUsers({
     String? status,
     String? query,
-    int? institutionId,
     int limit = 200,
     int offset = 0,
   }) {
     final where = <String>[];
     final params = <Object?>[];
     if (status != null) {
-      where.add('u.status = ?');
-      params.add(status);
+      where.add('status = ?');
+      params.add(normalizeUserStatus(status));
     }
     if (query != null && query.isNotEmpty) {
-      where.add('(u.name LIKE ? OR u.email LIKE ?)');
+      where.add('(name LIKE ? OR email LIKE ?)');
       params.add('%$query%');
       params.add('%$query%');
-    }
-    if (institutionId != null) {
-      where.add('u.institution_id = ?');
-      params.add(institutionId);
     }
     params.add(limit);
     params.add(offset);
 
     final rows = _db.select(
-      'SELECT u.*, i.name AS institution_name, c.name AS campus_name, d.name AS department_name '
-      'FROM users u '
-      'LEFT JOIN institutions i ON i.id = u.institution_id '
-      'LEFT JOIN campuses c ON c.id = u.campus_id '
-      'LEFT JOIN departments d ON d.id = u.department_id '
+      'SELECT * FROM users '
       '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
-      'ORDER BY u.name LIMIT ? OFFSET ?',
+      'ORDER BY name LIMIT ? OFFSET ?',
       params,
     );
     final users = rows.map(_userSummaryFromRow).toList();
@@ -723,50 +886,43 @@ class AdminRepository {
     return users;
   }
 
-  int countUsers({String? status, String? query, int? institutionId}) {
+  int countUsers({String? status, String? query}) {
     final where = <String>[];
     final params = <Object?>[];
     if (status != null) {
       where.add('status = ?');
-      params.add(status);
+      params.add(normalizeUserStatus(status));
     }
     if (query != null && query.isNotEmpty) {
       where.add('(name LIKE ? OR email LIKE ?)');
       params.add('%$query%');
       params.add('%$query%');
     }
-    if (institutionId != null) {
-      where.add('institution_id = ?');
-      params.add(institutionId);
-    }
-    return _db.select('SELECT COUNT(*) AS total FROM users ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}', params).first['total'] as int;
+    return _db
+            .select(
+              'SELECT COUNT(*) AS total FROM users '
+              '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}',
+              params,
+            )
+            .first['total']
+        as int;
   }
 
   int createUser({
     required String name,
     required String email,
     required String passwordHash,
-    String status = 'ATIVO',
-    int? institutionId,
-    int? campusId,
-    int? departmentId,
+    String status = 'ACTIVE',
   }) {
-    final now = DateTime.now().toUtc().toIso8601String();
     _db.execute(
-      'INSERT INTO users (name, email, password_hash, status, institution_id, campus_id, department_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [name, email, passwordHash, status, institutionId, campusId, departmentId, now, now],
+      'INSERT INTO users (name, email, password_hash, status) '
+      'VALUES (?, ?, ?, ?)',
+      [name, email, passwordHash, normalizeUserStatus(status)],
     );
     return _db.lastInsertRowId;
   }
 
-  void updateUser(int id, {
-    String? name,
-    String? email,
-    String? status,
-    int? institutionId,
-    int? campusId,
-    int? departmentId,
-  }) {
+  void updateUser(int id, {String? name, String? email, String? status}) {
     final sets = <String>[];
     final params = <Object?>[];
     void add(String column, Object? value) {
@@ -774,12 +930,10 @@ class AdminRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+
     add('name', name);
     add('email', email);
-    add('status', status);
-    add('institution_id', institutionId);
-    add('campus_id', campusId);
-    add('department_id', departmentId);
+    add('status', status == null ? null : normalizeUserStatus(status));
     if (sets.isEmpty) return;
     sets.add('updated_at = CURRENT_TIMESTAMP');
     params.add(id);
@@ -787,14 +941,17 @@ class AdminRepository {
   }
 
   void deleteUser(int id) {
-    // Check if this is the last admin
-    final adminRole = _db.select('SELECT id FROM roles WHERE code = ?', ['ADMINISTRADOR']);
+    final adminRole = _db.select('SELECT id FROM roles WHERE code = ?', [
+      'ADMINISTRADOR',
+    ]);
     if (adminRole.isNotEmpty) {
       final adminRoleId = adminRole.first['id'] as int;
-      final adminCount = _db.select(
-        'SELECT COUNT(*) AS total FROM user_roles WHERE role_id = ?',
-        [adminRoleId],
-      ).first['total'] as int;
+      final adminCount =
+          _db.select(
+                'SELECT COUNT(*) AS total FROM user_roles WHERE role_id = ?',
+                [adminRoleId],
+              ).first['total']
+              as int;
       final hasAdminRole = _db.select(
         'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?',
         [id, adminRoleId],
@@ -808,25 +965,47 @@ class AdminRepository {
 
   void resetUserPassword(int id, String newPasswordHash) {
     _db.execute(
-      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP '
+      'WHERE id = ?',
       [newPasswordHash, id],
     );
   }
 
   List<String> _getUserRoles(int userId) {
     final rows = _db.select(
-      'SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ?',
+      'SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id = r.id '
+      'WHERE ur.user_id = ? ORDER BY r.code',
       [userId],
     );
     return rows.map((r) => r['code'] as String).toList();
   }
 
   void assignRoleToUser(int userId, int roleId) {
-    _db.execute('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)', [userId, roleId]);
+    _db.execute(
+      'INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)',
+      [userId, roleId],
+    );
   }
 
   void removeRoleFromUser(int userId, int roleId) {
-    _db.execute('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?', [userId, roleId]);
+    _db.execute('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?', [
+      userId,
+      roleId,
+    ]);
+  }
+
+  /// Replaces the user's roles with [roleCodes] (unknown codes are
+  /// ignored, matching the create-user endpoint's previous behavior).
+  void setUserRoles(int userId, List<String> roleCodes) {
+    _db.execute('DELETE FROM user_roles WHERE user_id = ?', [userId]);
+    for (final code in roleCodes) {
+      final rows = _db.select('SELECT id FROM roles WHERE code = ?', [
+        code.trim(),
+      ]);
+      if (rows.isNotEmpty) {
+        assignRoleToUser(userId, rows.first['id'] as int);
+      }
+    }
   }
 
   AdminUserSummary _userSummaryFromRow(Row row) {
@@ -834,13 +1013,12 @@ class AdminRepository {
       id: row['id'] as int,
       name: row['name'] as String,
       email: row['email'] as String,
-      status: row['status'] as String,
-      lastLoginAt: row['last_login_at'] == null ? null : DateTime.parse(row['last_login_at'] as String),
-      createdAt: DateTime.parse(row['created_at'] as String),
-      updatedAt: DateTime.parse(row['updated_at'] as String),
-      institutionName: row['institution_name'] as String?,
-      campusName: row['campus_name'] as String?,
-      departmentName: row['department_name'] as String?,
+      status: row['status'] as String? ?? 'ACTIVE',
+      lastLoginAt: row['last_login_at'] == null
+          ? null
+          : DateTime.tryParse(row['last_login_at'] as String),
+      createdAt: _parseDate(row['created_at']),
+      updatedAt: _parseDate(row['updated_at']),
     );
   }
 
@@ -849,8 +1027,9 @@ class AdminRepository {
   // ──────────────────────────────────────────────────────────────
 
   bool hasPermission(int userId, String permissionCode) {
-    // ADMINISTRADOR bypass
-    final adminRole = _db.select('SELECT id FROM roles WHERE code = ?', ['ADMINISTRADOR']);
+    final adminRole = _db.select('SELECT id FROM roles WHERE code = ?', [
+      'ADMINISTRADOR',
+    ]);
     if (adminRole.isNotEmpty) {
       final adminRoleId = adminRole.first['id'] as int;
       final isAdmin = _db.select(
@@ -859,11 +1038,15 @@ class AdminRepository {
       ).isNotEmpty;
       if (isAdmin) return true;
     }
-    final perm = _db.select('SELECT id FROM permissions WHERE code = ?', [permissionCode]);
+    final perm = _db.select('SELECT id FROM permissions WHERE code = ?', [
+      permissionCode,
+    ]);
     if (perm.isEmpty) return false;
     final permId = perm.first['id'] as int;
     return _db.select(
-      'SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE ur.user_id = ? AND rp.permission_id = ?',
+      'SELECT 1 FROM user_roles ur '
+      'JOIN role_permissions rp ON rp.role_id = ur.role_id '
+      'WHERE ur.user_id = ? AND rp.permission_id = ?',
       [userId, permId],
     ).isNotEmpty;
   }
@@ -873,7 +1056,7 @@ class AdminRepository {
       'SELECT p.code FROM permissions p '
       'JOIN role_permissions rp ON rp.permission_id = p.id '
       'JOIN user_roles ur ON ur.role_id = rp.role_id '
-      'WHERE ur.user_id = ?',
+      'WHERE ur.user_id = ? ORDER BY p.module, p.code',
       [userId],
     );
     return rows.map((r) => r['code'] as String).toList();
