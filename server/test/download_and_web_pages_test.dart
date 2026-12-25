@@ -21,6 +21,7 @@ void main() {
   late String token;
   late int materialId;
   late int imageMaterialId;
+  late int structuredMaterialId;
   late String sourcePath;
 
   late int subjectId;
@@ -73,6 +74,24 @@ void main() {
       'image/png',
       'figura.png',
     );
+    final structured = File('${tempDir.path}/estruturado.html')
+      ..writeAsStringSync(
+        '<html lang="pt-BR"><body>'
+        '<h1>Introdução à Acessibilidade</h1>'
+        '<p>Texto inicial com '
+        '<a href="https://acessilia.org">site do projeto</a>.</p>'
+        '<h2>Princípios</h2>'
+        '<ul><li>Perceptível</li><li>Operável</li></ul>'
+        '<ol><li>Primeiro passo</li><li>Segundo passo</li></ol>'
+        '<blockquote>Citação importante.</blockquote>'
+        '</body></html>',
+      );
+    structuredMaterialId = insertMaterial(
+      'Material Estruturado',
+      structured,
+      'text/html',
+      'estruturado.html',
+    );
 
     final users = UserRepository(database.db);
     final sessions = SessionManager(database.db);
@@ -110,7 +129,9 @@ void main() {
   Future<Response> download(int id, String format) async => handler(
     Request(
       'GET',
-      Uri.parse('http://localhost/api/v1/materials/$id/download?format=$format'),
+      Uri.parse(
+        'http://localhost/api/v1/materials/$id/download?format=$format',
+      ),
       headers: {'authorization': 'Bearer $token'},
     ),
   );
@@ -168,10 +189,40 @@ void main() {
       expect(text, contains('/Lang (pt-BR)'), reason: format);
       expect(text, isNot(contains(sourcePath)), reason: format);
       if (format == 'pdf_ua') {
-        expect(text, contains('pdfuaid:part'));
         expect(text, contains('/StructTreeRoot'));
         expect(text, contains('/MarkInfo << /Marked true >>'));
-        expect(text, contains('BDC'));
+        expect(text, contains('/S /H1'));
+        expect(text, contains('/Tabs /S'));
+        // Conteúdo marcado de verdade (streams são FlateDecode).
+        final inflated = StringBuffer();
+        for (final match in RegExp(
+          r'stream\n([\s\S]*?)\nendstream',
+        ).allMatches(text)) {
+          try {
+            inflated.write(
+              latin1.decode(zlib.decode(latin1.encode(match.group(1)!))),
+            );
+          } catch (_) {
+            inflated.write(match.group(1));
+          }
+        }
+        expect(inflated.toString(), contains('/H1 << /MCID 0 >> BDC'));
+        expect(inflated.toString(), contains('beginbfchar'));
+        final hasSystemFont = [
+          '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+          '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+          '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+        ].any((path) => File(path).existsSync());
+        if (hasSystemFont) {
+          // Declaração PDF/UA só com fonte embutida de verdade.
+          expect(text, contains('pdfuaid:part'));
+          expect(text, contains('/FontFile2'));
+          expect(text, contains('/ToUnicode'));
+          expect(text, contains('/CIDFontType2'));
+          expect(text, contains('/Identity-H'));
+        } else {
+          expect(text, isNot(contains('pdfuaid:part')));
+        }
       }
     }
   });
@@ -249,8 +300,29 @@ void main() {
     expect(body['message'], isNot(contains(tempDir.path)));
   });
 
-  test('404 acessível pt-BR: raiz, /login/ e rota inexistente', () async {
-    for (final path in ['/', '/login/', '/pagina-que-nao-existe']) {
+  test('raiz é página inicial real; /login/ redireciona', () async {
+    final home = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/'),
+        headers: {'accept': 'text/html'},
+      ),
+    );
+    expect(home.statusCode, 200);
+    final homeHtml = await home.readAsString();
+    expect(homeHtml, contains('<h1>Acessília</h1>'));
+    expect(homeHtml, contains('href="login"'));
+    expect(homeHtml, isNot(contains('Página não encontrada')));
+
+    final slash = await handler(
+      Request('GET', Uri.parse('http://localhost/login/')),
+    );
+    expect(slash.statusCode, 302);
+    expect(slash.headers['location'], '../login');
+  });
+
+  test('404 acessível pt-BR: rota inexistente', () async {
+    for (final path in ['/pagina-que-nao-existe']) {
       final response = await handler(
         Request(
           'GET',
@@ -272,15 +344,9 @@ void main() {
       expect(body, contains('Entrar na sua conta'), reason: path);
       expect(body, isNot(contains('Route not found')), reason: path);
     }
-    // De /login/ o link de login sobe um nível (não vira
-    // /login/login).
-    final slash = await handler(
-      Request('GET', Uri.parse('http://localhost/login/')),
-    );
-    expect(await slash.readAsString(), contains('href="../login"'));
   });
 
-  test('404 sob prefixo /app: links dentro do prefixo', () async {
+  test('sob prefixo /app: home real, redirect e 404 com links reais', () async {
     // Como o proxy entrega: requestedUri com /app, url sem prefixo.
     Request prefixed(String requested, String routed) => Request(
       'GET',
@@ -288,19 +354,26 @@ void main() {
       url: Uri.parse(routed),
       headers: {'accept': 'text/html'},
     );
-    for (final (requested, routed) in [
-      ('/app', ''),
-      ('/app/', ''),
-      ('/app/login/', 'login/'),
-      ('/app/nao-existe', 'nao-existe'),
-    ]) {
-      final response = await handler(prefixed(requested, routed));
-      expect(response.statusCode, 404, reason: requested);
+    // /app sem barra e /app/ servem a mesma página inicial.
+    for (final requested in ['/app', '/app/']) {
+      final response = await handler(prefixed(requested, ''));
+      expect(response.statusCode, 200, reason: requested);
       final body = await response.readAsString();
-      expect(body, contains('<html lang="pt-BR">'), reason: requested);
-      expect(body, contains('href="/app/"'), reason: requested);
+      expect(body, contains('<h1>Acessília</h1>'), reason: requested);
       expect(body, contains('href="/app/login"'), reason: requested);
+      expect(body, isNot(contains('Página não encontrada')), reason: requested);
     }
+    // /app/login/ redireciona para a página canônica no prefixo.
+    final slash = await handler(prefixed('/app/login/', 'login/'));
+    expect(slash.statusCode, 302);
+    expect(slash.headers['location'], '/app/login');
+    // Desconhecida: 404 cujos links apontam para páginas reais.
+    final response = await handler(prefixed('/app/nao-existe', 'nao-existe'));
+    expect(response.statusCode, 404);
+    final body = await response.readAsString();
+    expect(body, contains('<html lang="pt-BR">'));
+    expect(body, contains('href="/app/"'));
+    expect(body, contains('href="/app/login"'));
   });
 
   test('rota de API inexistente continua JSON 404', () async {
@@ -376,5 +449,157 @@ void main() {
     expect(recoveryHtml, contains('<h1>Esqueci minha senha</h1>'));
     expect(recoveryHtml, contains('administração'));
     expect(recoveryHtml, contains('href="login"'));
+    // Contato clicável (site do projeto; sem e-mail inventado).
+    expect(recoveryHtml, contains('href="https://acessilia.org"'));
+  });
+
+  test('login preserva o e-mail após erro', () async {
+    final failed = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/login'),
+        body: 'email=maria%40ufg.br&password=<redacted>',
+        headers: {'content-type': 'application/x-www-form-urlencoded'},
+      ),
+    );
+    expect(failed.statusCode, 302);
+    expect(
+      failed.headers['location'],
+      'login?error=invalid&email=maria%40ufg.br',
+    );
+    final page = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/login?error=invalid&email=maria%40ufg.br'),
+      ),
+    );
+    final html = await page.readAsString();
+    expect(html, contains('value="maria@ufg.br"'));
+    // Valor malicioso não é refletido.
+    final evil = await handler(
+      Request(
+        'GET',
+        Uri.parse(
+          'http://localhost/login?error=invalid&email=%22%3E%3Cscript%3E',
+        ),
+      ),
+    );
+    expect(await evil.readAsString(), isNot(contains('<script>alert')));
+  });
+
+  test('estrutura do HTML processado sobrevive em TXT/DOCX/PDF', () async {
+    final txt = await download(structuredMaterialId, 'txt');
+    final txtText = await txt.readAsString();
+    expect(txtText, contains('Introdução à Acessibilidade'));
+    expect(txtText, contains('Princípios\n----------'));
+    expect(txtText, contains('- Perceptível'));
+    expect(txtText, contains('1. Primeiro passo'));
+    expect(txtText, contains('site do projeto (https://acessilia.org)'));
+    expect(txtText, contains('> Citação importante.'));
+
+    final docx = await download(structuredMaterialId, 'docx');
+    final archive = ZipDecoder().decodeBytes(await bytesOf(docx));
+    String part(String name) =>
+        utf8.decode(archive.files.firstWhere((f) => f.name == name).content);
+    final document = part('word/document.xml');
+    expect(document, contains('w:val="Heading2"')); // h1 do conteúdo
+    expect(document, contains('w:val="Heading3"')); // h2 do conteúdo
+    expect(document, contains('<w:numPr>'));
+    expect(document, contains('<w:hyperlink'));
+    expect(part('word/numbering.xml'), contains('w:numFmt w:val="bullet"'));
+    expect(part('word/numbering.xml'), contains('w:numFmt w:val="decimal"'));
+    expect(
+      part('word/_rels/document.xml.rels'),
+      contains('Target="https://acessilia.org"'),
+    );
+    expect(part('word/styles.xml'), contains('w:styleId="Heading2"'));
+
+    final pdf = await download(structuredMaterialId, 'pdf_ua');
+    final pdfText = latin1.decode(await bytesOf(pdf));
+    expect(pdfText, contains('/S /H1'));
+    expect(pdfText, contains('/S /H2'));
+    expect(pdfText, contains('/S /H3'));
+    expect(pdfText, contains('/S /L '));
+    expect(pdfText, contains('/S /LI '));
+    expect(pdfText, contains('/S /Lbl '));
+    expect(pdfText, contains('/S /LBody '));
+    expect(pdfText, contains('/S /Link '));
+    expect(pdfText, contains('/Subtype /Link'));
+    expect(pdfText, contains('/URI (https://acessilia.org)'));
+    expect(pdfText, contains('/S /BlockQuote '));
+  });
+
+  test('tela do material oferece download em todos os formatos', () async {
+    // Formato preferido do admin: PDF acessível.
+    database.db.execute(
+      'INSERT INTO user_ui_preferences (user_id, preferred_download_format) '
+      "VALUES (1, 'pdf_ua') ON CONFLICT(user_id) DO UPDATE SET "
+      "preferred_download_format = 'pdf_ua'",
+    );
+    final response = await handler(
+      Request(
+        'GET',
+        Uri.parse(
+          'http://localhost/api/v1/screens/material_detail'
+          '?id=$structuredMaterialId',
+        ),
+        headers: {'authorization': 'Bearer $token'},
+      ),
+    );
+    expect(response.statusCode, 200);
+    final payload =
+        jsonDecode(await response.readAsString()) as Map<String, dynamic>;
+    final rfwtxt = payload['rfwtxt'] as String;
+    expect(rfwtxt, contains('Baixar este material'));
+    expect(rfwtxt, contains('event "download"'));
+    final data = payload['initialData'] as Map<String, dynamic>;
+    expect(data['downloadState'], 'ready');
+    final options = (data['downloadOptions'] as List)
+        .cast<Map<String, dynamic>>();
+    expect(options.map((o) => o['format']), [
+      'pdf_ua',
+      'html',
+      'txt',
+      'docx',
+      'mp3',
+      'zip',
+    ]);
+    expect(options.first['kind'], 'preferred');
+    expect(options.first['label'], contains('seu formato preferido'));
+    for (final option in options) {
+      expect(
+        option['url'],
+        '/api/v1/materials/$structuredMaterialId/download'
+        '?format=${option['format']}',
+      );
+      expect(option['filename'], isNotEmpty);
+    }
+    // E o endpoint por trás de cada botão responde.
+    for (final format in ['html', 'txt', 'docx', 'pdf_ua', 'zip']) {
+      final file = await download(structuredMaterialId, format);
+      expect(file.statusCode, 200, reason: format);
+      await bytesOf(file);
+    }
+
+    // Lista de materiais: botão no formato preferido por cartão.
+    final list = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/screens/materials'),
+        headers: {'authorization': 'Bearer $token'},
+      ),
+    );
+    final listPayload =
+        jsonDecode(await list.readAsString()) as Map<String, dynamic>;
+    expect(listPayload['rfwtxt'], contains('event "download"'));
+    final items = ((listPayload['initialData'] as Map)['items'] as List)
+        .cast<Map<String, dynamic>>();
+    final item = items.firstWhere((i) => i['id'] == '$structuredMaterialId');
+    expect(item['downloadState'], 'ready');
+    expect(
+      item['downloadUrl'],
+      '/api/v1/materials/$structuredMaterialId/download?format=pdf_ua',
+    );
+    expect(item['downloadLabel'], contains('Material Estruturado'));
   });
 }

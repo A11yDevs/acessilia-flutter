@@ -314,7 +314,7 @@
     "/login": {
       "get": {
         "summary": "Página de login web",
-        "description": "HTML de login; o action do formulário e os redirects respeitam o prefixo/base path do servidor (ex.: /app em produção, relativo em localhost). Query: status=ok, error=invalid|email|password.",
+        "description": "HTML de login; o action do formulário e os redirects respeitam o prefixo/base path do servidor (ex.: /app em produção, relativo em localhost). Query: status=ok, error=invalid|email|password, email=<e-mail digitado, preservado após erro>. A raiz (/, /app e /app/ em produção) serve a página inicial HTML com links para login, recuperação de senha e documentação; /login/, /recuperar-senha/ e /docs/ redirecionam para a página canônica.",
         "tags": ["Auth"],
         "responses": {
           "200": {
@@ -355,7 +355,7 @@
           }
         },
         "responses": {
-          "302": { "description": "Redirect para login?status=ok ou login?error=invalid|email|password, relativo ao prefixo do servidor (ex.: /app/login?status=ok em produção)" },
+          "302": { "description": "Redirect para login?status=ok ou login?error=invalid|email|password&email=<e-mail digitado>, relativo ao prefixo do servidor (ex.: /app/login?status=ok em produção)" },
           "200": {
             "description": "Resposta JSON (quando não é form)",
             "content": {

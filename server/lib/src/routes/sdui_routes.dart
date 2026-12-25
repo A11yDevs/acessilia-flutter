@@ -644,6 +644,77 @@ Router createSduiRouter({
         'items': items,
       };
 
+  /// Download buttons for a material, in the order the detail
+  /// screen renders them: the user's preferred format first
+  /// (highlighted), then the other formats the download endpoint
+  /// really generates. Empty when the user may not download this
+  /// material (same scope check as the endpoint itself), so a
+  /// screen never offers a button that would answer 403.
+  List<Map<String, Object>> materialDownloadOptions(
+    Material material,
+    int userId,
+  ) {
+    final check = materialDownload.checkDownloadScope(
+      materialId: material.id,
+      userId: userId,
+      format: DownloadFormat.html,
+    );
+    if (!check.allowed) return const [];
+    final prefs = users.getPreferences(userId);
+    final preferred = parseDownloadFormat(
+      (prefs['preferredDownloadFormat'] as String? ?? 'html').toString(),
+    );
+    // 'pdf' as a preference means the accessible PDF (the
+    // preferences screen offers "PDF acessível", stored as pdf_ua).
+    final preferredFormat = preferred == DownloadFormat.pdf
+        ? DownloadFormat.pdfUa
+        : preferred;
+    const offered = <DownloadFormat>[
+      DownloadFormat.html,
+      DownloadFormat.txt,
+      DownloadFormat.docx,
+      DownloadFormat.pdfUa,
+      DownloadFormat.mp3,
+      DownloadFormat.zip,
+    ];
+    final ordered = <DownloadFormat>[
+      if (preferredFormat != null && offered.contains(preferredFormat))
+        preferredFormat,
+      ...offered.where((format) => format != preferredFormat),
+    ];
+    String formatName(DownloadFormat format) => switch (format) {
+      DownloadFormat.html => 'HTML acessível',
+      DownloadFormat.txt => 'TXT (texto simples)',
+      DownloadFormat.docx => 'DOCX (Word)',
+      DownloadFormat.pdf => 'PDF',
+      DownloadFormat.pdfUa => 'PDF acessível',
+      DownloadFormat.mp3 => 'MP3 (áudio)',
+      DownloadFormat.zip => 'ZIP (todos os formatos)',
+    };
+    String formatParam(DownloadFormat format) =>
+        format == DownloadFormat.pdfUa ? 'pdf_ua' : format.name;
+    final baseFilename = material.title
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_')
+        .replaceAll(RegExp(r'\s+'), '_')
+        .trim();
+    return [
+      for (final format in ordered)
+        <String, Object>{
+          'format': formatParam(format),
+          'label':
+              'Baixar em ${formatName(format)}'
+              '${format == preferredFormat ? ' (seu formato preferido)' : ''}',
+          'url':
+              '/api/v1/materials/${material.id}/download'
+              '?format=${formatParam(format)}',
+          'filename':
+              '${baseFilename.isEmpty ? 'material' : baseFilename}'
+              '${format.extension}',
+          'kind': format == preferredFormat ? 'preferred' : 'other',
+        },
+    ];
+  }
+
   Map<String, Object> screenData(
     Request request,
     String screenId,
@@ -747,6 +818,13 @@ Router createSduiRouter({
           return listData(
             materials.list(limit: 200).map((m) {
               final subject = m.subjectName ?? m.category;
+              // One download button per card, in the user's
+              // preferred format; the detail screen offers every
+              // format. No button when the scope check refuses.
+              final downloads = identity == null
+                  ? const <Map<String, Object>>[]
+                  : materialDownloadOptions(m, identity.user.id);
+              final preferred = downloads.isEmpty ? null : downloads.first;
               return <String, Object>{
                 'id': m.id.toString(),
                 'title': m.title,
@@ -756,6 +834,12 @@ Router createSduiRouter({
                 'openLabel': 'Abrir ${m.title}',
                 'listenLabel': 'Ouvir ${m.title}',
                 'requestLabel': 'Solicitar acessibilidade para ${m.title}',
+                'downloadState': preferred == null ? 'none' : 'ready',
+                'downloadLabel': preferred == null
+                    ? ''
+                    : '${preferred['label']} — ${m.title}',
+                'downloadUrl': preferred?['url'] ?? '',
+                'downloadFilename': preferred?['filename'] ?? '',
               };
             }).toList(),
           );
@@ -796,11 +880,17 @@ Router createSduiRouter({
               'materialText': text,
             };
           }
+          final downloadOptions = materialDownloadOptions(
+            material,
+            identity.user.id,
+          );
           return <String, Object>{
             'state': 'ready',
             'materialTitle': material.title,
             'subjectLabel': material.subjectName ?? material.category,
             'description': material.description ?? '',
+            'downloadOptions': downloadOptions,
+            'downloadState': downloadOptions.isEmpty ? 'none' : 'ready',
           };
         case 'courses':
           final denied = deniedUnless(request, [
@@ -1581,6 +1671,19 @@ Router createSduiRouter({
   router.get('/login', (Request request) {
     final status = request.url.queryParameters['status'];
     final error = request.url.queryParameters['error'];
+    // The e-mail typed before a failed attempt comes back filled
+    // in, so the person only retypes the password. Only a
+    // plausible, short address is reflected, always escaped.
+    final rawEmail = request.url.queryParameters['email']?.trim() ?? '';
+    final preservedEmail =
+        rawEmail.length <= 254 &&
+            RegExp(r'^[^@\s<>"]+@[^@\s<>"]+$').hasMatch(rawEmail)
+        ? rawEmail
+        : '';
+    final emailValue = preservedEmail
+        .replaceAll('&', '&amp;')
+        .replaceAll('"', '&quot;')
+        .replaceAll('<', '&lt;');
     // Which field is wrong, when the server can tell without leaking
     // whether the account exists: a malformed e-mail or an empty
     // password is a field error; a credential mismatch stays generic
@@ -1655,7 +1758,7 @@ Router createSduiRouter({
     $message
     <form method="post" action="${_loginUrl(request)}">
       <label for="email">E-mail institucional</label>
-      <input id="email" name="email" type="email" autocomplete="username" required${fieldAttrs('email')}>
+      <input id="email" name="email" type="email" autocomplete="username" required value="$emailValue"${fieldAttrs('email')}>
       <label for="password">Senha</label>
       <input id="password" name="password" type="password"
         autocomplete="current-password" required${fieldAttrs('password')}>
@@ -1687,6 +1790,34 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // flow); an administrator resets the password. Say so honestly
   // instead of linking to a dead end.
   router.get('/recuperar-senha', (Request request) {
+    // Clickable contact when the deployment provides one: the
+    // ACESSILIA_SUPPORT_EMAIL environment variable, or a
+    // `support_email` row in system_config. Without either, link
+    // the project site named in the OpenAPI contact — never invent
+    // an address.
+    String? supportEmail = Platform.environment['ACESSILIA_SUPPORT_EMAIL']
+        ?.trim();
+    if (supportEmail == null || supportEmail.isEmpty) {
+      try {
+        supportEmail =
+            monitoring.getConfig('support_email')?.value.trim() ??
+            monitoring.getConfig('supportEmail')?.value.trim();
+      } catch (_) {
+        supportEmail = null; // table may not exist in old databases
+      }
+    }
+    final hasSupportEmail =
+        supportEmail != null &&
+        RegExp(r'^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$').hasMatch(supportEmail);
+    final contact = hasSupportEmail
+        ? '<p>Você pode pedir a redefinição pelo e-mail '
+              '<a href="mailto:$supportEmail'
+              '?subject=${Uri.encodeQueryComponent('Redefinição de senha — Acessília')}'
+              '&body=${Uri.encodeQueryComponent('Olá, preciso redefinir a minha senha da Acessília. Meu e-mail institucional é: ')}'
+              '">$supportEmail</a> — o link já abre a mensagem '
+              'com o assunto preenchido.</p>'
+        : '<p>Você também pode falar com o projeto pelo site '
+              '<a href="https://acessilia.org">acessilia.org</a>.</p>';
     return Response.ok(
       '''<!doctype html>
 <html lang="pt-BR">
@@ -1704,16 +1835,23 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       box-shadow: 0 4px 24px rgba(0,0,0,.08); line-height: 1.6; }
     a { color: #0b5cad; }
     a:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+    ol { padding-left: 1.25rem; }
   </style>
 </head>
 <body>
   <main>
     <h1>Esqueci minha senha</h1>
     <p>A Acessília ainda não tem recuperação de senha automática
-      por e-mail. Para redefinir a sua senha, peça ajuda à
-      administração do sistema ou à coordenação do seu curso,
-      informando o seu e-mail institucional. Depois da redefinição,
-      você recebe uma senha temporária e pode entrar normalmente.</p>
+      por e-mail. A redefinição é feita pela administração:</p>
+    <ol>
+      <li>Peça a redefinição à administração do sistema ou à
+        coordenação do seu curso, informando o seu e-mail
+        institucional.</li>
+      <li>Você recebe uma senha temporária.</li>
+      <li>Entre com a senha temporária e troque a senha nas
+        suas preferências.</li>
+    </ol>
+    $contact
     <p><a href="${_loginUrl(request)}">Voltar para a página de entrada</a></p>
   </main>
 </body>
@@ -1750,7 +1888,10 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
           ? 'password'
           : null;
       if (fieldError != null) {
-        return Response.found(_loginUrl(request, '?error=$fieldError'));
+        final back = email.isEmpty
+            ? '?error=$fieldError'
+            : '?error=$fieldError&email=${Uri.encodeQueryComponent(email)}';
+        return Response.found(_loginUrl(request, back));
       }
     }
     final outcome = performLogin(request, data, useCookie: true);
@@ -1758,8 +1899,12 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       return authResponse(outcome);
     }
     if (!outcome.isSuccess) {
+      final email = _stringValue(data, 'email')?.trim() ?? '';
+      final back = email.isEmpty
+          ? '?error=invalid'
+          : '?error=invalid&email=${Uri.encodeQueryComponent(email)}';
       return Response.found(
-        _loginUrl(request, '?error=invalid'),
+        _loginUrl(request, back),
         headers: {if (outcome.cookie != null) 'set-cookie': outcome.cookie!},
       );
     }
@@ -6304,11 +6449,27 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     );
   });
 
-  // Catch-all 404. Browser navigations — the site root under the
-  // prefix (`/app`, `/app/`), `/login/` with a trailing slash, any
-  // unknown page — get an accessible pt-BR page with links home and
-  // to the login, never shelf_router's bare "Route not found".
-  // Unknown API routes keep the JSON contract.
+  // Deployment root (`/` locally, `/app` and `/app/` in
+  // production): a real home page. It used to answer the 404
+  // page, so the 404's own "página inicial" link looped back to
+  // a 404; now that link lands here.
+  router.get('/', homePageResponse);
+
+  // Canonical pages with a trailing slash redirect to the real
+  // page instead of 404ing (`/app/login/` -> `/app/login`).
+  for (final page in ['login', 'recuperar-senha', 'docs']) {
+    router.get('/$page/', (Request request) {
+      final query = request.requestedUri.query;
+      return Response.found(
+        siblingPageUrl(request, page, query.isEmpty ? '' : '?$query'),
+      );
+    });
+  }
+
+  // Catch-all 404. Unknown browser pages get an accessible pt-BR
+  // page with links to the (real) home page and to the login,
+  // never shelf_router's bare "Route not found". Unknown API
+  // routes keep the JSON contract.
   Response notFound(Request request) {
     if (request.url.path.startsWith('api/')) {
       return _jsonResponse(404, {

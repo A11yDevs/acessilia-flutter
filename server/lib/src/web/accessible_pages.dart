@@ -161,3 +161,55 @@ Response notFoundPageResponse(Request request) => accessibleErrorResponse(
       'O endereço que você acessou não existe ou foi movido. '
       'Confira o endereço ou use um dos links abaixo.',
 );
+
+/// Real home page for the deployment root (`/` locally, `/app/` in
+/// production). The root used to answer the 404 page, so the 404's
+/// own "página inicial" link pointed back at a 404 (a loop). This
+/// page is the destination those links promise: what the Acessília
+/// is and where to go next, always inside the deployment prefix.
+Response homePageResponse(Request request) {
+  final body =
+      '''<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acessília — materiais acadêmicos acessíveis</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f7f7f5;
+      color: #1b1b1b; display: grid; place-items: center;
+      min-height: 100vh; margin: 0; }
+    main { background: #fff; padding: 2rem; border-radius: .75rem;
+      max-width: 32rem; width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,.08); line-height: 1.6; }
+    a { color: #0b5cad; }
+    a:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+    nav ul { padding-left: 1.25rem; line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Acessília</h1>
+    <p>Plataforma de materiais acadêmicos acessíveis: os materiais
+      das suas disciplinas em formatos que funcionam com leitores
+      de tela — HTML acessível, PDF acessível, DOCX, texto e
+      áudio — pelo aplicativo da Acessília.</p>
+    <nav aria-label="Para onde ir agora">
+      <ul>
+        <li><a href="${loginPageUrl(request)}">Entrar na sua conta</a></li>
+        <li><a href="${siblingPageUrl(request, 'recuperar-senha')}">Esqueci minha senha</a></li>
+        <li><a href="${siblingPageUrl(request, 'docs')}">Documentação da API</a></li>
+      </ul>
+    </nav>
+  </main>
+</body>
+</html>''';
+  return Response.ok(
+    body,
+    headers: const {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  );
+}

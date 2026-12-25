@@ -8,6 +8,8 @@ import 'package:archive/archive.dart';
 import '../data/repositories/material_repository.dart';
 import '../data/repositories/user_repository.dart';
 import 'piper_tts_service.dart';
+import 'structured_content.dart';
+import 'tagged_pdf.dart';
 import 'processed_document_service.dart';
 
 /// A download format cannot be produced in this environment right
@@ -81,8 +83,16 @@ class MaterialDownloadService {
       DownloadFormat.html => utf8.encode(_generateHtml(material, content)),
       DownloadFormat.txt => utf8.encode(_generateTxt(material, content)),
       DownloadFormat.docx => _generateDocx(material, content),
-      DownloadFormat.pdf => _generatePdf(material, content, tagged: false),
-      DownloadFormat.pdfUa => _generatePdf(material, content, tagged: true),
+      DownloadFormat.pdf => _generatePdf(
+        material,
+        content,
+        tagged: false,
+      ).bytes,
+      DownloadFormat.pdfUa => _generatePdf(
+        material,
+        content,
+        tagged: true,
+      ).bytes,
       DownloadFormat.mp3 => await _generateMp3(material, content),
       DownloadFormat.zip => await _generateZip(material, content),
     };
@@ -431,7 +441,7 @@ $body
     buffer
       ..writeln('Categoria: ${material.category}')
       ..writeln()
-      ..writeln(content.text.trim())
+      ..writeln(blocksToPlainText(content.blocks).trim())
       ..writeln()
       ..writeln('— Material acessível gerado pela Acessília.');
     return buffer.toString();
@@ -442,28 +452,115 @@ $body
   // ──────────────────────────────────────────────────────────────
 
   List<int> _generateDocx(Material material, _MaterialContent content) {
+    // Real heading styles, real list numbering and real hyperlinks
+    // from the structured blocks — not flattened paragraphs.
+    final hyperlinkRels = <String, String>{}; // rId -> target
+    var nextRel = 2; // rId1 = styles
+    String runsXml(List<TextRun> runs) {
+      final buffer = StringBuffer();
+      for (final run in runs) {
+        if (run.isLink) {
+          final relId = 'rId${nextRel++}';
+          hyperlinkRels[relId] = run.href!;
+          buffer.write(
+            '<w:hyperlink r:id="$relId"><w:r><w:rPr>'
+            '<w:rStyle w:val="Hyperlink"/></w:rPr>'
+            '<w:t xml:space="preserve">${_escapeXml(run.text)}</w:t>'
+            '</w:r></w:hyperlink>',
+          );
+        } else {
+          buffer.write(
+            '<w:r><w:t xml:space="preserve">'
+            '${_escapeXml(run.text)}</w:t></w:r>',
+          );
+        }
+      }
+      return buffer.toString();
+    }
+
     final paragraphs = <String>[
       '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>'
-          '<w:r><w:t xml:space="preserve">${_escapeXml(material.title)}</w:t></w:r></w:p>',
-      for (final block in content.text.split(RegExp(r'\n\s*\n')))
-        if (block.trim().isNotEmpty)
-          '<w:p><w:r><w:t xml:space="preserve">'
-              '${_escapeXml(block.trim().replaceAll('\n', ' '))}</w:t></w:r></w:p>',
+          '<w:r><w:t xml:space="preserve">'
+          '${_escapeXml(material.title)}</w:t></w:r></w:p>',
     ];
+    // Each ordered list gets its own numbering instance so a
+    // second list restarts at its first index instead of
+    // continuing the previous one in Word.
+    final orderedListNums = <int, int>{}; // numId -> start index
+    var nextNumId = 3; // 1 = bullet, 2 = first ordered (unused base)
+    int? currentOrderedNumId;
+    for (final block in normalizeHeadingLevels(content.blocks)) {
+      if (block.isEmpty) continue;
+      if (block.kind == BlockKind.listItem && block.ordered) {
+        if (currentOrderedNumId == null) {
+          currentOrderedNumId = nextNumId++;
+          orderedListNums[currentOrderedNumId] = block.listIndex;
+        }
+      } else if (block.kind != BlockKind.listItem) {
+        currentOrderedNumId = null;
+      }
+      final style = switch (block.kind) {
+        BlockKind.heading => 'Heading${block.headingLevel}',
+        BlockKind.blockquote => 'Quote',
+        _ => null,
+      };
+      final numbering = block.kind == BlockKind.listItem
+          ? '<w:numPr>'
+                '<w:ilvl w:val="${block.listDepth > 8 ? 8 : block.listDepth}"/>'
+                '<w:numId w:val="${block.ordered ? currentOrderedNumId : 1}"/></w:numPr>'
+          : '';
+      final pPr = (style != null || numbering.isNotEmpty)
+          ? '<w:pPr>'
+                '${style != null ? '<w:pStyle w:val="$style"/>' : ''}'
+                '$numbering</w:pPr>'
+          : '';
+      paragraphs.add('<w:p>$pPr${runsXml(block.runs)}</w:p>');
+    }
     final documentXml =
         '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <w:body>
 ${paragraphs.join('\n')}
 <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
 </w:body>
 </w:document>''';
-    const stylesXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    String headingStyle(int level, int size) =>
+        '<w:style w:type="paragraph" w:styleId="Heading$level">'
+        '<w:name w:val="heading $level"/>'
+        '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
+        '<w:pPr><w:outlineLvl w:val="${level - 1}"/></w:pPr>'
+        '<w:rPr><w:b/><w:sz w:val="$size"/></w:rPr></w:style>';
+    final stylesXml =
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>
+${headingStyle(1, 32)}
+${headingStyle(2, 28)}
+${headingStyle(3, 24)}
+${headingStyle(4, 22)}
+${headingStyle(5, 20)}
+${headingStyle(6, 20)}
+<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:basedOn w:val="DefaultParagraphFont"/><w:rPr><w:color w:val="0B5CAD"/><w:u w:val="single"/></w:rPr></w:style>
 </w:styles>''';
+    String numberingLevels(String format, String text) => [
+      for (var level = 0; level <= 8; level++)
+        '<w:lvl w:ilvl="$level"><w:start w:val="1"/>'
+            '<w:numFmt w:val="$format"/><w:lvlText w:val="$text"/>'
+            '<w:pPr><w:ind w:left="${720 + level * 360}" '
+            'w:hanging="360"/></w:pPr></w:lvl>',
+    ].join('\n');
+    final numberingXml =
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:abstractNum w:abstractNumId="0">${numberingLevels('bullet', '•')}</w:abstractNum>
+<w:abstractNum w:abstractNumId="1">${numberingLevels('decimal', '%1.')}</w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+${orderedListNums.entries.map((e) => '<w:num w:numId="${e.key}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="${e.value}"/></w:lvlOverride></w:num>').join('\n')}
+</w:numbering>''';
     const contentTypes =
         '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -471,6 +568,7 @@ ${paragraphs.join('\n')}
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
 <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>''';
     const rootRels = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -478,10 +576,12 @@ ${paragraphs.join('\n')}
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
 </Relationships>''';
-    const documentRels =
+    final documentRels =
         '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
+${hyperlinkRels.entries.map((e) => '<Relationship Id="${e.key}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${_escapeXml(e.value)}" TargetMode="External"/>').join('\n')}
 </Relationships>''';
     final coreProps =
         '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -496,6 +596,7 @@ ${paragraphs.join('\n')}
       ..addFile(ArchiveFile.string('_rels/.rels', rootRels))
       ..addFile(ArchiveFile.string('word/document.xml', documentXml))
       ..addFile(ArchiveFile.string('word/styles.xml', stylesXml))
+      ..addFile(ArchiveFile.string('word/numbering.xml', numberingXml))
       ..addFile(
         ArchiveFile.string('word/_rels/document.xml.rels', documentRels),
       )
@@ -504,244 +605,42 @@ ${paragraphs.join('\n')}
   }
 
   // ──────────────────────────────────────────────────────────────
-  // PDF / PDF-UA (hand-built, tagged when [tagged])
+  // PDF / PDF-UA (tagged, embedded font — see tagged_pdf.dart)
   // ──────────────────────────────────────────────────────────────
 
-  List<int> _generatePdf(
+  /// Document blocks for the PDF: title as H1, a metadata line,
+  /// then the content with heading levels normalized under it.
+  List<ContentBlock> _documentBlocks(
+    Material material,
+    _MaterialContent content,
+  ) {
+    final meta = [
+      if (material.subjectName != null &&
+          material.subjectName!.trim().isNotEmpty)
+        'Disciplina: ${material.subjectName}',
+      'Categoria: ${material.category}',
+    ].join(' • ');
+    return [
+      ContentBlock(
+        kind: BlockKind.heading,
+        headingLevel: 1,
+        runs: [TextRun(material.title)],
+      ),
+      ContentBlock(kind: BlockKind.paragraph, runs: [TextRun(meta)]),
+      ...normalizeHeadingLevels(content.blocks),
+    ];
+  }
+
+  TaggedPdfResult _generatePdf(
     Material material,
     _MaterialContent content, {
     required bool tagged,
   }) {
-    // Layout: A4, Helvetica. Title as H1, then wrapped paragraphs.
-    final blocks = <({bool heading, String text})>[
-      (heading: true, text: material.title),
-      for (final block in content.text.split(RegExp(r'\n\s*\n')))
-        if (block.trim().isNotEmpty)
-          (heading: false, text: block.trim().replaceAll('\n', ' ')),
-    ];
-    const linesPerPage = 44;
-    final pages = <List<({bool heading, String line})>>[[]];
-    for (final block in blocks) {
-      final width = block.heading ? 52 : 92;
-      for (final line in _wrapText(block.text, width)) {
-        if (pages.last.length >= linesPerPage) pages.add([]);
-        pages.last.add((heading: block.heading, line: line));
-      }
-      if (pages.last.length < linesPerPage) {
-        pages.last.add((heading: false, line: ''));
-      }
-    }
-
-    // Object plan (1-based):
-    // 1 Catalog, 2 Pages, 3 Font, 4 FontBold, 5 StructTreeRoot,
-    // 6 XMP metadata, 7 Info is in trailer (not an object here),
-    // then per page: Page, Contents; then struct elements.
-    // Simpler: assign ids sequentially while building.
-    final objects = <int, List<int>>{};
-    var nextId = 1;
-    int reserve() => nextId++;
-
-    final catalogId = reserve();
-    final pagesId = reserve();
-    final fontId = reserve();
-    final fontBoldId = reserve();
-    final structRootId = tagged ? reserve() : 0;
-    final metadataId = tagged ? reserve() : 0;
-    final pageIds = <int>[];
-    final contentIds = <int>[];
-    for (var i = 0; i < pages.length; i++) {
-      pageIds.add(reserve());
-      contentIds.add(reserve());
-    }
-    // Structure elements: Document + one per block line group.
-    // Each rendered line is its own marked-content sequence (MCID),
-    // grouped under an H1/P element per block line for simplicity
-    // and a correct ParentTree.
-    final documentStructId = tagged ? reserve() : 0;
-    final lineStructIds = <List<int>>[];
-    if (tagged) {
-      for (final page in pages) {
-        lineStructIds.add([
-          for (final line in page) line.line.isEmpty ? 0 : reserve(),
-        ]);
-      }
-    }
-
-    objects[fontId] = _pdfObject(
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica '
-      '/Encoding /WinAnsiEncoding >>',
+    return TaggedPdfBuilder().build(
+      title: material.title,
+      blocks: _documentBlocks(material, content),
+      tagged: tagged,
     );
-    objects[fontBoldId] = _pdfObject(
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold '
-      '/Encoding /WinAnsiEncoding >>',
-    );
-    objects[pagesId] = _pdfObject(
-      '<< /Type /Pages /Kids [${pageIds.map((id) => '$id 0 R').join(' ')}] '
-      '/Count ${pageIds.length} >>',
-    );
-
-    for (var p = 0; p < pages.length; p++) {
-      final stream = StringBuffer();
-      var y = 800.0;
-      var mcid = 0;
-      for (var i = 0; i < pages[p].length; i++) {
-        final line = pages[p][i];
-        if (line.line.isEmpty) {
-          y -= 8;
-          continue;
-        }
-        final size = line.heading ? 18 : 11;
-        final font = line.heading ? 'F2' : 'F1';
-        final tag = line.heading ? 'H1' : 'P';
-        if (tagged) stream.writeln('/$tag << /MCID $mcid >> BDC');
-        stream.writeln(
-          'BT /$font $size Tf 56 ${y.toStringAsFixed(1)} Td '
-          '(${_pdfEscape(line.line)}) Tj ET',
-        );
-        if (tagged) stream.writeln('EMC');
-        mcid++;
-        y -= line.heading ? 26 : 15;
-      }
-      final streamBytes = latin1.encode(stream.toString());
-      objects[contentIds[p]] = _pdfStreamObject(streamBytes);
-      objects[pageIds[p]] = _pdfObject(
-        '<< /Type /Page /Parent $pagesId 0 R '
-        '/MediaBox [0 0 595 842] '
-        '/Resources << /Font << /F1 $fontId 0 R /F2 $fontBoldId 0 R >> >> '
-        '/Contents ${contentIds[p]} 0 R'
-        '${tagged ? ' /StructParents $p' : ''} >>',
-      );
-    }
-
-    if (tagged) {
-      final allLineStructs = <int>[];
-      final parentTreeEntries = <String>[];
-      for (var p = 0; p < pages.length; p++) {
-        final pageStructs = <int>[];
-        var mcid = 0;
-        for (var i = 0; i < pages[p].length; i++) {
-          final line = pages[p][i];
-          if (line.line.isEmpty) continue;
-          final structId = lineStructIds[p][i];
-          pageStructs.add(structId);
-          allLineStructs.add(structId);
-          objects[structId] = _pdfObject(
-            '<< /Type /StructElem /S /${line.heading ? 'H1' : 'P'} '
-            '/P $documentStructId 0 R /Pg ${pageIds[p]} 0 R /K $mcid >>',
-          );
-          mcid++;
-        }
-        parentTreeEntries.add(
-          '$p [${pageStructs.map((id) => '$id 0 R').join(' ')}]',
-        );
-      }
-      objects[documentStructId] = _pdfObject(
-        '<< /Type /StructElem /S /Document /P $structRootId 0 R '
-        '/K [${allLineStructs.map((id) => '$id 0 R').join(' ')}] >>',
-      );
-      objects[structRootId] = _pdfObject(
-        '<< /Type /StructTreeRoot /K $documentStructId 0 R '
-        '/ParentTree << /Nums [${parentTreeEntries.join(' ')}] >> '
-        '/ParentTreeNextKey ${pages.length} >>',
-      );
-      final xmp =
-          '''<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
-<x:xmpmeta xmlns:x="adobe:ns:meta/">
-<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title><rdf:Alt><rdf:li xml:lang="pt-BR">${_escapeXml(material.title)}</rdf:li></rdf:Alt></dc:title>
-<dc:language><rdf:Bag><rdf:li>pt-BR</rdf:li></rdf:Bag></dc:language>
-</rdf:Description>
-<rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">
-<pdfuaid:part>1</pdfuaid:part>
-</rdf:Description>
-</rdf:RDF>
-</x:xmpmeta>
-<?xpacket end="w"?>''';
-      objects[metadataId] = _pdfStreamObject(
-        utf8.encode(xmp),
-        dict: '/Type /Metadata /Subtype /XML',
-      );
-    }
-
-    objects[catalogId] = _pdfObject(
-      '<< /Type /Catalog /Pages $pagesId 0 R /Lang (pt-BR) '
-      '/ViewerPreferences << /DisplayDocTitle true >>'
-      '${tagged ? ' /MarkInfo << /Marked true >> '
-                '/StructTreeRoot $structRootId 0 R '
-                '/Metadata $metadataId 0 R' : ''} >>',
-    );
-
-    // Serialize with a correct xref table.
-    final out = BytesBuilder();
-    void write(String text) => out.add(latin1.encode(text));
-    write('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n');
-    final offsets = <int, int>{};
-    final maxId = nextId - 1;
-    for (var id = 1; id <= maxId; id++) {
-      final body = objects[id];
-      if (body == null) continue;
-      offsets[id] = out.length;
-      write('$id 0 obj\n');
-      out.add(body);
-      write('\nendobj\n');
-    }
-    final xrefOffset = out.length;
-    write('xref\n0 ${maxId + 1}\n');
-    write('0000000000 65535 f \n');
-    for (var id = 1; id <= maxId; id++) {
-      final offset = offsets[id] ?? 0;
-      write('${offset.toString().padLeft(10, '0')} 00000 n \n');
-    }
-    write(
-      'trailer\n<< /Size ${maxId + 1} /Root $catalogId 0 R '
-      '/Info << /Title (${_pdfEscape(material.title)}) '
-      '/Author (Acessília) /Creator (Acessília) >> >>\n'
-      'startxref\n$xrefOffset\n%%EOF\n',
-    );
-    return out.takeBytes();
-  }
-
-  List<int> _pdfObject(String body) => latin1.encode(_toWinAnsi(body));
-
-  List<int> _pdfStreamObject(List<int> stream, {String dict = ''}) {
-    final header = latin1.encode(
-      '<< $dict /Length ${stream.length} >>\nstream\n',
-    );
-    final footer = latin1.encode('\nendstream');
-    return [...header, ...stream, ...footer];
-  }
-
-  /// Helvetica/WinAnsi can carry Latin-1; anything outside becomes
-  /// a plain hyphen/space instead of corrupting offsets.
-  String _toWinAnsi(String text) => String.fromCharCodes(
-    text.codeUnits.map((unit) => unit <= 0xFF ? unit : 0x2D),
-  );
-
-  String _pdfEscape(String text) => _toWinAnsi(
-    text,
-  ).replaceAll(r'\', r'\\').replaceAll('(', r'\(').replaceAll(')', r'\)');
-
-  List<String> _wrapText(String text, int width) {
-    final lines = <String>[];
-    var current = '';
-    for (final word in text.split(RegExp(r'\s+'))) {
-      if (word.isEmpty) continue;
-      if (current.isEmpty) {
-        current = word;
-      } else if (current.length + 1 + word.length <= width) {
-        current = '$current $word';
-      } else {
-        lines.add(current);
-        current = word;
-      }
-      while (current.length > width) {
-        lines.add(current.substring(0, width));
-        current = current.substring(width);
-      }
-    }
-    if (current.isNotEmpty) lines.add(current);
-    return lines.isEmpty ? [''] : lines;
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -758,7 +657,7 @@ ${paragraphs.join('\n')}
         'Solicite a acessibilidade do material primeiro.',
       );
     }
-    var text = '${material.title}. ${content.text}';
+    var text = '${material.title}.\n${blocksToNarration(content.blocks)}';
     const maxChars = 12000;
     if (text.length > maxChars) {
       text =
@@ -928,10 +827,14 @@ ${paragraphs.join('\n')}
     );
     add('$base.txt', utf8.encode(_generateTxt(material, content)), 'TXT');
     add('$base.docx', _generateDocx(material, content), 'DOCX');
+    final pdf = _generatePdf(material, content, tagged: true);
     add(
       '$base.pdf',
-      _generatePdf(material, content, tagged: true),
-      'PDF acessível (PDF/UA)',
+      pdf.bytes,
+      pdf.declaredPdfUa
+          ? 'PDF acessível (PDF/UA, fonte embutida)'
+          : 'PDF acessível (estrutura marcada; fonte não embutida '
+                'neste servidor, sem declaração PDF/UA)',
     );
     var audioNote = '';
     try {
@@ -992,6 +895,10 @@ class _MaterialContent {
   /// False for visual sources without a text layer: [text] is then
   /// an honest explanation, and audio is refused.
   final bool hasExtractableText;
+
+  /// Structured blocks (headings/lists/links) from the processed
+  /// HTML when there is one, else parsed from the plain text.
+  List<ContentBlock> get blocks => blocksFrom(html: html, text: text);
 }
 
 extension _FirstOrNull<T> on Iterable<T> {

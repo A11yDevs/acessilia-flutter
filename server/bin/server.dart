@@ -113,19 +113,17 @@ Future<void> main(List<String> args) async {
   final sessions = SessionManager(
     database.db,
     secureCookies:
-        (Platform.environment['SDUI_SECURE_COOKIES'] ?? '').toLowerCase() == 'true',
+        (Platform.environment['SDUI_SECURE_COOKIES'] ?? '').toLowerCase() ==
+        'true',
   );
   final prefix = Platform.environment['SDUI_PATH_PREFIX'] ?? '/gestor';
-  final router = createSduiRouter(
-    database: database,
-    sessionManager: sessions,
-  );
+  final router = createSduiRouter(database: database, sessionManager: sessions);
 
   final handler = const Pipeline()
       .addMiddleware(logRequests())
       .addMiddleware(corsMiddleware())
       .addMiddleware(errorHandlerMiddleware())
-      .addMiddleware(pathPrefixRewrite({prefix, '/gestor'}))
+      .addMiddleware(pathPrefixRewrite({prefix, '/gestor', '/app'}))
       .addHandler(
         buildAcessiliaPipeline(
           inner: router.call,
@@ -143,7 +141,7 @@ Future<void> main(List<String> args) async {
     'Acessilia SDUI Server rodando em http://${server.address.address}:${server.port}',
   );
   stdout.writeln('SQLite: ${database.path}');
-  stdout.writeln('Prefixos aceitos: /, $prefix');
+  stdout.writeln('Prefixos aceitos: /, $prefix, /app, /gestor');
 
   Future<void> shutdown() async {
     await server.close(force: true);

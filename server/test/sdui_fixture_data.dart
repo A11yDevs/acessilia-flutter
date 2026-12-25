@@ -139,6 +139,12 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'listenLabel': 'Ouvir Cálculo Diferencial e Integral',
           'requestLabel':
               'Solicitar acessibilidade para Cálculo Diferencial e Integral',
+          'downloadState': 'ready',
+          'downloadLabel':
+              'Baixar em HTML acessível (seu formato preferido) — '
+              'Cálculo Diferencial e Integral',
+          'downloadUrl': '/api/v1/materials/42/download?format=html',
+          'downloadFilename': 'Cálculo_Diferencial_e_Integral.html',
           'label':
               'Cálculo Diferencial e Integral, Disciplina de Matemática, '
               'status PROCESSADO',
@@ -153,6 +159,12 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'listenLabel': 'Ouvir História do Brasil Colonial',
           'requestLabel':
               'Solicitar acessibilidade para História do Brasil Colonial',
+          'downloadState': 'ready',
+          'downloadLabel':
+              'Baixar em HTML acessível (seu formato preferido) — '
+              'História do Brasil Colonial',
+          'downloadUrl': '/api/v1/materials/43/download?format=html',
+          'downloadFilename': 'História_do_Brasil_Colonial.html',
           'label':
               'História do Brasil Colonial, Disciplina de História, '
               'status PENDENTE',
@@ -532,36 +544,93 @@ Map<String, Object> _dataFor(String screenId, String variant) {
     // Menu completo (usuário com todas as permissões), como a rota
     // compõe para um administrador.
     data.addAll(<String, Object>{
-    'menuItems': <Map<String, Object>>[
-      {'screenId': 'materials', 'label': 'Materiais Acadêmicos'},
-      {'screenId': 'courses', 'label': 'Meus Cursos'},
-      {'screenId': 'notifications', 'label': 'Notificações'},
-      {'screenId': 'reviews', 'label': 'Avaliações'},
-      {'screenId': 'certificates', 'label': 'Certificados'},
-      {
-        'screenId': 'accessibility_requests',
-        'label': 'Solicitações de Acessibilidade',
-      },
-      {'screenId': 'preferences', 'label': 'Preferências de Acessibilidade'},
-      {'screenId': 'details', 'label': 'Sobre a acessibilidade do aplicativo'},
-    ],
-    'adminMenuItems': <Map<String, Object>>[
-      {'screenId': 'admin_institutions', 'label': 'Instituições'},
-      {'screenId': 'admin_campuses', 'label': 'Campi'},
-      {'screenId': 'admin_departments', 'label': 'Departamentos'},
-      {'screenId': 'admin_academic_periods', 'label': 'Períodos Acadêmicos'},
-      {'screenId': 'admin_roles', 'label': 'Funções'},
-      {'screenId': 'admin_permissions', 'label': 'Permissões'},
-      {'screenId': 'admin_users', 'label': 'Usuários'},
-      {'screenId': 'admin_audit_logs', 'label': 'Logs de Auditoria'},
-      {
-        'screenId': 'admin_processing_jobs',
-        'label': 'Processamentos de Materiais',
-      },
-      {'screenId': 'admin_backups', 'label': 'Backups do Sistema'},
-      {'screenId': 'admin_system_config', 'label': 'Configurações do Sistema'},
-    ],
-    'adminMenuState': 'ready',
+      'menuItems': <Map<String, Object>>[
+        {'screenId': 'materials', 'label': 'Materiais Acadêmicos'},
+        {'screenId': 'courses', 'label': 'Meus Cursos'},
+        {'screenId': 'notifications', 'label': 'Notificações'},
+        {'screenId': 'reviews', 'label': 'Avaliações'},
+        {'screenId': 'certificates', 'label': 'Certificados'},
+        {
+          'screenId': 'accessibility_requests',
+          'label': 'Solicitações de Acessibilidade',
+        },
+        {'screenId': 'preferences', 'label': 'Preferências de Acessibilidade'},
+        {
+          'screenId': 'details',
+          'label': 'Sobre a acessibilidade do aplicativo',
+        },
+      ],
+      'adminMenuItems': <Map<String, Object>>[
+        {'screenId': 'admin_institutions', 'label': 'Instituições'},
+        {'screenId': 'admin_campuses', 'label': 'Campi'},
+        {'screenId': 'admin_departments', 'label': 'Departamentos'},
+        {'screenId': 'admin_academic_periods', 'label': 'Períodos Acadêmicos'},
+        {'screenId': 'admin_roles', 'label': 'Funções'},
+        {'screenId': 'admin_permissions', 'label': 'Permissões'},
+        {'screenId': 'admin_users', 'label': 'Usuários'},
+        {'screenId': 'admin_audit_logs', 'label': 'Logs de Auditoria'},
+        {
+          'screenId': 'admin_processing_jobs',
+          'label': 'Processamentos de Materiais',
+        },
+        {'screenId': 'admin_backups', 'label': 'Backups do Sistema'},
+        {
+          'screenId': 'admin_system_config',
+          'label': 'Configurações do Sistema',
+        },
+      ],
+      'adminMenuState': 'ready',
+    });
+  }
+  if (screenId == 'material_detail') {
+    // Botões de download por formato, preferido primeiro/destacado,
+    // como materialDownloadOptions() compõe nas rotas.
+    data.addAll(<String, Object>{
+      'downloadState': 'ready',
+      'downloadOptions': <Map<String, Object>>[
+        {
+          'format': 'html',
+          'label': 'Baixar em HTML acessível (seu formato preferido)',
+          'url': '/api/v1/materials/42/download?format=html',
+          'filename': 'Cálculo_Diferencial_e_Integral.html',
+          'kind': 'preferred',
+        },
+        {
+          'format': 'txt',
+          'label': 'Baixar em TXT (texto simples)',
+          'url': '/api/v1/materials/42/download?format=txt',
+          'filename': 'Cálculo_Diferencial_e_Integral.txt',
+          'kind': 'other',
+        },
+        {
+          'format': 'docx',
+          'label': 'Baixar em DOCX (Word)',
+          'url': '/api/v1/materials/42/download?format=docx',
+          'filename': 'Cálculo_Diferencial_e_Integral.docx',
+          'kind': 'other',
+        },
+        {
+          'format': 'pdf_ua',
+          'label': 'Baixar em PDF acessível',
+          'url': '/api/v1/materials/42/download?format=pdf_ua',
+          'filename': 'Cálculo_Diferencial_e_Integral.pdf',
+          'kind': 'other',
+        },
+        {
+          'format': 'mp3',
+          'label': 'Baixar em MP3 (áudio)',
+          'url': '/api/v1/materials/42/download?format=mp3',
+          'filename': 'Cálculo_Diferencial_e_Integral.mp3',
+          'kind': 'other',
+        },
+        {
+          'format': 'zip',
+          'label': 'Baixar em ZIP (todos os formatos)',
+          'url': '/api/v1/materials/42/download?format=zip',
+          'filename': 'Cálculo_Diferencial_e_Integral.zip',
+          'kind': 'other',
+        },
+      ],
     });
   }
   if (screenId == 'admin_users') {

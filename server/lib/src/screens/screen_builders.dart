@@ -874,6 +874,19 @@ widget contentState = ListView(
               },
               child: Text(text: item.requestLabel),
             ),
+            switch item.downloadState {
+              "ready": Padding(
+                padding: [0.0, 12.0, 0.0, 0.0],
+                child: ElevatedButton(
+                  onPressed: event "download" {
+                    url: item.downloadUrl,
+                    filename: item.downloadFilename
+                  },
+                  child: Text(text: item.downloadLabel),
+                ),
+              ),
+              default: SizedBox(height: 0.0),
+            },
           ],
         ),
       ),
@@ -901,6 +914,8 @@ widget contentState = ListView(
         'materialTitle': 'Sem título',
         'subjectLabel': '',
         'description': '',
+        'downloadOptions': <Map<String, Object>>[],
+        'downloadState': 'none',
       }, data),
       rfwtxt:
           '''
@@ -932,6 +947,38 @@ widget contentState = ListView(
       onPressed: event "navigate" { screenId: "tts_player", id: data.materialId },
       child: Text(text: "Ouvir este material"),
     ),
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Baixar este material", level: 3),
+    SizedBox(height: 8.0),
+    switch data.downloadState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          Text(text: "Escolha o formato. O seu formato preferido vem primeiro, destacado."),
+          SizedBox(height: 12.0),
+          ...for option in data.downloadOptions: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: switch option.kind {
+              "preferred": ElevatedButton(
+                onPressed: event "download" {
+                  url: option.url,
+                  filename: option.filename
+                },
+                child: Text(text: option.label),
+              ),
+              default: OutlinedButton(
+                onPressed: event "download" {
+                  url: option.url,
+                  filename: option.filename
+                },
+                child: Text(text: option.label),
+              ),
+            },
+          ),
+        ],
+      ),
+      default: Text(text: "O download deste material não está disponível para a sua conta. Se você acha que isso é um erro, fale com a administração."),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "navigate" {
@@ -1231,7 +1278,7 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar avaliações')}
-${_emptyState('Nenhuma avaliação', 'Nenhuma avaliação disponível no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+${_emptyState('Nenhuma avaliação', 'Você ainda não tem avaliações disponíveis.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
@@ -2254,7 +2301,7 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar processamentos')}
-${_emptyState('Nenhum processamento', 'Nenhum processamento de material encontrado.', backAction: true)}
+${_emptyState('Nenhum processamento', 'Nenhum material foi processado ainda.', backAction: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
@@ -2462,7 +2509,9 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'isEditing': isEditing,
         'formTitle': isEditing ? 'Editar instituição' : 'Nova instituição',
-        'submitLabel': isEditing ? 'Salvar alterações da instituição' : 'Criar instituição',
+        'submitLabel': isEditing
+            ? 'Salvar alterações da instituição'
+            : 'Criar instituição',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/institutions?id=$institutionId'
             : '/api/v1/admin/institutions',
@@ -2558,7 +2607,9 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'isEditing': isEditing,
         'formTitle': isEditing ? 'Editar campus' : 'Novo campus',
-        'submitLabel': isEditing ? 'Salvar alterações do campus' : 'Criar campus',
+        'submitLabel': isEditing
+            ? 'Salvar alterações do campus'
+            : 'Criar campus',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/campuses?id=$campusId'
             : '/api/v1/admin/campuses',
@@ -2599,7 +2650,7 @@ widget contentState = ListView(
             label: "Instituição",
             required: true,
             hint: "Nome ou código da instituição",
-            helperText: "Ex.: Universidade Federal de Goiás ou UFG",
+            helperText: "Ex.: nome completo da instituição ou a sigla",
             initialValue: data.form.institutionName,
             onChanged: event "fieldChanged" { key: "institutionName" },
           ),
@@ -2686,7 +2737,9 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'isEditing': isEditing,
         'formTitle': isEditing ? 'Editar departamento' : 'Novo departamento',
-        'submitLabel': isEditing ? 'Salvar alterações do departamento' : 'Criar departamento',
+        'submitLabel': isEditing
+            ? 'Salvar alterações do departamento'
+            : 'Criar departamento',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/departments?id=$departmentId'
             : '/api/v1/admin/departments',
@@ -2795,8 +2848,12 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': isEditing ? 'Editar período acadêmico' : 'Novo período acadêmico',
-        'submitLabel': isEditing ? 'Salvar alterações do período acadêmico' : 'Criar período acadêmico',
+        'formTitle': isEditing
+            ? 'Editar período acadêmico'
+            : 'Novo período acadêmico',
+        'submitLabel': isEditing
+            ? 'Salvar alterações do período acadêmico'
+            : 'Criar período acadêmico',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/academic-periods?id=$periodId'
             : '/api/v1/admin/academic-periods',
@@ -2836,7 +2893,7 @@ widget contentState = ListView(
             label: "Instituição",
             required: true,
             hint: "Nome ou código da instituição",
-            helperText: "Ex.: Universidade Federal de Goiás ou UFG",
+            helperText: "Ex.: nome completo da instituição ou a sigla",
             initialValue: data.form.institutionName,
             onChanged: event "fieldChanged" { key: "institutionName" },
           ),
@@ -2914,7 +2971,9 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'isEditing': isEditing,
         'formTitle': isEditing ? 'Editar função' : 'Nova função',
-        'submitLabel': isEditing ? 'Salvar alterações da função' : 'Criar função',
+        'submitLabel': isEditing
+            ? 'Salvar alterações da função'
+            : 'Criar função',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/roles?id=$roleId'
             : '/api/v1/admin/roles',
@@ -3017,7 +3076,9 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'isEditing': isEditing,
         'formTitle': isEditing ? 'Editar usuário' : 'Novo usuário',
-        'submitLabel': isEditing ? 'Salvar alterações do usuário' : 'Criar usuário',
+        'submitLabel': isEditing
+            ? 'Salvar alterações do usuário'
+            : 'Criar usuário',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/users?id=$userId'
             : '/api/v1/admin/users',

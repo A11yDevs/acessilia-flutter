@@ -117,10 +117,7 @@ void main() {
         'admin_system_config',
       ]),
     );
-    expect(
-      (dashboard['initialData'] as Map)['adminMenuState'],
-      'ready',
-    );
+    expect((dashboard['initialData'] as Map)['adminMenuState'], 'ready');
   });
 
   test('dashboard do aluno só oferece o que ele pode acessar', () async {
@@ -146,47 +143,77 @@ void main() {
     expect((dashboard['initialData'] as Map)['adminMenuState'], 'empty');
   });
 
-  test('todas as 36 telas são alcançáveis a partir de home/dashboard',
-      () async {
-    final dashboard = await screen(
-      '/api/v1/screens/dashboard',
-      await tokenFor('admin@acessilia.ufg.br'),
-    );
-    final edges = <String, Set<String>>{};
-    const screenIds = [
-      'home', 'dashboard', 'preferences', 'materials', 'material_detail',
-      'tts_player', 'login', 'details', 'form', 'courses', 'course_detail',
-      'classes', 'enrollments', 'reviews', 'certificates',
-      'certificate_detail', 'accessibility_requests', 'notifications',
-      'admin_institutions', 'admin_institutions_form', 'admin_campuses',
-      'admin_campuses_form', 'admin_departments', 'admin_departments_form',
-      'admin_academic_periods', 'admin_academic_periods_form',
-      'admin_roles', 'admin_roles_form', 'admin_permissions', 'admin_users',
-      'admin_users_form', 'admin_user_roles', 'admin_audit_logs',
-      'admin_processing_jobs', 'admin_backups', 'admin_system_config',
-    ];
-    for (final screenId in screenIds) {
-      final payload = ScreenBuilders.buildScreen(screenId)!;
-      edges[screenId] = RegExp(r'screenId: "([a-z_]+)"')
-          .allMatches(payload.rfwtxt)
-          .map((m) => m.group(1)!)
-          .toSet();
-    }
-    edges['dashboard']!.addAll([
-      ...menuScreenIds(dashboard, 'menuItems'),
-      ...menuScreenIds(dashboard, 'adminMenuItems'),
-    ]);
-    final reached = <String>{'home', 'dashboard'};
-    final queue = ['home', 'dashboard'];
-    while (queue.isNotEmpty) {
-      final current = queue.removeLast();
-      for (final next in edges[current] ?? const <String>{}) {
-        if (reached.add(next)) queue.add(next);
+  test(
+    'todas as 36 telas são alcançáveis a partir de home/dashboard',
+    () async {
+      final dashboard = await screen(
+        '/api/v1/screens/dashboard',
+        await tokenFor('admin@acessilia.ufg.br'),
+      );
+      final edges = <String, Set<String>>{};
+      const screenIds = [
+        'home',
+        'dashboard',
+        'preferences',
+        'materials',
+        'material_detail',
+        'tts_player',
+        'login',
+        'details',
+        'form',
+        'courses',
+        'course_detail',
+        'classes',
+        'enrollments',
+        'reviews',
+        'certificates',
+        'certificate_detail',
+        'accessibility_requests',
+        'notifications',
+        'admin_institutions',
+        'admin_institutions_form',
+        'admin_campuses',
+        'admin_campuses_form',
+        'admin_departments',
+        'admin_departments_form',
+        'admin_academic_periods',
+        'admin_academic_periods_form',
+        'admin_roles',
+        'admin_roles_form',
+        'admin_permissions',
+        'admin_users',
+        'admin_users_form',
+        'admin_user_roles',
+        'admin_audit_logs',
+        'admin_processing_jobs',
+        'admin_backups',
+        'admin_system_config',
+      ];
+      for (final screenId in screenIds) {
+        final payload = ScreenBuilders.buildScreen(screenId)!;
+        edges[screenId] = RegExp(
+          r'screenId: "([a-z_]+)"',
+        ).allMatches(payload.rfwtxt).map((m) => m.group(1)!).toSet();
       }
-    }
-    expect(reached, containsAll(screenIds),
-        reason: 'inalcançáveis: ${screenIds.toSet().difference(reached)}');
-  });
+      edges['dashboard']!.addAll([
+        ...menuScreenIds(dashboard, 'menuItems'),
+        ...menuScreenIds(dashboard, 'adminMenuItems'),
+      ]);
+      final reached = <String>{'home', 'dashboard'};
+      final queue = ['home', 'dashboard'];
+      while (queue.isNotEmpty) {
+        final current = queue.removeLast();
+        for (final next in edges[current] ?? const <String>{}) {
+          if (reached.add(next)) queue.add(next);
+        }
+      }
+      expect(
+        reached,
+        containsAll(screenIds),
+        reason: 'inalcançáveis: ${screenIds.toSet().difference(reached)}',
+      );
+    },
+  );
 
   test('solicitação mostra material pré-selecionado e opções', () async {
     final token = await tokenFor('lucas.aluno@acessilia.ufg.br');
@@ -334,7 +361,7 @@ void main() {
     expect('aria-invalid="true"'.allMatches(emailHtml), hasLength(1));
     expect(
       emailHtml,
-      contains('required aria-invalid="true" aria-describedby="login-error">'),
+      contains('value="" aria-invalid="true" aria-describedby="login-error">'),
     );
     // Foco único no erro: script no alerta, sem autofocus no campo.
     expect(emailHtml, isNot(contains('autofocus')));
@@ -377,7 +404,10 @@ void main() {
         prefixed('POST', '/login', body: 'email=sem-arroba&password=x'),
       );
       expect(badField.statusCode, 302);
-      expect(badField.headers['location'], '/app/login?error=email');
+      expect(
+        badField.headers['location'],
+        '/app/login?error=email&email=sem-arroba',
+      );
 
       final badPassword = await handler(
         prefixed(
@@ -386,7 +416,10 @@ void main() {
           body: 'email=lucas.aluno%40acessilia.ufg.br&password=',
         ),
       );
-      expect(badPassword.headers['location'], '/app/login?error=password');
+      expect(
+        badPassword.headers['location'],
+        '/app/login?error=password&email=lucas.aluno%40acessilia.ufg.br',
+      );
 
       final badCredentials = await handler(
         prefixed(
@@ -395,7 +428,10 @@ void main() {
           body: 'email=lucas.aluno%40acessilia.ufg.br&password=errada',
         ),
       );
-      expect(badCredentials.headers['location'], '/app/login?error=invalid');
+      expect(
+        badCredentials.headers['location'],
+        '/app/login?error=invalid&email=lucas.aluno%40acessilia.ufg.br',
+      );
 
       final good = await handler(
         prefixed(
@@ -426,7 +462,10 @@ void main() {
           headers: {'content-type': 'application/x-www-form-urlencoded'},
         ),
       );
-      expect(local.headers['location'], 'login?error=invalid');
+      expect(
+        local.headers['location'],
+        'login?error=invalid&email=lucas.aluno%40acessilia.ufg.br',
+      );
     },
   );
 }
