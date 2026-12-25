@@ -1,0 +1,148 @@
+# Checklist de paridade Acessília UFG → Acessília Flutter
+
+Verificação de 25/12/2026 (passo 1 do plano de portagem). Produção testada:
+https://www.acessilia3.inf.ufg.br/app (commit 41a68d9, build 17/12/2026).
+Sem credenciais: endpoints públicos, Swagger/OpenAPI, telas SDUI e testes
+locais do servidor. Fluxos autenticados **não** foram exercitados.
+
+## Tela a tela (views EJS do UFG → telas SDUI do Flutter)
+
+| UFG (view) | Flutter (screenId) | Produção sem auth | Observação |
+|---|---|---|---|
+| auth/login | login | 200 | — |
+| auth/forbidden | — | — | sem tela equivalente |
+| auth/not-found | — (404 JSON) | 404 JSON | cliente precisa tratar |
+| dashboard/index | dashboard, home | 200 | métrica de cobertura/gráfico não verificados |
+| materials/index | materials | 200 | upload com progresso não comprovado |
+| materials/detail | material_detail, tts_player | 200 | Web Reader raso (audiodescrição, matemática, régua) |
+| reviews/index | reviews | 200 | — |
+| reviews/compare | — | — | diff lado a lado sem tela própria |
+| requests/index | accessibility_requests | 200 | — |
+| academic/courses | courses | 200 | — |
+| academic/course-detail | course_detail | 200 | — |
+| academic/classes | classes | 200 | — |
+| academic/subjects | — (admin) | — | sem tela de disciplinas fora do admin |
+| users/index | admin_users (+form) | 200 | — |
+| audit/index | admin_audit_logs | 200 | — |
+| monitoring/index | admin_backups, admin_processing_jobs, admin_system_config | 200 | — |
+| reports/lbi-compliance | — (endpoint HTML) | 401 no endpoint | sem tela SDUI |
+| certificates/show | certificates, certificate_detail | 200 | QR público: rota real é /certificados/<id> |
+| layouts/base (barra de acessibilidade) | preferences | 200 | preferências sincronizadas não verificadas |
+
+Telas Flutter sem equivalente direto no UFG: enrollments, notifications,
+admin_institutions/campuses/departments/roles/permissions/user_roles/
+academic_periods (+ formulários criar/editar).
+
+Todas as 28 telas SDUI testadas em produção responderam 200 sem autenticação
+(são shells; os dados vêm de endpoints protegidos). Tela inexistente: 404 JSON.
+
+## Endpoints (OpenAPI × código × produção)
+
+- OpenAPI documenta 113 operações; o código registra 149 rotas únicas.
+- **21 operações documentadas não existem** (404 em produção): /api/v1/health,
+  /api/v1/healthz (corrigidos localmente), /api/v1/backups (GET/POST),
+  /api/v1/monitoring/database, /api/v1/monitoring/jobs (POST),
+  /api/v1/notifications, /api/v1/system/config (GET/POST),
+  /api/v1/admin/{audit-logs,campuses,departments,institutions,roles,users}/csv,
+  /api/v1/certificates/{id}/public, /api/v1/certificates/validate (POST),
+  /api/v1/solicitacoes/{id} (GET/PUT/DELETE), DELETE /api/v1/admin/user-roles/{id}.
+  Em vários casos a rota real tem outro nome (ex.: /api/v1/monitoring/backups,
+  /api/v1/notificacoes, /api/v1/admin/system-config, /certificados/<id>,
+  GET /api/v1/certificates/validate/<id>).
+- **57 rotas reais não estão documentadas** no OpenAPI.
+- Autenticação: endpoints de dados responderam 401/403 sem credencial, como
+  esperado — **exceto** GET /api/v1/materials, que respondia 200 público
+  (comentário no código: "sem auth para compatibilidade RFW"). Em produção a
+  lista estava vazia; se houver materiais, títulos/metadados ficam públicos.
+  **Corrigido localmente em 25/12/2026** (ver abaixo), ainda não em produção.
+- /health e /healthz: 200, banco ok, uptime ~7,9 dias em 25/12/2026.
+- SSE /api/v1/notifications/stream: conexão aberta sem auth (timeout de
+  leitura, comportamento de stream); conteúdo não verificado.
+  **Corrigido localmente em 25/12/2026**: exige identidade autenticada ou o
+  token de serviço configurado; ainda não em produção.
+
+## Quebra principal: 24 rotas registradas em duplicidade — CORRIGIDO localmente
+
+shelf_router mantém a **primeira** rota registrada (verificado localmente);
+a segunda vira código morto. Duplicadas (método + caminho):
+GET/POST academic/{classes,courses,subjects}, GET academic/enrollments,
+POST academic/enroll, GET/POST admin/{campuses,departments,institutions,users},
+GET admin/{audit-logs,permissions,roles},
+GET materials, GET materials/<id>, GET materials/<id>/download,
+GET materials/<id>/versions, POST materials.
+
+Consequência mais grave: **POST /api/v1/materials** — o handler ativo era o de
+criação via JSON (permissão materiais.editar); o handler de **upload
+multipart** (materiais.enviar, com auditoria MATERIAL_UPLOADED) estava morto.
+Idem GET /api/v1/materials: valia a versão pública sem filtros; a versão
+autenticada com filtros (status/subjectId/classId) estava morta.
+
+### Correção local de 25/12/2026 (sem commit/push)
+
+Comparação par a par mostrou que **não** era simplesmente "o segundo conjunto
+vale": em academic/admin o primeiro conjunto era o mais estrito (permissões
+específicas disciplinas/turmas.gerenciar, escopo próprio em enrollments,
+roleCodes no POST admin/users), enquanto o segundo tinha filtros/aliases
+melhores mas GETs acadêmicos só com identidade (sem permissão), POST
+subjects/classes com cursos.gerenciar e enroll/enrollments aceitando
+studentUserId arbitrário. Em materials o segundo era o correto (auth, escopo,
+upload multipart com auditoria, download multi-formato).
+
+Mescla aplicada em `server/lib/src/routes/sdui_routes.dart`:
+
+- **Materials (5 rotas)**: mantido o segundo conjunto; removido o primeiro
+  (público). GET lista/detalhe/download/versions agora exigem auth+escopo;
+  POST é o upload multipart (materiais.enviar + auditoria). Compatibilidade:
+  o cliente nativo (`app/lib/src/data/api_service.dart`) já manda headers de
+  auth e espera `materials`/`material` do segundo conjunto; lista/detalhe
+  ganharam aliases `status`/`subject` e o detalhe campos planos
+  (title/description/status) para as telas RFW. Ressalva RFW: as telas usam
+  `httpGet(...)` sem mecanismo de auth no cliente (não implementado em
+  `app/lib`) e já chamavam endpoints autenticados do mesmo jeito
+  (courses/admin/reviews) — fechar materials não regride tela que funcionava,
+  mas o RFW precisa de httpGet autenticado para essas telas funcionarem.
+- **Academic (8 rotas)**: mantido o primeiro (permissões específicas),
+  incorporando filtros (departmentId/status), alias `code`, parsing numérico
+  tolerante e `success`/`id` nas respostas. Enroll: matrícula própria
+  permitida, matricular outro exige usuarios.visualizar; enrollments: padrão
+  é o próprio usuário, consultar outro exige usuarios.visualizar.
+- **Admin (11 rotas)**: mantido o primeiro (mesmas permissões), incorporando
+  filtros (isActive, status/q/institutionId/limit/offset em users, alias
+  resource/module em permissions), `success` nas listas e `id` numérico
+  adicional no POST users (roleCodes preservado).
+- **SSE**: `/api/v1/notifications/stream` exige identidade autenticada ou o
+  token de serviço (`SDUI_API_TOKEN`) quando configurado.
+- Nenhuma rota única foi removida: 151 registros únicos (149 + 2 aliases de
+  health), zero duplicidades — travado por teste.
+
+## Testes locais do servidor (Dart 3.14.5)
+
+- `dart analyze`: sem issues.
+- `dart test`: 74 passaram, 6 falharam — todos de TTS (Piper), por ausência
+  do binário/modelos Piper nesta máquina (bin/piper). Não é regressão de
+  código; em produção/CI com Piper precisa ser confirmado.
+- Novos testes: test/parity_routes_test.dart (aliases de health, zero
+  duplicidades, materials/SSE exigindo auth, upload multipart ativo, detalhe
+  com campos planos). test/sdui_routes_test.dart atualizado (lista de
+  materiais e SSE sem auth agora 401).
+
+## Correções locais (sem push)
+
+1. Aliases GET /api/v1/health e /api/v1/healthz (documentados no OpenAPI,
+   retornavam 404 em produção) — server/lib/src/routes/sdui_routes.dart.
+2. Remoção/mescla das 24 rotas duplicadas + fechamento de GET materials
+   público e do SSE sem auth (detalhes acima).
+3. server/test/parity_routes_test.dart (novo) e ajustes em
+   server/test/sdui_routes_test.dart.
+4. Este checklist — docs/PARIDADE_CHECKLIST.md.
+
+## Pendente de credencial/decisão
+
+1. E2E autenticado: login → upload → processamento → revisão → download
+   multi-formato → certificado (precisa de usuário de teste).
+2. Autorização para commit/push das correções locais no repositório da
+   organização (rotas duplicadas, materials público e SSE já corrigidos
+   localmente; produção continua com o comportamento antigo até o deploy).
+   Decidir também o httpGet autenticado das telas RFW.
+3. Regenerar o OpenAPI a partir das rotas reais (ou corrigir os 21 caminhos).
+4. Confirmar TTS/Piper em produção e teste com leitores de tela reais.

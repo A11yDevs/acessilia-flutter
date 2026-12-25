@@ -171,10 +171,11 @@ void main() {
 
   test('GET /api/v1/materials and /tts/chunks', () async {
     // Material is seeded in setUp (id=1)
+    // Lista de materiais não é mais pública: sem auth, 401.
     final listResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/materials')),
     );
-    expect(listResponse.statusCode, 200);
+    expect(listResponse.statusCode, 401);
 
     final chunksResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/materials/1/tts/chunks')),
@@ -340,15 +341,11 @@ void main() {
     expect(missing.statusCode, 404);
   });
 
-  test('SSE stream starts with a CONNECTED event', () async {
+  test('SSE stream requires auth', () async {
     final response = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/notifications/stream')),
     );
-    expect(response.statusCode, 200);
-    expect(response.headers['content-type'], contains('text/event-stream'));
-    final stream = response.read();
-    final firstLine = await stream.first;
-    expect(utf8.decode(firstLine), contains('CONNECTED'));
+    expect(response.statusCode, 401);
   });
 
   test('tokens protect preferences, SSE and webhook when configured', () async {
