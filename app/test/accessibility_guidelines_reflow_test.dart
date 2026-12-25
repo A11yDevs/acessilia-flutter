@@ -52,9 +52,7 @@ const List<String> _mainScreens = <String>[
 /// O foco de teclado está no botão "Preferências de acessibilidade"
 /// (destino obrigatório ao fechar o diálogo de preferências).
 bool _preferencesButtonHasFocus(WidgetTester tester) {
-  final element = tester.element(
-    find.text('Preferências de acessibilidade'),
-  );
+  final element = tester.element(find.text('Preferências de acessibilidade'));
   return Focus.of(element).hasPrimaryFocus;
 }
 
@@ -141,7 +139,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsOneWidget);
-      expectSingleH1(tester, 'diálogo de preferências');
+      expectDialogHeading(tester, 'diálogo de preferências');
       await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       announcements.clear();
@@ -175,7 +173,7 @@ void main() {
 
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(find.text('Atalhos de teclado'), findsWidgets);
-      expectSingleH1(tester, 'diálogo de atalhos de teclado');
+      expectDialogHeading(tester, 'diálogo de atalhos de teclado');
       await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       await tester.tap(find.text('Fechar'));
@@ -403,16 +401,14 @@ widget root = Column(children: [
         textScale: 2.0,
       );
 
-      await tester.ensureVisible(
-        find.text('Preferências de acessibilidade'),
-      );
+      await tester.ensureVisible(find.text('Preferências de acessibilidade'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Preferências de acessibilidade'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(tester.takeException(), isNull);
-      expectSingleH1(tester, 'diálogo de preferências 360x640@200%');
+      expectDialogHeading(tester, 'diálogo de preferências 360x640@200%');
       await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       // Conteúdo do diálogo rola até o fim sem overflow (o slider é a
@@ -454,7 +450,7 @@ widget root = Column(children: [
 
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(tester.takeException(), isNull);
-      expectSingleH1(tester, 'diálogo de atalhos 360x640@200%');
+      expectDialogHeading(tester, 'diálogo de atalhos 360x640@200%');
       await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       await tester.ensureVisible(find.text('Fechar'));
@@ -482,7 +478,7 @@ widget root = Column(children: [
         await tester.tap(find.text('Preferências de acessibilidade'));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
-        expectSingleH1(tester, 'diálogo de preferências alto contraste');
+        expectDialogHeading(tester, 'diálogo de preferências alto contraste');
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         await tester.tap(find.text('Fechar'));
         await tester.pumpAndSettle();
@@ -494,42 +490,38 @@ widget root = Column(children: [
 
   group('cliente: preferências públicas, logout e título', () {
     for (final screenId in <String>['details', 'form']) {
-      testWidgets(
-        '$screenId pública: preferências pré-login e foco de volta',
-        (WidgetTester tester) async {
-          ensureSemantics(tester);
-          final announcements = captureAnnouncements(tester);
-          await pumpScreenPage(tester, screenId);
+      testWidgets('$screenId pública: preferências pré-login e foco de volta', (
+        WidgetTester tester,
+      ) async {
+        ensureSemantics(tester);
+        final announcements = captureAnnouncements(tester);
+        await pumpScreenPage(tester, screenId);
 
-          // Sem conta (mock vazio) o acesso às preferências existe.
-          expect(
-            find.text('Preferências de acessibilidade'),
-            findsOneWidget,
-          );
-          await tester.tap(find.text('Preferências de acessibilidade'));
-          await tester.pumpAndSettle();
-          expect(find.byType(AlertDialog), findsOneWidget);
-          expectSingleH1(tester, 'diálogo de preferências em $screenId');
+        // Sem conta (mock vazio) o acesso às preferências existe.
+        expect(find.text('Preferências de acessibilidade'), findsOneWidget);
+        await tester.tap(find.text('Preferências de acessibilidade'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expectDialogHeading(tester, 'diálogo de preferências em $screenId');
 
-          announcements.clear();
-          await tester.tap(find.text('Fechar'));
-          await tester.pumpAndSettle();
-          expect(find.byType(AlertDialog), findsNothing);
-          expect(
-            _preferencesButtonHasFocus(tester),
-            isTrue,
-            reason:
-                'fechar o diálogo em $screenId devolve o foco ao botão '
-                'que abriu',
-          );
-          expectSpokenOnce(
-            tester,
-            announcements,
-            'Preferências de acessibilidade fechadas',
-            'fechamento do diálogo em $screenId',
-          );
-        },
-      );
+        announcements.clear();
+        await tester.tap(find.text('Fechar'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          _preferencesButtonHasFocus(tester),
+          isTrue,
+          reason:
+              'fechar o diálogo em $screenId devolve o foco ao botão '
+              'que abriu',
+        );
+        expectSpokenOnce(
+          tester,
+          announcements,
+          'Preferências de acessibilidade fechadas',
+          'fechamento do diálogo em $screenId',
+        );
+      });
     }
 
     testWidgets('título longo da AppBar quebra linha a 200%, sem cortar', (
@@ -555,10 +547,7 @@ widget root = Column(children: [
       // Mais de uma linha renderizada: a barra cresceu em vez de cortar
       // "Solicitações de Acessibilidade" com ellipsis.
       final titleSize = tester.getSize(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.byType(Text),
-        ),
+        find.descendant(of: find.byType(AppBar), matching: find.byType(Text)),
       );
       expect(titleSize.height, greaterThan(56));
       expect(titleSize.width, lessThanOrEqualTo(360));
@@ -584,9 +573,8 @@ widget root = Column(children: [
         // acessível) e anunciado uma única vez como botão acionável.
         expect(find.byTooltip('Sair da conta'), findsOneWidget);
         expect(announcementCount(tester, 'Sair da conta'), 1);
-        final sair = allSemantics(tester).singleWhere(
-          (data) => data.tooltip == 'Sair da conta',
-        );
+        final sair = allSemantics(tester)
+            .singleWhere((data) => data.tooltip == 'Sair da conta');
         expect(sair.flagsCollection.isButton, isTrue);
         expect(sair.hasAction(SemanticsAction.tap), isTrue);
         expectSingleH1(tester, '$screenId com sessão');

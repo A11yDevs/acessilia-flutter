@@ -110,8 +110,13 @@ void main() {
       var insideContentButton = false;
       var insideAppBarButton = false;
       context!.visitAncestorElements((Element element) {
-        if (element.widget is ElevatedButton) insideContentButton = true;
-        if (element.widget is IconButton) insideAppBarButton = true;
+        // Nome do tipo, não `is`: os botões da tela remota vêm do
+        // core.material do RFW, que usa package:material_ui — outra
+        // classe ElevatedButton, que não casa com o ElevatedButton
+        // do package:flutter/material importado aqui.
+        final type = element.widget.runtimeType.toString();
+        if (type == 'ElevatedButton') insideContentButton = true;
+        if (type == 'IconButton') insideAppBarButton = true;
         return true;
       });
       expect(

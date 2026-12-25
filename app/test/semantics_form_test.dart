@@ -147,7 +147,10 @@ widget root = Column(children: [
     await pumpFixture(tester, fixturePayload('login'));
 
     for (final label in <String>['E-mail', 'Senha']) {
-      final field = singleAnnouncement(tester, label);
+      // Rótulo exato: a busca por substring casava "E-mail" também
+      // com o texto introdutório ("Informe seu e-mail..."), que é
+      // outro elemento, não leitura duplicada do campo.
+      final field = exactAnnouncement(tester, '$label (obrigatório)');
       expect(field.flagsCollection.isTextField, isTrue, reason: label);
       expect(
         field.label,

@@ -118,9 +118,24 @@ SduiFixturePayload fixturePayload(String screenId, [String variant = 'ready']) {
   throw StateError('fixture $screenId/$variant não encontrada');
 }
 
+/// Garante a árvore de semântica ligada para o teste.
+///
+/// NÃO chamar `tester.ensureSemantics()` aqui: no Flutter atual o
+/// `testWidgets` já liga a semântica por padrão
+/// (`semanticsEnabled: true`), guarda o próprio SemanticsHandle e o
+/// descarta ANTES da verificação de fim de teste. Um segundo handle
+/// descartado via `addTearDown` só é liberado DEPOIS dessa
+/// verificação, e todo teste reprova com "A SemanticsHandle was
+/// active at the end of the test" mesmo com os asserts passando —
+/// foi a causa da falha em massa da suíte no CI (589 de 603).
+/// Se um teste um dia usar `semanticsEnabled: false`, ele precisa
+/// descartar o handle dentro do próprio corpo, antes de terminar.
 void ensureSemantics(WidgetTester tester) {
-  final handle = tester.ensureSemantics();
-  addTearDown(handle.dispose);
+  assert(
+    tester.binding.semanticsEnabled,
+    'semântica desligada: testWidgets(semanticsEnabled: false) exige '
+    'descartar o SemanticsHandle dentro do corpo do teste',
+  );
 }
 
 /// Viewport alta: ListView só constrói o que está visível, e item
@@ -229,38 +244,38 @@ RfwRepository repositoryServingFixtures({String variant = 'ready'}) {
   );
 }
 
-/// Canal de acessibilidade tipado. `SystemChannels.accessibility`
-/// não é mais um `MethodChannel` no Flutter atual (3.50), então o
-/// mock é registrado num `MethodChannel` explícito com o mesmo nome
-/// e o mesmo codec JSON que o `SemanticsService.sendAnnouncement`
-/// usa para emitir `announce`.
-const MethodChannel accessibilityAnnounceChannel = MethodChannel(
-  'flutter/accessibility',
-  JSONMethodCodec(),
-);
-
 /// Captura anúncios de leitor de tela (`SemanticsService.announce` /
 /// `sendAnnouncement`) enviados pelo canal de acessibilidade.
+///
+/// O canal real é `SystemChannels.accessibility`: um
+/// BasicMessageChannel com StandardMessageCodec que recebe o mapa
+/// `{type: 'announce', data: {message: ...}}` do
+/// AnnounceSemanticsEvent. Registrar um MethodChannel com
+/// JSONMethodCodec no mesmo nome fazia o mock tentar decodificar os
+/// bytes do StandardMessageCodec como JSON: cada anúncio virava
+/// FormatException e nenhum era capturado.
 /// LIMITE: prova que o anúncio foi emitido, não que o TalkBack falou.
 List<String> captureAnnouncements(WidgetTester tester) {
   final announcements = <String>[];
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(accessibilityAnnounceChannel, (
-    MethodCall call,
-  ) async {
-    if (call.method == 'announce') {
-      final arguments = call.arguments;
-      if (arguments is Map && arguments['message'] is String) {
-        announcements.add(arguments['message'] as String);
-      } else if (arguments is String) {
-        announcements.add(arguments);
+  messenger.setMockDecodedMessageHandler<Object?>(
+    SystemChannels.accessibility,
+    (Object? message) async {
+      if (message is Map && message['type'] == 'announce') {
+        final data = message['data'];
+        if (data is Map && data['message'] is String) {
+          announcements.add(data['message'] as String);
+        }
       }
-    }
-    return null;
-  });
+      return null;
+    },
+  );
   addTearDown(() {
-    messenger.setMockMethodCallHandler(accessibilityAnnounceChannel, null);
+    messenger.setMockDecodedMessageHandler<Object?>(
+      SystemChannels.accessibility,
+      null,
+    );
   });
   return announcements;
 }
@@ -286,11 +301,11 @@ Future<List<CapturedEvent>> pumpFixture(
   final runtime = Runtime()
     ..update(
       const LibraryName(<String>['core', 'widgets']),
-      createCoreWidgets(),
+      createAcessiliaCoreWidgets(),
     )
     ..update(
       const LibraryName(<String>['core', 'material']),
-      createMaterialWidgets(),
+      createAcessiliaMaterialWidgets(),
     )
     ..update(
       const LibraryName(<String>['acessilia', 'accessibility']),
@@ -673,6 +688,38 @@ void expectSingleH1(WidgetTester tester, String context) {
     reason:
         '$context: página inteira deveria ter exatamente um H1; '
         'cabeçalhos: ${headers.map(describeNode).join(' | ')}',
+  );
+}
+
+/// Diálogo modal aberto: a página atrás sai da árvore de semântica
+/// (BlockSemantics da rota), então o H1 da página NÃO está na árvore
+/// — cobrar um H1 aqui reprova o comportamento correto. O que vale
+/// no diálogo: exatamente um cabeçalho, de nível 2 (subordinado ao
+/// H1 da página), com texto, e nenhum H1 competindo dentro dele.
+void expectDialogHeading(WidgetTester tester, String context) {
+  final headers = allSemantics(tester)
+      .where((SemanticsData d) => d.flagsCollection.isHeader)
+      .toList();
+  expect(
+    headers.where(_isH1),
+    isEmpty,
+    reason:
+        '$context: diálogo não pode ter H1 próprio competindo com o '
+        'da página; cabeçalhos: ${headers.map(describeNode).join(' | ')}',
+  );
+  final h2 = headers.where((SemanticsData d) => d.headingLevel == 2).toList();
+  expect(
+    h2,
+    hasLength(1),
+    reason:
+        '$context: diálogo deveria ter exatamente um cabeçalho de '
+        'nível 2 (o título); cabeçalhos: '
+        '${headers.map(describeNode).join(' | ')}',
+  );
+  expect(
+    h2.single.label.trim(),
+    isNotEmpty,
+    reason: '$context: título do diálogo sem texto',
   );
 }
 

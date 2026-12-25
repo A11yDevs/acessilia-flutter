@@ -21,9 +21,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// porque a correção da tela ainda não foi entregue, é pendência de
 /// integração — não afrouxar o teste.
 
+/// Ver `ensureSemantics` em support/sdui_test_harness.dart: o
+/// testWidgets já liga a semântica e descarta o handle dele antes da
+/// verificação de fim de teste; um segundo handle via addTearDown
+/// reprova todo teste com "A SemanticsHandle was active at the end
+/// of the test" (causa da falha em massa no CI).
 void _ensureSemantics(WidgetTester tester) {
-  final handle = tester.ensureSemantics();
-  addTearDown(handle.dispose);
+  assert(
+    tester.binding.semanticsEnabled,
+    'semântica desligada: testWidgets(semanticsEnabled: false) exige '
+    'descartar o SemanticsHandle dentro do corpo do teste',
+  );
 }
 
 List<SemanticsData> _allSemantics(WidgetTester tester) {
@@ -141,12 +149,12 @@ void main() {
     expect(header.headingLevel, greaterThanOrEqualTo(1));
 
     expect(
-      _announcementCount(tester, 'Servidor indisponível'),
+      _announcementCount(tester, 'Sem conexão no momento'),
       1,
       reason: 'banner offline não pode duplicar a leitura',
     );
 
-    for (final label in <String>['Tentar Novamente', 'Reconectar']) {
+    for (final label in <String>['Tentar novamente', 'Reconectar']) {
       final button = _singleAnnouncement(tester, label);
       expect(button.flagsCollection.isButton, isTrue, reason: label);
       expect(button.hasAction(SemanticsAction.tap), isTrue, reason: label);
@@ -172,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_announcementCount(tester, 'Não foi possível carregar a tela'), 1);
-    final retry = _singleAnnouncement(tester, 'Tentar Novamente');
+    final retry = _singleAnnouncement(tester, 'Tentar novamente');
     expect(retry.flagsCollection.isButton, isTrue);
     expect(retry.hasAction(SemanticsAction.tap), isTrue);
     // Ícone decorativo de erro não vira imagem sem nome na semântica.

@@ -50,11 +50,11 @@ Future<List<_CapturedEvent>> _pumpRfw(
   final runtime = Runtime()
     ..update(
       const LibraryName(<String>['core', 'widgets']),
-      createCoreWidgets(),
+      createAcessiliaCoreWidgets(),
     )
     ..update(
       const LibraryName(<String>['core', 'material']),
-      createMaterialWidgets(),
+      createAcessiliaMaterialWidgets(),
     )
     ..update(
       const LibraryName(<String>['acessilia', 'accessibility']),
@@ -89,9 +89,17 @@ Future<List<_CapturedEvent>> _pumpRfw(
   return events;
 }
 
+/// Ver `ensureSemantics` em support/sdui_test_harness.dart: o
+/// testWidgets já liga a semântica e descarta o handle dele antes da
+/// verificação de fim de teste; um segundo handle via addTearDown
+/// reprova todo teste com "A SemanticsHandle was active at the end
+/// of the test" (causa da falha em massa no CI).
 void _ensureSemantics(WidgetTester tester) {
-  final handle = tester.ensureSemantics();
-  addTearDown(handle.dispose);
+  assert(
+    tester.binding.semanticsEnabled,
+    'semântica desligada: testWidgets(semanticsEnabled: false) exige '
+    'descartar o SemanticsHandle dentro do corpo do teste',
+  );
 }
 
 List<SemanticsData> _allSemantics(WidgetTester tester) {
@@ -362,10 +370,7 @@ widget root = Column(children: [
       final cards = tester.widgetList<Card>(find.byType(Card)).toList();
       expect(cards, hasLength(2));
       expect(cards[0].margin, const EdgeInsets.all(8));
-      expect(
-        cards[1].margin,
-        const EdgeInsets.fromLTRB(4, 6, 4, 6),
-      );
+      expect(cards[1].margin, const EdgeInsets.fromLTRB(4, 6, 4, 6));
       final paddings = tester
           .widgetList<Padding>(find.byType(Padding))
           .map((padding) => padding.padding)
@@ -700,6 +705,17 @@ widget root = ListView(children: [
         }
 
         (context as Element).visitChildren(collect);
+        // O rótulo do campo NÃO é descendente do foco (vive no
+        // InputDecorator, ao lado do EditableText): identificar a
+        // parada no campo pelo ancestral EditableText, não pelo
+        // texto. Sem isto o teste reprovava um campo focado de
+        // verdade como se o Tab nunca chegasse nele.
+        var inTextField = false;
+        (context as Element).visitAncestorElements((Element ancestor) {
+          if (ancestor.widget is EditableText) inTextField = true;
+          return !inTextField;
+        });
+        if (inTextField) texts.add('Nome');
         focusedTexts.add(texts.join(' | '));
       }
 
