@@ -723,6 +723,23 @@ Router createSduiRouter({
     final identity = AcessiliaContext.identityOf(request);
     try {
       switch (screenId) {
+        case 'home':
+          // A home reconhece quem já entrou: voltar ao início depois
+          // do login não pode mostrar a boas-vindas anônima com
+          // "Entrar na sua conta" como se a sessão não existisse.
+          if (identity == null) {
+            return <String, Object>{
+              'authState': 'anonymous',
+              'heading': 'Bem-vindo à Acessília',
+              'subheading':
+                  'Transformando documentos. Gerando acessibilidade.',
+            };
+          }
+          return <String, Object>{
+            'authState': 'authenticated',
+            'heading': 'Bem-vindo, ${identity.user.name}',
+            'subheading': 'Você já entrou na sua conta.',
+          };
         case 'dashboard':
           if (identity == null) return loginRequiredError();
           final user = identity.user;

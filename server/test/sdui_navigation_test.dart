@@ -120,6 +120,29 @@ void main() {
     expect((dashboard['initialData'] as Map)['adminMenuState'], 'ready');
   });
 
+  test('home reconhece a sessão: logado vai ao painel, anônimo ao login',
+      () async {
+    // Anônimo: boas-vindas pública com "Entrar na sua conta".
+    final anonResponse = await handler(
+      Request('GET', Uri.parse('http://localhost/api/v1/screens/home')),
+    );
+    expect(anonResponse.statusCode, 200);
+    final anon =
+        jsonDecode(await anonResponse.readAsString()) as Map<String, dynamic>;
+    expect((anon['initialData'] as Map)['authState'], 'anonymous');
+    expect((anon['initialData'] as Map)['heading'], 'Bem-vindo à Acessília');
+
+    // Logado: a home não finge deslogado; oferece o painel.
+    final home = await screen(
+      '/api/v1/screens/home',
+      await tokenFor('lucas.aluno@acessilia.ufg.br'),
+    );
+    final data = home['initialData'] as Map<String, dynamic>;
+    expect(data['authState'], 'authenticated');
+    expect(data['heading'], startsWith('Bem-vindo, '));
+    expect(home['rfwtxt'], contains('Ir para o painel'));
+  });
+
   test('dashboard do aluno só oferece o que ele pode acessar', () async {
     final dashboard = await screen(
       '/api/v1/screens/dashboard',

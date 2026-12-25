@@ -9,17 +9,39 @@ import 'src/presentation/accessibility_preferences.dart';
 import 'src/presentation/rfw_screen_page.dart';
 
 // Build version: 2026-12-13-windows-build
-void main() {
-  runApp(AcessiliaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Sessão salva abre direto no painel: abrir sempre na home de
+  // boas-vindas anônima fazia quem já tinha entrado parecer
+  // deslogado (texto de boas-vindas + "Entrar na sua conta").
+  String? token;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    token = prefs.getString(ApiService.tokenPrefsKey);
+  } catch (_) {
+    // Sem acesso às preferências: abre na home pública.
+  }
+  runApp(AcessiliaApp(initialScreenId: initialScreenIdForToken(token)));
 }
 
+/// Tela inicial conforme a sessão salva neste aparelho.
+String initialScreenIdForToken(String? token) =>
+    token != null && token.isNotEmpty ? 'dashboard' : 'home';
+
 class AcessiliaApp extends StatefulWidget {
-  AcessiliaApp({super.key, RfwRepository? repository})
-      : repository = repository ?? RfwRepository(),
+  AcessiliaApp({
+    super.key,
+    RfwRepository? repository,
+    this.initialScreenId = 'home',
+  })  : repository = repository ?? RfwRepository(),
         apiService = ApiService();
 
   final RfwRepository repository;
   final ApiService apiService;
+
+  /// 'dashboard' quando há sessão salva; 'home' (boas-vindas
+  /// pública) caso contrário. Ver [initialScreenIdForToken].
+  final String initialScreenId;
 
   @override
   State<AcessiliaApp> createState() => _AcessiliaAppState();
@@ -172,8 +194,12 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         );
       },
       home: RfwScreenPage(
-        screenId: 'home',
-        focusContentOnLoad: false,
+        screenId: widget.initialScreenId,
+        // Na home pública o primeiro Tab é o skip link (sem foco
+        // roubado); no painel de quem já entrou, o foco vai ao
+        // conteúdo e o título é anunciado, como em qualquer troca
+        // de tela autenticada.
+        focusContentOnLoad: widget.initialScreenId != 'home',
         repository: widget.repository,
         apiService: widget.apiService,
         preferences: prefs,

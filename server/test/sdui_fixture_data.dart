@@ -540,6 +540,15 @@ Map<String, Object> _dataFor(String screenId, String variant) {
     'environmentLabel': 'Ambiente: production',
     'debugLabel': 'Debug Mode: Não',
   };
+  if (screenId == 'home') {
+    // Home pública (anônima), como a rota compõe sem sessão: o
+    // heading genérico acima é do dashboard, não das boas-vindas.
+    data.addAll(<String, Object>{
+      'authState': 'anonymous',
+      'heading': 'Bem-vindo à Acessília',
+      'subheading': 'Transformando documentos. Gerando acessibilidade.',
+    });
+  }
   if (screenId == 'dashboard') {
     // Menu completo (usuário com todas as permissões), como a rota
     // compõe para um administrador.

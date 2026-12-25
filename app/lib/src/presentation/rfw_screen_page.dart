@@ -343,6 +343,24 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       );
       if (!mounted) return;
 
+      // Painel pedindo login mesmo com token salvo (resposta nova do
+      // servidor, não cache/offline): a sessão expirou ou foi
+      // revogada. Limpar o token morto para o app não abrir no
+      // painel nem mostrar "Sair da conta" de uma sessão que o
+      // servidor já não reconhece.
+      if (widget.screenId == 'dashboard' &&
+          !result.isFromCache &&
+          !result.isOfflineFallback &&
+          result.screen.initialData['state'] == 'error' &&
+          result.screen.initialData['errorAction'] == 'login') {
+        final prefs = await SharedPreferences.getInstance();
+        final token = prefs.getString(ApiService.tokenPrefsKey);
+        if (token != null && token.isNotEmpty) {
+          await widget.repository.clearCachedScreensAndSession();
+          if (!mounted) return;
+        }
+      }
+
       final library = parseLibraryFile(result.screen.rfwtxt);
       _runtime.update(_mainName, library);
 
@@ -988,11 +1006,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return;
       } catch (error) {
         if (mounted) {
+          // Credencial recusada é o caminho real de erro (o servidor
+          // responde 401/403/423, não 200 com ok:false): mensagem
+          // assertiva E foco de volta ao campo de senha, para corrigir
+          // e tentar de novo sem recomeçar a navegação do topo da tela.
           _showMessage(
             _friendlyError(error, 'entrar na sua conta'),
             assertive: true,
-            focusContent: true,
           );
+          _focusLoginField(email: false);
         }
         _setSubmitting(false);
         return;
@@ -1217,11 +1239,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
   }
 
+  /// Pós-login: o painel vira a RAIZ da pilha. Antes era só
+  /// `pushReplacement` do login, e a home de boas-vindas anônima
+  /// continuava embaixo: um "voltar" (Alt+Seta, Esc ou botão voltar)
+  /// no painel caía de novo no texto de boas-vindas + "Entrar na
+  /// sua conta", como se o login não tivesse acontecido. Sair e
+  /// voltar ao início continuam existindo como ações explícitas
+  /// do próprio painel.
   Future<void> _navigateToDashboard({
     required String userName,
     required String role,
   }) async {
-    await Navigator.of(context).pushReplacement(
+    await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => RfwScreenPage(
           screenId: 'dashboard',
@@ -1232,6 +1261,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           onPreferencesChanged: _applyPreferences,
         ),
       ),
+      (route) => false,
     );
   }
 

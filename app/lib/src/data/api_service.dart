@@ -1328,12 +1328,28 @@ class ApiService {
   }
 
   /// Extrai mensagem de erro do corpo da resposta.
+  ///
+  /// A mensagem humana (`message`, pt-BR) vem PRIMEIRO: o servidor
+  /// responde `{error: 'invalid_credentials', message: 'E-mail ou
+  /// senha inválidos.'}` e preferir `error` fazia o leitor de tela
+  /// anunciar o código interno em vez da explicação. Código
+  /// snake_case sem mensagem não é exibido: quem chama usa o texto
+  /// genérico em pt-BR.
   String? _extractError(dynamic body) {
     try {
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) {
-        return decoded['error'] as String? ??
-            decoded['message'] as String?;
+        final message = decoded['message'];
+        if (message is String && message.trim().isNotEmpty) {
+          return message;
+        }
+        final error = decoded['error'];
+        if (error is String &&
+            error.trim().isNotEmpty &&
+            !RegExp(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
+                .hasMatch(error.trim())) {
+          return error;
+        }
       }
     } on FormatException {
       return null;

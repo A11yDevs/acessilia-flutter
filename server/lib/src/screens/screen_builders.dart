@@ -56,7 +56,7 @@ class ScreenBuilders {
   }) {
     switch (screenId) {
       case 'home':
-        return _buildHomeScreen();
+        return _buildHomeScreen(data);
       case 'dashboard':
         return _buildDashboardScreen(queryParams, data);
       case 'preferences':
@@ -286,10 +286,20 @@ widget emptyState = ListView(
   // since RFW strings do not interpolate).
   // ---------------------------------------------------------------------
 
-  static RfwScreenPayload _buildHomeScreen() {
-    return const RfwScreenPayload(
+  /// Home ciente da sessão: quem já entrou não cai de novo na tela
+  /// de boas-vindas anônima ("Entrar na sua conta") ao voltar para
+  /// o início — a home reconhece a conta e oferece o painel. Sem
+  /// sessão, é a boas-vindas pública de sempre. A identidade vem da
+  /// camada de rotas (sessão), nunca de query params.
+  static RfwScreenPayload _buildHomeScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
       screenId: 'home',
       title: 'Acessília',
+      initialData: _merge(<String, Object>{
+        'authState': 'anonymous',
+        'heading': 'Bem-vindo à Acessília',
+        'subheading': 'Transformando documentos. Gerando acessibilidade.',
+      }, data),
       rfwtxt: r'''
 import core.widgets;
 import core.material;
@@ -299,21 +309,30 @@ widget root = ListView(
   padding: [24.0],
   children: [
     SemanticHeader(
-      text: "Bem-vindo à Acessília",
+      text: data.heading,
       level: 2,
     ),
     SizedBox(height: 12.0),
     Text(
-      text: "Transformando documentos. Gerando acessibilidade.",
+      text: data.subheading,
     ),
     SizedBox(height: 32.0),
-    ElevatedButton(
-      onPressed: event "navigate" { screenId: "login" },
-      child: Padding(
-        padding: [16.0, 12.0],
-        child: Text(text: "Entrar na sua conta"),
+    switch data.authState {
+      "authenticated": ElevatedButton(
+        onPressed: event "navigate" { screenId: "dashboard" },
+        child: Padding(
+          padding: [16.0, 12.0],
+          child: Text(text: "Ir para o painel"),
+        ),
       ),
-    ),
+      default: ElevatedButton(
+        onPressed: event "navigate" { screenId: "login" },
+        child: Padding(
+          padding: [16.0, 12.0],
+          child: Text(text: "Entrar na sua conta"),
+        ),
+      ),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "navigate" { screenId: "details" },
