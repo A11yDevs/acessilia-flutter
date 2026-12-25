@@ -127,10 +127,17 @@ class AcessiliaFormFieldRegistration {
     required this.label,
     required this.focusNode,
     required this.validate,
+    this.isPassword = false,
+    this.isEmail = false,
   });
 
   /// Rótulo visível do campo (sem o sufixo "(obrigatório)").
   String label;
+
+  /// Tipo real do campo (kind/obscureText), para focar senha/e-mail
+  /// mesmo quando o rótulo da tela remota usa outra palavra.
+  bool isPassword;
+  bool isEmail;
 
   final FocusNode focusNode;
 
@@ -176,6 +183,31 @@ class AcessiliaFormRegistry {
       }
     }
     return false;
+  }
+
+  /// Foco no campo de senha (por tipo, com o rótulo como reserva):
+  /// após senha errada, a pessoa cai direto onde precisa corrigir.
+  bool focusPasswordField() {
+    for (final field in _fields) {
+      if (field.isPassword) {
+        field.focusNode.requestFocus();
+        return true;
+      }
+    }
+    return focusFieldContaining('senha') ||
+        focusFieldContaining('password');
+  }
+
+  /// Foco no campo de e-mail (por tipo, com o rótulo como reserva;
+  /// "Email" sem hífen também é encontrado).
+  bool focusEmailField() {
+    for (final field in _fields) {
+      if (field.isEmail) {
+        field.focusNode.requestFocus();
+        return true;
+      }
+    }
+    return focusFieldContaining('e-mail') || focusFieldContaining('email');
   }
 }
 
@@ -739,6 +771,8 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
       label: widget.label,
       focusNode: _focusNode,
       validate: () => _validate(_controller.text),
+      isPassword: _isPassword,
+      isEmail: _isEmail,
     );
   }
 
@@ -757,6 +791,8 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
   void didUpdateWidget(_AccessibleTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
     _registration.label = widget.label;
+    _registration.isPassword = _isPassword;
+    _registration.isEmail = _isEmail;
     // Valor inicial que chega depois (formulário de edição pré-preenchido)
     // entra no campo, sem atropelar o que a pessoa está digitando focada.
     if (widget.initialValue != oldWidget.initialValue &&
@@ -893,7 +929,9 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     // propriedades fundem no nó do próprio campo (sem container),
     // junto de rótulo e isTextField.
     return Semantics(
-      isRequired: widget.required ? ui.Tristate.isTrue : ui.Tristate.isFalse,
+      // API atual: isRequired é bool? (não ui.Tristate); validationResult
+      // continua sendo o enum ui.SemanticsValidationResult.
+      isRequired: widget.required,
       validationResult: hasError
           ? ui.SemanticsValidationResult.invalid
           : ui.SemanticsValidationResult.none,

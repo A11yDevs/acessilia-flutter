@@ -154,20 +154,7 @@ void main() {
       ensureSemantics(tester);
       await _pumpPage(tester, screenId);
 
-      final headers = allSemantics(tester)
-          .where((SemanticsData d) => d.flagsCollection.isHeader)
-          .toList();
-      final h1 = headers
-          .where((SemanticsData d) => d.headingLevel == 1)
-          .toList();
-      expect(
-        h1,
-        hasLength(1),
-        reason:
-            '$screenId: página inteira (AppBar + conteúdo) deveria '
-            'ter exatamente um H1; cabeçalhos: '
-            '${headers.map(describeNode).join(' | ')}',
-      );
+      expectSingleH1(tester, 'página $screenId');
       expectHeadersWellFormed(tester, 'página $screenId');
       expectNoDuplicateAnnouncements(tester, 'página $screenId');
       expectInteractiveLabelled(tester, 'página $screenId');
@@ -208,9 +195,16 @@ void main() {
     );
 
     // E a tela nova continua com um único H1.
-    final h1 = allSemantics(tester).where(
-      (SemanticsData d) => d.flagsCollection.isHeader && d.headingLevel == 1,
+    expectSingleH1(tester, 'página login após navegação');
+
+    // O título da tela nova é falado no máximo uma vez somando canal
+    // de anúncio + liveRegion (anunciar nos dois = fala duplicada).
+    expect(
+      speechCount(tester, announcements, 'Entrar na sua conta'),
+      lessThanOrEqualTo(1),
+      reason:
+          'título da tela nova falado mais de uma vez; canal: '
+          '$announcements; liveRegions: ${liveRegionLabels(tester)}',
     );
-    expect(h1, hasLength(1));
   });
 }

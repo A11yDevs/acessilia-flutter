@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
 
+import 'support/sdui_test_harness.dart' show acessiliaTestTheme;
+
 /// Testes de semântica (leitor de tela) dos widgets locais RFW.
 ///
 /// Contexto: o juiz deu 36/100 e apontou ZERO testes de semantics. Estes
@@ -42,6 +44,7 @@ Future<List<_CapturedEvent>> _pumpRfw(
   String rfwtxt, {
   TargetPlatform platform = TargetPlatform.android,
   Map<String, Object> data = const <String, Object>{},
+  ThemeData? theme,
 }) async {
   final events = <_CapturedEvent>[];
   final runtime = Runtime()
@@ -66,7 +69,7 @@ Future<List<_CapturedEvent>> _pumpRfw(
 
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(platform: platform, useMaterial3: true),
+      theme: theme ?? ThemeData(platform: platform, useMaterial3: true),
       home: Scaffold(
         body: RemoteWidget(
           runtime: runtime,
@@ -750,7 +753,7 @@ widget root = AccessibleCard(
   });
 
   group('guidelines do Flutter', () {
-    testWidgets('tela composta: alvos rotulados e >= 48px', (
+    testWidgets('tela composta: alvos rotulados, >= 48px e contraste', (
       WidgetTester tester,
     ) async {
       _ensureSemantics(tester);
@@ -779,10 +782,13 @@ widget root = ListView(children: [
         data: const <String, Object>{
           'form': <String, Object>{'highContrast': false},
         },
+        // Contraste medido no tema do app, não no tema padrão.
+        theme: acessiliaTestTheme(),
       );
 
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
     });
   });
 }

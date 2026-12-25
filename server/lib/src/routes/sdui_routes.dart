@@ -63,12 +63,36 @@ List<String> _roleCodesValue(Map<String, dynamic> data) {
     List list => list,
     _ => const [],
   };
+  // The form asks for role names in pt-BR ("Professor, Revisor");
+  // API clients may still send codes. Both normalize to codes.
+  const nameToCode = <String, String>{
+    'ADMINISTRADOR': 'ADMINISTRADOR',
+    'ADMINISTRADOR DO SISTEMA': 'ADMINISTRADOR',
+    'GESTOR DE ACESSIBILIDADE': 'GESTOR_ACESSIBILIDADE',
+    'GESTOR_ACESSIBILIDADE': 'GESTOR_ACESSIBILIDADE',
+    'COORDENADOR': 'COORDENADOR',
+    'COORDENADOR DE CURSO': 'COORDENADOR',
+    'PROFESSOR': 'PROFESSOR',
+    'REVISOR': 'REVISOR',
+    'REVISOR DE ACESSIBILIDADE': 'REVISOR',
+    'MONITOR': 'MONITOR',
+    'MONITOR ACADÊMICO': 'MONITOR',
+    'MONITOR ACADEMICO': 'MONITOR',
+    'ALUNO': 'ALUNO',
+    'ESTUDANTE': 'ALUNO',
+    'DISCENTE': 'ALUNO',
+  };
+  String normalize(Object? value) {
+    final text = value.toString().trim().toUpperCase();
+    return nameToCode[text] ?? text;
+  }
+
   final seen = <String>{};
   return [
     for (final value in values)
       if (value.toString().trim().isNotEmpty &&
-          seen.add(value.toString().trim().toUpperCase()))
-        value.toString().trim().toUpperCase(),
+          seen.add(normalize(value)))
+        normalize(value),
   ];
 }
 
@@ -613,15 +637,77 @@ Router createSduiRouter({
       switch (screenId) {
         case 'dashboard':
           if (identity == null) return loginRequiredError();
-          final role = identity.user.roles.isNotEmpty
-              ? identity.user.roles.first
-              : '';
+          final user = identity.user;
+          final role = user.roles.isNotEmpty ? user.roles.first : '';
+          // Menu mirrors each screen's own permission check in this
+          // switch: the dashboard only offers screens the signed-in
+          // user can actually open (no dead-end forbidden entries).
+          bool canAnyOf(List<String> permissions) =>
+              permissions.any(user.can);
+          Map<String, Object> menuEntry(String screenId, String label) =>
+              <String, Object>{'screenId': screenId, 'label': label};
+          final menuItems = <Map<String, Object>>[
+            if (canAnyOf(['materiais.visualizar']))
+              menuEntry('materials', 'Materiais Acadêmicos'),
+            if (canAnyOf([
+              'cursos.visualizar',
+              'materiais.visualizar',
+              'usuarios.visualizar',
+            ]))
+              menuEntry('courses', 'Meus Cursos'),
+            menuEntry('notifications', 'Notificações'),
+            if (user.can('revisoes.visualizar'))
+              menuEntry('reviews', 'Avaliações'),
+            if (admin.hasPermission(user.id, 'certificate_access'))
+              menuEntry('certificates', 'Certificados'),
+            if (canAnyOf([
+              'solicitacoes.visualizar',
+              'solicitacoes.criar',
+              'solicitacoes.gerenciar',
+            ]))
+              menuEntry(
+                'accessibility_requests',
+                'Solicitações de Acessibilidade',
+              ),
+            menuEntry('preferences', 'Preferências de Acessibilidade'),
+            menuEntry('details', 'Sobre a acessibilidade do aplicativo'),
+          ];
+          final adminMenuItems = <Map<String, Object>>[
+            if (user.can('instituicoes.gerenciar'))
+              menuEntry('admin_institutions', 'Instituições'),
+            if (user.can('campuses.gerenciar'))
+              menuEntry('admin_campuses', 'Campi'),
+            if (user.can('departamentos.gerenciar'))
+              menuEntry('admin_departments', 'Departamentos'),
+            if (user.can('cursos.gerenciar'))
+              menuEntry('admin_academic_periods', 'Períodos Acadêmicos'),
+            if (user.can('usuarios.gerenciar'))
+              menuEntry('admin_roles', 'Funções'),
+            if (user.can('usuarios.gerenciar'))
+              menuEntry('admin_permissions', 'Permissões'),
+            if (user.can('usuarios.visualizar'))
+              menuEntry('admin_users', 'Usuários'),
+            if (user.can('auditoria.visualizar'))
+              menuEntry('admin_audit_logs', 'Logs de Auditoria'),
+            if (user.can('processing_jobs.gerenciar'))
+              menuEntry(
+                'admin_processing_jobs',
+                'Processamentos de Materiais',
+              ),
+            if (user.can('auditoria.visualizar'))
+              menuEntry('admin_backups', 'Backups do Sistema'),
+            if (user.can('configuracoes.gerenciar'))
+              menuEntry('admin_system_config', 'Configurações do Sistema'),
+          ];
           return <String, Object>{
             'state': 'ready',
-            'userName': identity.user.name,
+            'userName': user.name,
             'userRole': role,
-            'heading': 'Bem-vindo, ${identity.user.name}',
+            'heading': 'Bem-vindo, ${user.name}',
             'roleLabel': role.isEmpty ? '' : 'Perfil: ${statusLabelPt(role)}',
+            'menuItems': menuItems,
+            'adminMenuItems': adminMenuItems,
+            'adminMenuState': adminMenuItems.isEmpty ? 'empty' : 'ready',
           };
         case 'preferences':
           if (identity == null) return loginRequiredError();
@@ -637,7 +723,8 @@ Router createSduiRouter({
               'dyslexiaFont': prefs['dyslexiaFont'] == true,
               'fontSize': fontSize.toDouble(),
               'preferredDownloadFormat':
-                  prefs['preferredDownloadFormat'] as String? ?? 'HTML',
+                  (prefs['preferredDownloadFormat'] as String? ?? 'HTML')
+                      .toUpperCase(),
               'readingRuler': prefs['readingRuler'] == true,
             },
           };
@@ -655,6 +742,7 @@ Router createSduiRouter({
                 'metaLabel': 'Status: ${statusLabelPt(m.currentStatus)}',
                 'openLabel': 'Abrir ${m.title}',
                 'listenLabel': 'Ouvir ${m.title}',
+                'requestLabel': 'Solicitar acessibilidade para ${m.title}',
               };
             }).toList(),
           );
@@ -852,7 +940,11 @@ Router createSduiRouter({
             'description': 'Status: ${statusLabelPt(cert.status)}',
           };
         case 'accessibility_requests':
-          final denied = deniedUnless(request, ['solicitacoes.visualizar']);
+          final denied = deniedUnless(request, [
+            'solicitacoes.visualizar',
+            'solicitacoes.criar',
+            'solicitacoes.gerenciar',
+          ]);
           if (denied != null) return denied;
           final items = reqNotif
               .listRequests(requesterId: identity!.user.id, limit: 200)
@@ -866,10 +958,41 @@ Router createSduiRouter({
                 };
               })
               .toList();
+          final selectedMaterialId = int.tryParse(
+            query['materialId'] ?? query['id'] ?? '',
+          );
+          final selectedMaterial = selectedMaterialId == null
+              ? null
+              : materials.findById(selectedMaterialId);
+          final materialOptions = identity.user.can('materiais.visualizar')
+              ? materials
+                    .list(limit: 50)
+                    .map(
+                      (m) => <String, Object>{
+                        'id': m.id.toString(),
+                        'label': 'Selecionar ${m.title}',
+                      },
+                    )
+                    .toList()
+              : const <Map<String, Object>>[];
           return <String, Object>{
             'state': 'ready',
             'listState': items.isEmpty ? 'empty' : 'ready',
             'items': items,
+            'selectedMaterialState': selectedMaterial == null
+                ? 'empty'
+                : 'ready',
+            'selectedMaterialLabel': selectedMaterial == null
+                ? ''
+                : 'Material selecionado: ${selectedMaterial.title} '
+                      '(código ${selectedMaterial.id})',
+            'materialOptions': materialOptions,
+            'materialPickerState': materialOptions.isEmpty
+                ? 'empty'
+                : 'ready',
+            'form': <String, Object>{
+              'materialId': selectedMaterial?.id.toString() ?? '',
+            },
           };
         case 'notifications':
           if (identity == null) return loginRequiredError();
@@ -965,6 +1088,7 @@ Router createSduiRouter({
                     'subtitle':
                         'Início: ${dateLabel(p.startDate)} - Fim: ${dateLabel(p.endDate)}',
                     'statusLabel': status,
+                    'editLabel': 'Editar período ${p.code}',
                   };
                 })
                 .toList(),
@@ -1007,21 +1131,28 @@ Router createSduiRouter({
         case 'admin_users':
           final denied = deniedUnless(request, ['usuarios.visualizar']);
           if (denied != null) return denied;
-          return listData(
-            screenRows(
-                  'SELECT id, name, email, status FROM users '
-                  'ORDER BY name LIMIT 200',
-                )
-                .map(
-                  (u) => <String, Object>{
-                    'id': '${u['id']}',
-                    'name': '${u['name']}',
-                    'subtitle': '${u['email']} - ${statusLabelPt(u['status'])}',
-                    'editLabel': 'Editar ${u['name']}',
-                  },
-                )
-                .toList(),
-          );
+          return <String, Object>{
+            ...listData(
+              screenRows(
+                    'SELECT id, name, email, status FROM users '
+                    'ORDER BY name LIMIT 200',
+                  )
+                  .map(
+                    (u) => <String, Object>{
+                      'id': '${u['id']}',
+                      'name': '${u['name']}',
+                      'subtitle':
+                          '${u['email']} - ${statusLabelPt(u['status'])}',
+                      'editLabel': 'Editar ${u['name']}',
+                      'rolesLabel': 'Funções de ${u['name']}',
+                    },
+                  )
+                  .toList(),
+            ),
+            'createUserState': identity!.user.can('usuarios.criar')
+                ? 'ready'
+                : 'empty',
+          };
         case 'admin_user_roles':
           final denied = deniedUnless(request, ['usuarios.visualizar']);
           if (denied != null) return denied;
@@ -1294,11 +1425,11 @@ Router createSduiRouter({
           }
           final user = rows.first;
           final roleCodes = screenRows(
-            'SELECT r.code FROM user_roles ur '
+            'SELECT r.name FROM user_roles ur '
             'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
-            'ORDER BY r.code',
+            'ORDER BY r.name',
             [id],
-          ).map((row) => '${row['code']}').join(',');
+          ).map((row) => '${row['name']}').join(', ');
           return <String, Object>{
             'state': 'ready',
             'form': <String, Object>{
@@ -1434,11 +1565,16 @@ Router createSduiRouter({
   router.get('/login', (Request request) {
     final status = request.url.queryParameters['status'];
     final error = request.url.queryParameters['error'];
+    final hasError = error == 'invalid';
     final message = status == 'ok'
         ? '<p role="status">Login realizado. O aplicativo Flutter continua a '
               'navegação via SDUI.</p>'
-        : error == 'invalid'
-        ? '<p role="alert">E-mail ou senha inválidos.</p>'
+        : hasError
+        ? '<p role="alert" id="login-error">E-mail ou senha inválidos. '
+              'Confira os dois campos e tente novamente.</p>'
+        : '';
+    final invalidAttrs = hasError
+        ? ' aria-invalid="true" aria-describedby="login-error"'
         : '';
     return Response.ok(
       '''<!doctype html>
@@ -1446,8 +1582,9 @@ Router createSduiRouter({
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Entrar — Acessilia</title>
+  <title>Entrar — Acessília</title>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #f7f7f5; color: #1b1b1b;
       display: grid; place-items: center; min-height: 100vh; margin: 0; }
     main { background: #fff; padding: 2rem; border-radius: .75rem; max-width: 26rem;
@@ -1467,10 +1604,10 @@ Router createSduiRouter({
     $message
     <form method="post" action="/login">
       <label for="email">E-mail institucional</label>
-      <input id="email" name="email" type="email" autocomplete="username" required>
+      <input id="email" name="email" type="email" autocomplete="username" required$invalidAttrs>
       <label for="password">Senha</label>
       <input id="password" name="password" type="password"
-        autocomplete="current-password" required>
+        autocomplete="current-password" required$invalidAttrs>
       <button type="submit">Entrar</button>
     </form>
   </main>
@@ -2238,12 +2375,19 @@ Router createSduiRouter({
       });
     }
 
+    // Form values arrive as strings; API clients may send an int.
+    final materialId = _intValue(data, 'materialId');
+    if (materialId == null || materials.findById(materialId) == null) {
+      return _jsonResponse(422, <String, dynamic>{
+        'success': false,
+        'message':
+            'Informe o material da solicitação: escolha um material '
+            'na lista ou digite o código dele.',
+      });
+    }
     try {
       final requestId = reqNotif.createRequest(
-        materialId:
-            (data['materialId'] as int?) ??
-            int.tryParse(data['materialId'].toString()) ??
-            0,
+        materialId: materialId,
         requesterUserId: identity?.user.id ?? 0,
         priority: _stringValue(data, 'priority') ?? 'NORMAL',
         specificNotes: _stringValue(data, 'description'),

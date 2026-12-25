@@ -170,11 +170,14 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     // OpenDyslexic empacotada em assets/fonts/ e declarada no pubspec.yaml.
     final baseTextTheme =
         isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
-    final textTheme = baseTextTheme.apply(
+    final scaledTextTheme = baseTextTheme.apply(
       fontFamily: prefs.dyslexiaFont ? 'OpenDyslexic' : null,
       fontSizeFactor: prefs.fontSize / 16.0,
-      fontWeightDelta: boldText ? 1 : 0,
     );
+    // TextTheme.apply não tem fontWeightDelta (só TextStyle.apply tem):
+    // o negrito do sistema operacional é aplicado estilo a estilo.
+    final textTheme =
+        boldText ? _boldenTextTheme(scaledTextTheme) : scaledTextTheme;
     final ColorScheme colorScheme;
     if (highContrast && isDark) {
       colorScheme =
@@ -191,7 +194,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
 
     return ThemeData(
       colorScheme: colorScheme,
-      useMaterial3: true,
+      // Material 3 já é o padrão; useMaterial3 é desnecessário.
       textTheme: textTheme,
       visualDensity: VisualDensity.adaptivePlatformDensity,
       // Transições respeitam "reduzir movimento" do sistema.
@@ -237,7 +240,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
           }),
         ),
       ),
-      inputDecorationTheme: InputDecorationTheme(
+      inputDecorationTheme: InputDecorationThemeData(
         border: const OutlineInputBorder(),
         focusedBorder: OutlineInputBorder(
           borderSide: BorderSide(color: colorScheme.primary, width: 3),
@@ -267,6 +270,37 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
       ),
     );
   }
+}
+
+/// Um degrau a mais de negrito em todos os estilos do tema (texto em
+/// negrito do sistema operacional). Estilo sem peso definido ganha
+/// semibold, em vez de disparar a asserção de `TextStyle.apply`.
+TextTheme _boldenTextTheme(TextTheme theme) {
+  TextStyle? bolder(TextStyle? style) {
+    if (style == null) return null;
+    if (style.fontWeight == null) {
+      return style.copyWith(fontWeight: FontWeight.w600);
+    }
+    return style.apply(fontWeightDelta: 1);
+  }
+
+  return theme.copyWith(
+    displayLarge: bolder(theme.displayLarge),
+    displayMedium: bolder(theme.displayMedium),
+    displaySmall: bolder(theme.displaySmall),
+    headlineLarge: bolder(theme.headlineLarge),
+    headlineMedium: bolder(theme.headlineMedium),
+    headlineSmall: bolder(theme.headlineSmall),
+    titleLarge: bolder(theme.titleLarge),
+    titleMedium: bolder(theme.titleMedium),
+    titleSmall: bolder(theme.titleSmall),
+    bodyLarge: bolder(theme.bodyLarge),
+    bodyMedium: bolder(theme.bodyMedium),
+    bodySmall: bolder(theme.bodySmall),
+    labelLarge: bolder(theme.labelLarge),
+    labelMedium: bolder(theme.labelMedium),
+    labelSmall: bolder(theme.labelSmall),
+  );
 }
 
 /// Transição de página que some quando o sistema pede menos movimento

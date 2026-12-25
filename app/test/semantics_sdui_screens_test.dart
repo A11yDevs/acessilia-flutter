@@ -20,7 +20,10 @@ import 'support/sdui_test_harness.dart';
 /// - loading anunciado uma vez, como liveRegion, com rótulo no
 ///   indicador;
 /// - erro com a mensagem do servidor anunciada uma vez e recuperação
-///   rotulada/acionável.
+///   rotulada/acionável conforme `errorAction` (retry/none/login);
+/// - erro anônimo (`errorAnonymous`, `errorAction: login`) com botão
+///   "Entrar" que navega para login — sem "Tentar novamente";
+/// - contraste de texto (guideline WCAG) no tema do app.
 ///
 /// Se uma tela reprovar aqui, é a tela (servidor ou widget local) que
 /// precisa corrigir — não afrouxar o assert nem editar a fixture à
@@ -52,24 +55,29 @@ void main() {
         final payload = entry.value;
         final context = '${screen.screenId}/$variant';
 
-        testWidgets('$variant: sem duplicação, headers, nomes, ícones', (
-          WidgetTester tester,
-        ) async {
-          ensureSemantics(tester);
-          await pumpFixture(tester, payload);
+        testWidgets(
+          '$variant: sem duplicação, headers, nomes, ícones, contraste',
+          (WidgetTester tester) async {
+            ensureSemantics(tester);
+            await pumpFixture(tester, payload, theme: acessiliaTestTheme());
 
-          expectNoDuplicateAnnouncements(tester, context);
-          expectHeadersWellFormed(
-            tester,
-            context,
-            // Loading é só o indicador anunciado; o título da página
-            // vive na AppBar (assertado no teste de navegação).
-            requireHeading: variant != 'loading',
-          );
-          expectInteractiveLabelled(tester, context);
-          expectIconsLabelled(tester, context);
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        });
+            expectNoDuplicateAnnouncements(tester, context);
+            expectHeadersWellFormed(
+              tester,
+              context,
+              // Loading é só o indicador anunciado; o título da página
+              // vive na AppBar (assertado no teste de navegação).
+              requireHeading: variant != 'loading',
+            );
+            expectInteractiveLabelled(tester, context);
+            expectIconsLabelled(tester, context);
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+          },
+        );
 
         if (variant == 'loading') {
           testWidgets('loading: anunciado uma vez, liveRegion, rotulado', (
@@ -118,25 +126,79 @@ void main() {
           });
         }
 
-        if (variant == 'error') {
-          testWidgets('error: mensagem uma vez e recuperação acionável', (
-            WidgetTester tester,
-          ) async {
-            ensureSemantics(tester);
-            await pumpFixture(tester, payload);
+        if (variant == 'error' || variant == 'errorAnonymous') {
+          testWidgets(
+            '$variant: mensagem uma vez e recuperação conforme errorAction',
+            (WidgetTester tester) async {
+              ensureSemantics(tester);
+              final events = await pumpFixture(tester, payload);
 
-            final errorMessage =
-                payload.initialData['errorMessage'] as String? ?? '';
-            expect(errorMessage.trim(), isNotEmpty);
-            expect(
-              announcementCount(tester, errorMessage),
-              1,
-              reason: '$context: mensagem de erro anunciada != 1 vez',
-            );
-            final retry = singleAnnouncement(tester, 'Tentar Novamente');
-            expect(retry.flagsCollection.isButton, isTrue);
-            expect(retry.hasAction(SemanticsAction.tap), isTrue);
-          });
+              final errorMessage =
+                  payload.initialData['errorMessage'] as String? ?? '';
+              expect(errorMessage.trim(), isNotEmpty);
+              expect(
+                announcementCount(tester, errorMessage),
+                1,
+                reason: '$context: mensagem de erro anunciada != 1 vez',
+              );
+
+              // A ação primária é contrato do servidor
+              // (data.errorAction), não chute do cliente:
+              // login = anônimo (Entrar), none = voltar,
+              // resto = tentar de novo.
+              final errorAction =
+                  payload.initialData['errorAction'] as String? ?? 'retry';
+              if (variant == 'errorAnonymous') {
+                expect(
+                  errorAction,
+                  'login',
+                  reason:
+                      '$context: variante anônima tem de vir com '
+                      'errorAction=login na fixture',
+                );
+              }
+              final (label, eventName) = switch (errorAction) {
+                'login' => ('Entrar', 'navigate'),
+                'none' => ('Voltar', 'back'),
+                _ => ('Tentar novamente', 'refresh'),
+              };
+              final action = exactAnnouncement(tester, label);
+              expect(action.flagsCollection.isButton, isTrue);
+              expect(action.hasAction(SemanticsAction.tap), isTrue);
+              if (errorAction == 'login') {
+                // Anônimo não pode cair em loop de retry.
+                expect(
+                  announcementCount(tester, 'Tentar novamente'),
+                  0,
+                  reason:
+                      '$context: erro anônimo oferece retry em vez '
+                      'de login',
+                );
+              }
+
+              await tester.tap(find.text(label));
+              await tester.pump();
+              expect(
+                events.map((CapturedEvent e) => e.$1),
+                contains(eventName),
+                reason:
+                    '$context: tocar "$label" deveria emitir '
+                    '"$eventName"; eventos: $events',
+              );
+              if (errorAction == 'login') {
+                final navigate = events.firstWhere(
+                  (CapturedEvent e) => e.$1 == 'navigate',
+                );
+                expect(
+                  navigate.$2['screenId'],
+                  'login',
+                  reason:
+                      '$context: "Entrar" do erro anônimo tem de '
+                      'navegar para a tela de login',
+                );
+              }
+            },
+          );
         }
       }
     });

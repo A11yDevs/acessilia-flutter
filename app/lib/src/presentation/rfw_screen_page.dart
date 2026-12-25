@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -79,7 +81,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   bool _isLoggingOut = false;
   bool _isDownloading = false;
   Uint8List? _lastAudioBytes;
+
+  /// Bytes já carregados no player: pausar/retomar NÃO recarrega a
+  /// fonte (era isso que reiniciava a leitura do começo).
+  Uint8List? _loadedAudioBytes;
   bool _isPlaying = false;
+
+  /// Trava contra toques repetidos nos controles de áudio enquanto
+  /// uma operação (carregar/pausar/retomar/buscar) está em andamento.
+  bool _audioControlBusy = false;
+  double _playbackSpeed = 1.0;
+
+  /// Posição sendo arrastada no slider (busca só ao soltar, sem
+  /// anunciar cada passo do arrasto).
+  double? _seekDragSeconds;
+  StreamSubscription<PlayerState>? _playerStateSubscription;
   bool _isGeneratingAudio = false;
   String? _audioError;
   DynamicMap? _lastTtsArguments;
@@ -116,9 +132,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       ..update(_materialWidgetsName, createMaterialWidgets())
       ..update(_accessibilityWidgetsName, createAcessiliaAccessibilityWidgets())
       ..update(_formWidgetsName, createAcessiliaFormWidgets());
-    _audioPlayer.playerStateStream.listen((state) {
-      if (mounted) {
-        setState(() => _isPlaying = state.playing);
+    _playerStateSubscription = _audioPlayer.playerStateStream.listen((state) {
+      if (!mounted) return;
+      final playing =
+          state.playing &&
+          state.processingState != ProcessingState.completed;
+      if (playing != _isPlaying) {
+        setState(() => _isPlaying = playing);
       }
     });
     _loadScreen();
@@ -137,6 +157,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   @override
   void dispose() {
+    _playerStateSubscription?.cancel();
     _audioPlayer.dispose();
     _runtime.dispose();
     _focusNode.dispose();
@@ -174,17 +195,32 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     return KeyEventResult.ignored;
   }
 
-  void _focusMainContent() {
-    // Foca o contêiner do conteúdo principal (fora da ordem de Tab): o
-    // próximo Tab vai para o primeiro elemento interativo da tela.
+  /// Skip link / Alt+1: foca o contêiner do conteúdo principal (fora
+  /// da ordem de Tab; o próximo Tab vai ao primeiro interativo) E
+  /// anuncia o título da tela. O contêiner em si não tem semântica,
+  /// então sem o anúncio o destino era silencioso para o leitor.
+  /// [announceTitle] é falso quando outra mensagem já vai ser lida
+  /// (ex.: retorno de um envio), para não anunciar duas coisas.
+  void _focusMainContent({bool announceTitle = true}) {
     _contentFocusNode.requestFocus();
+    if (!announceTitle) return;
+    final title = _result?.screen.title.trim() ?? '';
+    _announce(
+      title.isEmpty
+          ? 'Conteúdo principal'
+          : 'Conteúdo principal: $title',
+    );
   }
 
   void _showKeyboardHelp() {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Atalhos de teclado'),
+        title: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: const Text('Atalhos de teclado'),
+        ),
         content: const SingleChildScrollView(
           child: Text(
             'Tab e Shift+Tab: navegar entre elementos interativos.\n'
@@ -272,14 +308,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _error = error;
         _isLoading = false;
       });
+      // Canal único de anúncio: a região viva do estado de erro no
+      // corpo da tela. Anunciar aqui também duplicava a leitura.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _errorFocusNode.requestFocus();
-        _announce(
-          'Não foi possível carregar a tela. Verifique a conexão e '
-          'tente novamente.',
-          assertive: true,
-        );
       });
     } finally {
       _loadInProgress = false;
@@ -299,26 +332,28 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
-  /// Mostra uma mensagem visível E anunciada: SnackBar com região viva
-  /// (sempre, em todos os avisos) + anúncio semântico. Com [focusContent],
-  /// o foco também volta ao conteúdo principal (sucesso/erro de envio).
+  /// Mostra uma mensagem visível E anunciada por UM canal só: a
+  /// região viva do SnackBar. (Antes também chamava sendAnnouncement
+  /// com o mesmo texto e o leitor lia a mensagem duas vezes.)
+  /// [assertive] mantém o aviso mais tempo na tela. Com
+  /// [focusContent], o foco também volta ao conteúdo principal
+  /// (sucesso/erro de envio), sem anúncio extra do título.
   void _showMessage(
     String message, {
     bool assertive = false,
     bool focusContent = false,
   }) {
     if (!mounted) return;
-    _announce(message, assertive: assertive);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Semantics(liveRegion: true, child: Text(message)),
-        duration: const Duration(seconds: 6),
+        duration: Duration(seconds: assertive ? 10 : 6),
         showCloseIcon: true,
       ),
     );
     if (focusContent) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _contentFocusNode.requestFocus();
+        if (mounted) _focusMainContent(announceTitle: false);
       });
     }
   }
@@ -477,6 +512,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _handleTtsEvent(DynamicMap arguments) async {
+    // Toque repetido enquanto já gera: ignora, sem gerar de novo.
+    if (_isGeneratingAudio) return;
     final api = widget.apiService;
     final text = arguments['text'] as String?;
     if (api == null || text == null || text.trim().isEmpty) {
@@ -511,7 +548,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return;
       }
       setState(() {
+        unawaited(_audioPlayer.pause());
         _lastAudioBytes = result.audioBytes;
+        _loadedAudioBytes = null;
+        _isPlaying = false;
         _isGeneratingAudio = false;
       });
       _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
@@ -528,6 +568,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _handlePlayAudioEvent(DynamicMap arguments) async {
+    if (_isGeneratingAudio) return;
     final url = arguments['url'] as String?;
     if (url == null || url.isEmpty) {
       _setAudioError('Não há áudio para reproduzir nesta tela.');
@@ -552,7 +593,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return;
       }
       setState(() {
+        unawaited(_audioPlayer.pause());
         _lastAudioBytes = bytes;
+        _loadedAudioBytes = null;
+        _isPlaying = false;
         _isGeneratingAudio = false;
       });
       _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
@@ -628,13 +672,16 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       _audioError = message;
       _isGeneratingAudio = false;
     });
-    _announce(message, assertive: true);
+    // Canal único: a região viva do cartão de erro. O foco vai ao
+    // botão de tentar de novo (que anuncia o próprio rótulo); um
+    // sendAnnouncement aqui lia o erro duas vezes.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _audioRetryFocusNode.requestFocus();
     });
   }
 
   Future<void> _retryAudio() async {
+    if (_isGeneratingAudio || _audioControlBusy) return;
     final ttsArguments = _lastTtsArguments;
     if (ttsArguments != null) {
       await _handleTtsEvent(ttsArguments);
@@ -671,6 +718,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     await widget.repository.clearCachedScreensAndSession();
     _formValues.clear();
     _lastAudioBytes = null;
+    _loadedAudioBytes = null;
     _audioError = null;
     if (!mounted) return;
     _announce('Você saiu da sua conta.');
@@ -725,6 +773,20 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     if (mounted) setState(() => _isSubmitting = value);
   }
 
+  /// Foco pós-erro de login, depois do frame (o SnackBar entrando
+  /// não rouba o foco): e-mail inválido/vazio volta ao e-mail;
+  /// senha errada/vazia vai ao campo de senha.
+  void _focusLoginField({required bool email}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (email) {
+        _formRegistry.focusEmailField();
+      } else {
+        _formRegistry.focusPasswordField();
+      }
+    });
+  }
+
   Future<void> _submitForm(String endpoint, [DynamicMap? arguments]) async {
     if (_isSubmitting) return;
     if (endpoint == '/api/v1/auth/logout' ||
@@ -772,7 +834,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           'Informe seu e-mail e sua senha para entrar.',
           assertive: true,
         );
-        _formRegistry.focusFieldContaining(email.isEmpty ? 'e-mail' : 'senha');
+        _focusLoginField(email: email.isEmpty);
         _setSubmitting(false);
         return;
       }
@@ -781,7 +843,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           'Informe um e-mail válido, por exemplo nome@instituicao.br.',
           assertive: true,
         );
-        _formRegistry.focusFieldContaining('e-mail');
+        _focusLoginField(email: true);
         _setSubmitting(false);
         return;
       }
@@ -802,7 +864,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   'E-mail ou senha incorretos. Confira e tente novamente.',
               assertive: true,
             );
-            _formRegistry.focusFieldContaining('senha');
+            // Senha errada: foco direto no campo de senha (por tipo,
+            // não pelo texto do rótulo), não no conteúdo da tela.
+            _focusLoginField(email: false);
           }
         }
         _setSubmitting(false);
@@ -1031,7 +1095,6 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     widget.onPreferencesChanged?.call(next);
   }
 
-  @override
   /// Telas públicas: preferências de acessibilidade acessíveis ANTES de
   /// autenticar (contraste, fonte, régua), sem depender do servidor.
   bool get _isPreLoginScreen =>
@@ -1213,10 +1276,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             }
 
             return AlertDialog(
-              title: const Semantics(
+              // H2: o H1 da tela é o título na AppBar. Semantics não
+              // é const (só Semantics.fromProperties é).
+              title: Semantics(
                 header: true,
-                headingLevel: 1,
-                child: Text('Preferências de acessibilidade'),
+                headingLevel: 2,
+                child: const Text('Preferências de acessibilidade'),
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -1345,7 +1410,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               Semantics(
                 liveRegion: true,
                 header: true,
-                headingLevel: 1,
+                // H2: não duplicar o H1 do título na AppBar.
+                headingLevel: 2,
                 child: Text(
                   _error == null
                       ? 'Erro ao carregar a tela.'
@@ -1508,49 +1574,249 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
+  String _formatAudioTime(Duration duration) {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  String get _speedLabel =>
+      '${_playbackSpeed.toStringAsFixed(2).replaceAll('.', ',')}x';
+
   Widget _buildAudioPlayer() {
     final actionLabel = _isPlaying ? 'Pausar áudio' : 'Ouvir áudio';
+    final duration = _audioPlayer.duration;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Card(
-        child: ListTile(
-          leading: const ExcludeSemantics(child: Icon(Icons.audiotrack)),
-          title: const Text('Áudio do texto disponível'),
-          subtitle: Text(
-            _isPlaying
-                ? 'Reproduzindo agora. Use o botão ao lado para pausar.'
-                : 'Use o botão ao lado para ouvir a leitura do texto.',
-          ),
-          trailing: IconButton(
-            focusNode: _audioPlayFocusNode,
-            tooltip: actionLabel,
-            icon: ExcludeSemantics(
-              child: Icon(_isPlaying ? Icons.pause_circle : Icons.play_circle),
-            ),
-            iconSize: 32,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: _togglePlayback,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const ExcludeSemantics(child: Icon(Icons.audiotrack)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text('Áudio do texto disponível'),
+                        Text(
+                          _isPlaying
+                              ? 'Reproduzindo agora. Pausar mantém a '
+                                    'posição; ouvir de novo continua '
+                                    'de onde parou.'
+                              : 'Use os controles para ouvir, voltar, '
+                                    'avançar e ajustar a velocidade.',
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    focusNode: _audioPlayFocusNode,
+                    tooltip: actionLabel,
+                    icon: ExcludeSemantics(
+                      child: Icon(
+                        _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                      ),
+                    ),
+                    iconSize: 32,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: _togglePlayback,
+                  ),
+                ],
+              ),
+              // Posição/duração e busca: o slider anuncia o tempo em
+              // texto (não só a posição visual) e busca ao soltar.
+              StreamBuilder<Duration>(
+                stream: _audioPlayer.positionStream,
+                initialData: _audioPlayer.position,
+                builder: (context, snapshot) {
+                  final position = snapshot.data ?? Duration.zero;
+                  final total = duration ?? Duration.zero;
+                  final maxSeconds = total.inMilliseconds / 1000.0;
+                  final valueSeconds = maxSeconds <= 0
+                      ? 0.0
+                      : (_seekDragSeconds ??
+                                position.inMilliseconds / 1000.0)
+                            .clamp(0.0, maxSeconds);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      ExcludeSemantics(
+                        child: Text(
+                          'Posição: ${_formatAudioTime(position)} de '
+                          '${_formatAudioTime(total)}',
+                        ),
+                      ),
+                      Semantics(
+                        label: 'Posição do áudio',
+                        child: Slider(
+                          value: valueSeconds,
+                          min: 0,
+                          max: maxSeconds <= 0 ? 1 : maxSeconds,
+                          semanticFormatterCallback: (value) {
+                            final at = Duration(
+                              milliseconds: (value * 1000).round(),
+                            );
+                            return '${_formatAudioTime(at)} de '
+                                '${_formatAudioTime(total)}';
+                          },
+                          onChanged: maxSeconds <= 0
+                              ? null
+                              : (value) =>
+                                    setState(() => _seekDragSeconds = value),
+                          onChangeEnd: maxSeconds <= 0
+                              ? null
+                              : (value) {
+                                  setState(() => _seekDragSeconds = null);
+                                  _seekAudio(
+                                    Duration(
+                                      milliseconds: (value * 1000).round(),
+                                    ),
+                                  );
+                                },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _seekAudioBy(const Duration(seconds: -10)),
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.replay_10),
+                    ),
+                    label: const Text('Voltar 10 segundos'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _seekAudioBy(const Duration(seconds: 10)),
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.forward_10),
+                    ),
+                    label: const Text('Avançar 10 segundos'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _cyclePlaybackSpeed,
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.speed),
+                    ),
+                    label: Text('Velocidade: $_speedLabel'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _seekAudio(Duration.zero),
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.restart_alt),
+                    ),
+                    label: const Text('Ouvir do começo'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Future<void> _togglePlayback() async {
-    if (_lastAudioBytes == null) return;
-    if (_audioPlayer.playing) {
-      await _audioPlayer.pause();
-      if (mounted) setState(() => _isPlaying = false);
-      return;
+  /// Carrega a fonte só quando o áudio é novo. Retomar depois de
+  /// pausar usa o mesmo player/fonte e continua da posição atual;
+  /// se a leitura já terminou, volta ao começo antes de tocar.
+  Future<bool> _ensureAudioLoaded() async {
+    final bytes = _lastAudioBytes;
+    if (bytes == null) return false;
+    if (identical(_loadedAudioBytes, bytes) &&
+        _audioPlayer.processingState != ProcessingState.idle) {
+      if (_audioPlayer.processingState == ProcessingState.completed) {
+        await _audioPlayer.seek(Duration.zero);
+      }
+      return true;
     }
+    final uri = Uri.dataFromBytes(bytes, mimeType: 'audio/wav');
+    await _audioPlayer.setAudioSource(AudioSource.uri(uri));
+    await _audioPlayer.setSpeed(_playbackSpeed);
+    _loadedAudioBytes = bytes;
+    return true;
+  }
+
+  Future<void> _togglePlayback() async {
+    // Trava: toques repetidos durante carregar/pausar/retomar são
+    // ignorados (sem recarregar a fonte nem alternar duas vezes).
+    if (_lastAudioBytes == null || _audioControlBusy) return;
+    _audioControlBusy = true;
     try {
-      final uri = Uri.dataFromBytes(_lastAudioBytes!, mimeType: 'audio/wav');
-      final source = AudioSource.uri(uri);
-      await _audioPlayer.setAudioSource(source);
-      await _audioPlayer.play();
+      if (_audioPlayer.playing &&
+          _audioPlayer.processingState != ProcessingState.completed) {
+        await _audioPlayer.pause();
+        if (mounted) setState(() => _isPlaying = false);
+        return;
+      }
+      if (!await _ensureAudioLoaded()) return;
+      // play() só completa ao pausar/terminar: não aguardar, senão a
+      // trava ficaria fechada durante toda a reprodução.
+      unawaited(_audioPlayer.play());
       if (mounted) setState(() => _isPlaying = true);
     } catch (error) {
-      _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
+      if (mounted) {
+        _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
+      }
+    } finally {
+      _audioControlBusy = false;
+    }
+  }
+
+  Future<void> _seekAudio(Duration target) async {
+    if (_lastAudioBytes == null || _audioControlBusy) return;
+    _audioControlBusy = true;
+    try {
+      if (!await _ensureAudioLoaded()) return;
+      final total = _audioPlayer.duration;
+      var clamped = target < Duration.zero ? Duration.zero : target;
+      if (total != null && clamped > total) clamped = total;
+      await _audioPlayer.seek(clamped);
+      if (mounted) setState(() {});
+      _announce('Posição do áudio: ${_formatAudioTime(clamped)}');
+    } catch (error) {
+      if (mounted) {
+        _setAudioError(_friendlyError(error, 'mover a posição do áudio'));
+      }
+    } finally {
+      _audioControlBusy = false;
+    }
+  }
+
+  Future<void> _seekAudioBy(Duration delta) =>
+      _seekAudio(_audioPlayer.position + delta);
+
+  Future<void> _cyclePlaybackSpeed() async {
+    if (_audioControlBusy) return;
+    const speeds = <double>[0.75, 1.0, 1.25, 1.5, 2.0];
+    final index = speeds.indexOf(_playbackSpeed);
+    final next = speeds[(index + 1) % speeds.length];
+    _audioControlBusy = true;
+    try {
+      await _audioPlayer.setSpeed(next);
+      if (!mounted) return;
+      setState(() => _playbackSpeed = next);
+      _announce('Velocidade do áudio: $_speedLabel');
+    } catch (error) {
+      if (mounted) {
+        _setAudioError(_friendlyError(error, 'ajustar a velocidade'));
+      }
+    } finally {
+      _audioControlBusy = false;
     }
   }
 }

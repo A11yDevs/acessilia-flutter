@@ -106,7 +106,7 @@ void main() {
     final body =
         jsonDecode(await response.readAsString()) as Map<String, dynamic>;
     expect(body['screenId'], 'home');
-    expect(body['title'], 'Acessilia');
+    expect(body['title'], 'Acessília');
     expect(body['rfwtxt'], contains('Entrar na sua conta'));
   });
 

@@ -173,9 +173,15 @@ import acessilia.forms;
 ''';
 
   /// Loading state announced to screen readers via semanticsLabel.
+  // States are ListViews (scrollable), never Center+Column: with a
+  // large system font a centered fixed column clips its heading,
+  // message and buttons instead of reflowing (WCAG 1.4.10).
   static const String _loadingState = '''
-widget loadingState = Center(
-  child: AccessibleLoading(label: "Carregando, aguarde"),
+widget loadingState = ListView(
+  padding: [24.0],
+  children: [
+    AccessibleLoading(label: "Carregando, aguarde"),
+  ],
 );
 ''';
 
@@ -199,34 +205,28 @@ widget loadingState = Center(
           child: Text(text: "$backLabel"),
         ),''';
     return '''
-widget errorState = Center(
-  child: Padding(
-    padding: [24.0],
-    child: Column(
-      mainAxisAlignment: "center",
-      crossAxisAlignment: "center",
-      children: [
-        SemanticHeader(text: "$title", level: 2),
-        SizedBox(height: 16.0),
-        Text(text: data.errorMessage, textAlign: "center"),
-        SizedBox(height: 24.0),
-        switch data.errorAction {
-          "login": ElevatedButton(
-            onPressed: event "navigate" { screenId: "login" },
-            child: Text(text: "Entrar"),
-          ),
-          "none": OutlinedButton(
-            onPressed: event "back" {},
-            child: Text(text: "Voltar"),
-          ),
-          default: ElevatedButton(
-            onPressed: event "refresh" {},
-            child: Text(text: "Tentar novamente"),
-          ),
-        },$backButton
-      ],
-    ),
-  ),
+widget errorState = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "$title", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: data.errorMessage),
+    SizedBox(height: 24.0),
+    switch data.errorAction {
+      "login": ElevatedButton(
+        onPressed: event "navigate" { screenId: "login" },
+        child: Text(text: "Entrar"),
+      ),
+      "none": OutlinedButton(
+        onPressed: event "back" {},
+        child: Text(text: "Voltar"),
+      ),
+      default: ElevatedButton(
+        onPressed: event "refresh" {},
+        child: Text(text: "Tentar novamente"),
+      ),
+    },$backButton
+  ],
 );
 ''';
   }
@@ -238,6 +238,7 @@ widget errorState = Center(
     String? actionScreen,
     String? actionLabel,
     bool backAction = false,
+    bool alsoBack = false,
   }) {
     final String action;
     if (backAction) {
@@ -259,20 +260,22 @@ widget errorState = Center(
     } else {
       action = '';
     }
+    final back = alsoBack
+        ? '''
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),'''
+        : '';
     return '''
-widget emptyState = Center(
-  child: Padding(
-    padding: [24.0],
-    child: Column(
-      mainAxisAlignment: "center",
-      crossAxisAlignment: "center",
-      children: [
-        SemanticHeader(text: "$title", level: 2),
-        SizedBox(height: 16.0),
-        Text(text: "$message", textAlign: "center"),$action
-      ],
-    ),
-  ),
+widget emptyState = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "$title", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: "$message"),$action$back
+  ],
 );
 ''';
   }
@@ -286,39 +289,37 @@ widget emptyState = Center(
   static RfwScreenPayload _buildHomeScreen() {
     return const RfwScreenPayload(
       screenId: 'home',
-      title: 'Acessilia',
+      title: 'Acessília',
       rfwtxt: r'''
 import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
-widget root = Center(
-  child: Padding(
-    padding: [24.0],
-    child: Column(
-      mainAxisAlignment: "center",
-      crossAxisAlignment: "center",
-      children: [
-        SemanticHeader(
-          text: "Bem-vindo ao Acessilia",
-          level: 2,
-        ),
-        SizedBox(height: 12.0),
-        Text(
-          text: "Transformando documentos. Gerando acessibilidade.",
-          textAlign: "center",
-        ),
-        SizedBox(height: 32.0),
-        ElevatedButton(
-          onPressed: event "navigate" { screenId: "login" },
-          child: Padding(
-            padding: [16.0, 12.0],
-            child: Text(text: "Entrar na sua conta"),
-          ),
-        ),
-      ],
+widget root = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(
+      text: "Bem-vindo à Acessília",
+      level: 2,
     ),
-  ),
+    SizedBox(height: 12.0),
+    Text(
+      text: "Transformando documentos. Gerando acessibilidade.",
+    ),
+    SizedBox(height: 32.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "login" },
+      child: Padding(
+        padding: [16.0, 12.0],
+        child: Text(text: "Entrar na sua conta"),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "navigate" { screenId: "details" },
+      child: Text(text: "Sobre a acessibilidade do aplicativo"),
+    ),
+  ],
 );
 ''',
     );
@@ -407,35 +408,33 @@ import core.widgets;
 import core.material;
 import acessilia.accessibility;
 
-widget root = Padding(
+widget root = ListView(
   padding: [16.0],
-  child: Column(
-    crossAxisAlignment: "start",
-    children: [
-      SemanticHeader(
-        text: data.heading,
-        level: 2,
-      ),
-      SizedBox(height: 12.0),
-      Text(
-        text: data.description,
-      ),
-      SizedBox(height: 24.0),
-      Row(
-        children: [
-          ElevatedButton(
-            onPressed: event "navigate" { screenId: "form" },
-            child: Text(text: "Testar Formulário"),
-          ),
-          SizedBox(width: 12.0),
-          OutlinedButton(
-            onPressed: event "back" {},
-            child: Text(text: "Voltar"),
-          ),
-        ],
-      ),
-    ],
-  ),
+  children: [
+    SemanticHeader(
+      text: data.heading,
+      level: 2,
+    ),
+    SizedBox(height: 12.0),
+    Text(
+      text: data.description,
+    ),
+    SizedBox(height: 24.0),
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
+      children: [
+        ElevatedButton(
+          onPressed: event "navigate" { screenId: "form" },
+          child: Text(text: "Testar Formulário"),
+        ),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),
+      ],
+    ),
+  ],
 );
 ''',
     );
@@ -524,6 +523,13 @@ widget root = ListView(
         // SemanticHeader takes a single string, so compose it here.
         'heading': userName.isEmpty ? 'Bem-vindo' : 'Bem-vindo, $userName',
         'roleLabel': userRole.isEmpty ? '' : 'Perfil: $userRole',
+        // Menu entries are composed by the route layer from the
+        // signed-in user's permissions (only screens they can open);
+        // standalone defaults stay empty rather than offering admin
+        // screens to everyone.
+        'menuItems': <Map<String, Object>>[],
+        'adminMenuItems': <Map<String, Object>>[],
+        'adminMenuState': 'empty',
       }, data),
       rfwtxt:
           '''
@@ -553,36 +559,54 @@ widget contentState = ListView(
         crossAxisAlignment: "start",
         children: [
           SemanticHeader(
-            text: "Ações rápidas",
+            text: "Menu principal",
             level: 3,
           ),
           SizedBox(height: 12.0),
-          ElevatedButton(
-            onPressed: event "navigate" { screenId: "materials" },
-            child: Padding(
-              padding: [16.0, 12.0],
-              child: Text(text: "Materiais Acadêmicos"),
-            ),
-          ),
-          SizedBox(height: 12.0),
-          ElevatedButton(
-            onPressed: event "navigate" { screenId: "courses" },
-            child: Padding(
-              padding: [16.0, 12.0],
-              child: Text(text: "Meus Cursos"),
-            ),
-          ),
-          SizedBox(height: 12.0),
-          ElevatedButton(
-            onPressed: event "navigate" { screenId: "preferences" },
-            child: Padding(
-              padding: [16.0, 12.0],
-              child: Text(text: "Preferências de Acessibilidade"),
+          ...for item in data.menuItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: ElevatedButton(
+              onPressed: event "navigate" { screenId: item.screenId },
+              child: Padding(
+                padding: [16.0, 12.0],
+                child: Text(text: item.label),
+              ),
             ),
           ),
         ],
       ),
     ),
+    switch data.adminMenuState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          SizedBox(height: 24.0),
+          AccessibleCard(
+            child: Column(
+              crossAxisAlignment: "start",
+              children: [
+                SemanticHeader(
+                  text: "Administração",
+                  level: 3,
+                ),
+                SizedBox(height: 12.0),
+                ...for item in data.adminMenuItems: Padding(
+                  padding: [0.0, 0.0, 0.0, 12.0],
+                  child: ElevatedButton(
+                    onPressed: event "navigate" { screenId: item.screenId },
+                    child: Padding(
+                      padding: [16.0, 12.0],
+                      child: Text(text: item.label),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      default: SizedBox(height: 0.0),
+    },
     SizedBox(height: 24.0),
     OutlinedButton(
       onPressed: event "navigate" { screenId: "home" },
@@ -636,7 +660,7 @@ widget contentState = ListView(
   children: [
     SemanticHeader(text: data.materialTitle, level: 2),
     SizedBox(height: 16.0),
-    Text(text: data.materialText, maxLines: 8, overflow: "ellipsis"),
+    Text(text: data.materialText),
     SizedBox(height: 24.0),
     ElevatedButton(
       onPressed: event "tts" { text: data.materialText },
@@ -755,6 +779,13 @@ widget contentState = ListView(
             value: data.form.readingRuler,
             onChanged: event "fieldChanged" { key: "readingRuler" },
           ),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Formato de download preferido",
+            hint: "Digite um formato: HTML, PDF acessível, DOCX, TXT (texto), MP3 (áudio) ou ZIP",
+            initialValue: data.form.preferredDownloadFormat,
+            onChanged: event "fieldChanged" { key: "preferredDownloadFormat" },
+          ),
         ],
       ),
     ),
@@ -819,11 +850,7 @@ widget contentState = ListView(
               child: Text(text: item.openLabel),
             ),
             SizedBox(height: 8.0),
-            Text(
-              text: item.description,
-              maxLines: 2,
-              overflow: "ellipsis",
-            ),
+            Text(text: item.description),
             SizedBox(height: 12.0),
             Text(
               text: item.subjectLabel,
@@ -838,6 +865,14 @@ widget contentState = ListView(
                 id: item.id
               },
               child: Text(text: item.listenLabel),
+            ),
+            SizedBox(height: 12.0),
+            OutlinedButton(
+              onPressed: event "navigate" {
+                screenId: "accessibility_requests",
+                materialId: item.id
+              },
+              child: Text(text: item.requestLabel),
             ),
           ],
         ),
@@ -896,6 +931,14 @@ widget contentState = ListView(
     ElevatedButton(
       onPressed: event "navigate" { screenId: "tts_player", id: data.materialId },
       child: Text(text: "Ouvir este material"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "navigate" {
+        screenId: "accessibility_requests",
+        materialId: data.materialId
+      },
+      child: Text(text: "Solicitar acessibilidade para este material"),
     ),
     SizedBox(height: 12.0),
     OutlinedButton(
@@ -1201,13 +1244,14 @@ widget contentState = ListView(
         child: Column(
           crossAxisAlignment: "start",
           children: [
-            Row(
+            Wrap(
+              spacing: 12.0,
+              runSpacing: 4.0,
+              crossAxisAlignment: "center",
               children: [
-                Expanded(
-                  child: Text(
-                    text: item.title,
-                    style: { fontWeight: "w600" },
-                  ),
+                Text(
+                  text: item.title,
+                  style: { fontWeight: "w600" },
                 ),
                 Text(
                   text: item.statusLabel,
@@ -1356,6 +1400,15 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'items': <Map<String, Object>>[],
+        // Material the request is about: pre-filled (and visible in
+        // the form) when arriving from a material, otherwise chosen
+        // from the picker buttons or typed by code below.
+        'selectedMaterialState': materialId.isEmpty ? 'empty' : 'ready',
+        'selectedMaterialLabel': materialId.isEmpty
+            ? ''
+            : 'Material selecionado: código $materialId',
+        'materialOptions': <Map<String, Object>>[],
+        'materialPickerState': 'empty',
         'form': <String, Object>{
           'materialId': materialId,
           'type': '',
@@ -1413,6 +1466,49 @@ widget contentState = ListView(
         children: [
           SemanticHeader(text: "Nova Solicitação", level: 3),
           SizedBox(height: 16.0),
+          switch data.selectedMaterialState {
+            "ready": Column(
+              crossAxisAlignment: "start",
+              children: [
+                Text(
+                  text: data.selectedMaterialLabel,
+                  style: { fontWeight: "w600" },
+                ),
+                SizedBox(height: 12.0),
+              ],
+            ),
+            default: SizedBox(height: 0.0),
+          },
+          switch data.materialPickerState {
+            "ready": Column(
+              crossAxisAlignment: "start",
+              children: [
+                SemanticHeader(text: "Escolher o material", level: 4),
+                SizedBox(height: 8.0),
+                Text(text: "Toque em um material para selecioná-lo, ou informe o código dele no campo abaixo."),
+                SizedBox(height: 12.0),
+                ...for option in data.materialOptions: Padding(
+                  padding: [0.0, 0.0, 0.0, 12.0],
+                  child: OutlinedButton(
+                    onPressed: event "navigate" {
+                      screenId: "accessibility_requests",
+                      materialId: option.id
+                    },
+                    child: Text(text: option.label),
+                  ),
+                ),
+              ],
+            ),
+            default: SizedBox(height: 0.0),
+          },
+          AccessibleTextField(
+            label: "Código do material",
+            required: true,
+            hint: "Código numérico do material. Ex.: 42. Ao abrir a solicitação a partir de um material, já vem preenchido.",
+            initialValue: data.form.materialId,
+            onChanged: event "fieldChanged" { key: "materialId" },
+          ),
+          SizedBox(height: 12.0),
           AccessibleTextField(
             label: "Tipo de Acessibilidade",
             required: true,
@@ -1522,24 +1618,23 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar instituições')}
-widget emptyState = Center(
-  child: Padding(
-    padding: [24.0],
-    child: Column(
-      mainAxisAlignment: "center",
-      crossAxisAlignment: "center",
-      children: [
-        SemanticHeader(text: "Nenhuma instituição cadastrada", level: 2),
-        SizedBox(height: 16.0),
-        Text(text: "Nenhuma instituição encontrada.", textAlign: "center"),
-        SizedBox(height: 24.0),
-        ElevatedButton(
-          onPressed: event "navigate" { screenId: "admin_institutions_form" },
-          child: Text(text: "Criar Instituição"),
-        ),
-      ],
+widget emptyState = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "Nenhuma instituição cadastrada", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: "Nenhuma instituição encontrada."),
+    SizedBox(height: 24.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "admin_institutions_form" },
+      child: Text(text: "Criar instituição"),
     ),
-  ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
 );
 $_loadingState
 widget contentState = ListView(
@@ -1549,7 +1644,7 @@ widget contentState = ListView(
     SizedBox(height: 16.0),
     ElevatedButton(
       onPressed: event "navigate" { screenId: "admin_institutions_form" },
-      child: Text(text: "Criar Instituição"),
+      child: Text(text: "Criar instituição"),
     ),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
@@ -1604,12 +1699,20 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar campi')}
-${_emptyState('Nenhum campus cadastrado', 'Nenhum campus encontrado para esta instituição.', backAction: true)}
+${_emptyState('Nenhum campus cadastrado', 'Nenhum campus encontrado para esta instituição.', actionScreen: 'admin_campuses_form', actionLabel: 'Criar campus', alsoBack: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
     SemanticHeader(text: "Campi cadastrados", level: 2),
+    SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "navigate" {
+        screenId: "admin_campuses_form",
+        institutionId: data.institutionId
+      },
+      child: Text(text: "Criar campus"),
+    ),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
@@ -1669,12 +1772,20 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar departamentos')}
-${_emptyState('Nenhum departamento cadastrado', 'Nenhum departamento encontrado para este campus.', backAction: true)}
+${_emptyState('Nenhum departamento cadastrado', 'Nenhum departamento encontrado para este campus.', actionScreen: 'admin_departments_form', actionLabel: 'Criar departamento', alsoBack: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
     SemanticHeader(text: "Departamentos cadastrados", level: 2),
+    SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "navigate" {
+        screenId: "admin_departments_form",
+        campusId: data.campusId
+      },
+      child: Text(text: "Criar departamento"),
+    ),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
@@ -1734,23 +1845,42 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar períodos acadêmicos')}
-${_emptyState('Nenhum período acadêmico cadastrado', 'Nenhum período acadêmico encontrado.', backAction: true)}
+${_emptyState('Nenhum período acadêmico cadastrado', 'Nenhum período acadêmico encontrado.', actionScreen: 'admin_academic_periods_form', actionLabel: 'Criar período acadêmico', alsoBack: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
     SemanticHeader(text: "Períodos cadastrados", level: 2),
     SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "navigate" {
+        screenId: "admin_academic_periods_form",
+        institutionId: data.institutionId
+      },
+      child: Text(text: "Criar período acadêmico"),
+    ),
+    SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
-        child: AccessibleListTile(
-          title: item.name,
-          subtitle: item.subtitle,
-          trailing: Text(
-            text: item.statusLabel,
-            style: { fontWeight: "w600" },
-          ),
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            ElevatedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_academic_periods_form",
+                id: item.id
+              },
+              child: Text(text: item.editLabel),
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+            SizedBox(height: 4.0),
+            Text(
+              text: item.statusLabel,
+              style: { fontWeight: "w600" },
+            ),
+          ],
         ),
       ),
     ),
@@ -1786,12 +1916,17 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar funções')}
-${_emptyState('Nenhuma função cadastrada', 'Nenhuma função encontrada.', backAction: true)}
+${_emptyState('Nenhuma função cadastrada', 'Nenhuma função encontrada.', actionScreen: 'admin_roles_form', actionLabel: 'Criar função', alsoBack: true)}
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
     SemanticHeader(text: "Funções cadastradas", level: 2),
+    SizedBox(height: 16.0),
+    ElevatedButton(
+      onPressed: event "navigate" { screenId: "admin_roles_form" },
+      child: Text(text: "Criar função"),
+    ),
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
@@ -1877,6 +2012,9 @@ widget contentState = ListView(
       screenId: 'admin_users',
       title: 'Gerenciar Usuários',
       initialData: _merge(<String, Object>{
+        // "Criar usuário" only for quem tem usuarios.criar (a lista
+        // exige apenas usuarios.visualizar); a rota decide.
+        'createUserState': 'empty',
         'state': 'empty',
         'errorMessage': '',
         'errorAction': 'retry',
@@ -1900,6 +2038,19 @@ widget contentState = ListView(
   children: [
     SemanticHeader(text: "Usuários cadastrados", level: 2),
     SizedBox(height: 16.0),
+    switch data.createUserState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ElevatedButton(
+            onPressed: event "navigate" { screenId: "admin_users_form" },
+            child: Text(text: "Criar usuário"),
+          ),
+          SizedBox(height: 16.0),
+        ],
+      ),
+      default: SizedBox(height: 0.0),
+    },
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 12.0],
       child: AccessibleCard(
@@ -1915,6 +2066,14 @@ widget contentState = ListView(
             ),
             SizedBox(height: 8.0),
             Text(text: item.subtitle),
+            SizedBox(height: 12.0),
+            OutlinedButton(
+              onPressed: event "navigate" {
+                screenId: "admin_user_roles",
+                targetUserId: item.id
+              },
+              child: Text(text: item.rolesLabel),
+            ),
           ],
         ),
       ),
@@ -1992,13 +2151,13 @@ widget contentState = ListView(
     SemanticHeader(text: "Adicionar função", level: 3),
     SizedBox(height: 8.0),
     Text(
-      text: "Informe o código da função, por exemplo ADMINISTRADOR, PROFESSOR, REVISOR ou ALUNO.",
+      text: "Informe a função pelo nome: Administrador, Gestor de Acessibilidade, Coordenador, Professor, Revisor, Monitor ou Aluno.",
     ),
     SizedBox(height: 12.0),
     AccessibleTextField(
-      label: "Código da função",
+      label: "Função a adicionar",
       required: true,
-      hint: "Ex.: PROFESSOR",
+      hint: "Ex.: Professor",
       initialValue: data.form.roleCode,
       onChanged: event "fieldChanged" { key: "roleCode" },
     ),
@@ -2299,8 +2458,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário da instituição',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar instituição' : 'Nova instituição',
+        'submitLabel': isEditing ? 'Salvar alterações da instituição' : 'Criar instituição',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/institutions?id=$institutionId'
             : '/api/v1/admin/institutions',
@@ -2359,20 +2518,17 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" { screenId: "admin_institutions" },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "admin_institutions" },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),
@@ -2398,8 +2554,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário do campus',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar campus' : 'Novo campus',
+        'submitLabel': isEditing ? 'Salvar alterações do campus' : 'Criar campus',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/campuses?id=$campusId'
             : '/api/v1/admin/campuses',
@@ -2487,23 +2643,20 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_campuses",
-              institutionId: data.form.institutionId
-            },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" {
+        screenId: "admin_campuses",
+        institutionId: data.form.institutionId
+        },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),
@@ -2529,8 +2682,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário do departamento',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar departamento' : 'Novo departamento',
+        'submitLabel': isEditing ? 'Salvar alterações do departamento' : 'Criar departamento',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/departments?id=$departmentId'
             : '/api/v1/admin/departments',
@@ -2600,23 +2753,20 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_departments",
-              campusId: data.form.campusId
-            },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" {
+        screenId: "admin_departments",
+        campusId: data.form.campusId
+        },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),
@@ -2642,8 +2792,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário do período acadêmico',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar período acadêmico' : 'Novo período acadêmico',
+        'submitLabel': isEditing ? 'Salvar alterações do período acadêmico' : 'Criar período acadêmico',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/academic-periods?id=$periodId'
             : '/api/v1/admin/academic-periods',
@@ -2722,23 +2872,20 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" {
-              screenId: "admin_academic_periods",
-              institutionId: data.form.institutionId
-            },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" {
+        screenId: "admin_academic_periods",
+        institutionId: data.form.institutionId
+        },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),
@@ -2763,8 +2910,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário da função',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar função' : 'Nova função',
+        'submitLabel': isEditing ? 'Salvar alterações da função' : 'Criar função',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/roles?id=$roleId'
             : '/api/v1/admin/roles',
@@ -2831,20 +2978,17 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" { screenId: "admin_roles" },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "admin_roles" },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),
@@ -2869,8 +3013,8 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'isEditing': isEditing,
-        'formTitle': 'Formulário do usuário',
-        'submitLabel': isEditing ? 'Atualizar' : 'Criar',
+        'formTitle': isEditing ? 'Editar usuário' : 'Novo usuário',
+        'submitLabel': isEditing ? 'Salvar alterações do usuário' : 'Criar usuário',
         'submitEndpoint': isEditing
             ? '/api/v1/admin/users?id=$userId'
             : '/api/v1/admin/users',
@@ -2937,9 +3081,9 @@ widget contentState = ListView(
           ),
           SizedBox(height: 12.0),
           AccessibleTextField(
-            label: "Status",
+            label: "Status do usuário",
             required: true,
-            hint: "Ativo, Inativo, Suspenso ou Bloqueado",
+            hint: "Digite um status: Ativo, Inativo, Suspenso ou Bloqueado",
             initialValue: data.form.status,
             onChanged: event "fieldChanged" { key: "status" },
           ),
@@ -2957,8 +3101,8 @@ widget contentState = ListView(
           ),
           SizedBox(height: 16.0),
           AccessibleTextField(
-            label: "Funções",
-            hint: "Códigos separados por vírgula. Ex.: PROFESSOR, REVISOR",
+            label: "Funções do usuário",
+            hint: "Nomes separados por vírgula: Administrador, Gestor de Acessibilidade, Coordenador, Professor, Revisor, Monitor, Aluno. Ex.: Professor, Revisor",
             initialValue: data.form.roleCodes,
             onChanged: event "fieldChanged" { key: "roleCodes" },
           ),
@@ -2966,20 +3110,17 @@ widget contentState = ListView(
       ),
     ),
     SizedBox(height: 24.0),
-    Row(
+    Wrap(
+      spacing: 12.0,
+      runSpacing: 12.0,
       children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: event "submit" { endpoint: data.submitEndpoint },
-            child: Text(text: data.submitLabel),
-          ),
+        ElevatedButton(
+          onPressed: event "submit" { endpoint: data.submitEndpoint },
+          child: Text(text: data.submitLabel),
         ),
-        SizedBox(width: 12.0),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: event "navigate" { screenId: "admin_users" },
-            child: Text(text: "Cancelar"),
-          ),
+        OutlinedButton(
+          onPressed: event "navigate" { screenId: "admin_users" },
+          child: Text(text: "Cancelar"),
         ),
       ],
     ),

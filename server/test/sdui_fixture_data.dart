@@ -24,7 +24,8 @@ import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 ///
 /// Variantes por tela: `ready` sempre; `loading`/`error`/`empty`
 /// quando o rfwtxt tem esse caso no `switch data.state`; `listEmpty`
-/// quando há `switch data.listState`.
+/// quando há `switch data.listState`; `errorAnonymous` junto de
+/// `error` (`errorAction: login`: botão "Entrar", sem loop de retry).
 
 /// As 36 telas do switch de [ScreenBuilders.buildScreen]. O teste de
 /// sincronia confere esta lista contra o código-fonte, para tela nova
@@ -100,11 +101,11 @@ Map<String, Object> _form() => <String, Object>{
   'description': 'Necessito do material em formato acessível para leitura.',
   'email': 'maria.silva@ufg.br',
   'password': '',
-  'status': 'ACTIVE',
+  'status': 'Ativo',
   'institutionId': '1',
   'campusId': '2',
   'departmentId': '4',
-  'roleCodes': 'DISCENTE',
+  'roleCodes': 'Professor, Revisor',
   'isActive': true,
   'isSystem': false,
   'type': 'Leitor de tela',
@@ -136,6 +137,8 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'metaLabel': 'Status: Processado',
           'openLabel': 'Abrir Cálculo Diferencial e Integral',
           'listenLabel': 'Ouvir Cálculo Diferencial e Integral',
+          'requestLabel':
+              'Solicitar acessibilidade para Cálculo Diferencial e Integral',
           'label':
               'Cálculo Diferencial e Integral, Disciplina de Matemática, '
               'status PROCESSADO',
@@ -148,6 +151,8 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'metaLabel': 'Status: Pendente',
           'openLabel': 'Abrir História do Brasil Colonial',
           'listenLabel': 'Ouvir História do Brasil Colonial',
+          'requestLabel':
+              'Solicitar acessibilidade para História do Brasil Colonial',
           'label':
               'História do Brasil Colonial, Disciplina de História, '
               'status PENDENTE',
@@ -354,6 +359,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'name': '2026.1',
           'subtitle': 'Início: 01/02/2026 - Fim: 30/06/2026',
           'statusLabel': 'Ativo',
+          'editLabel': 'Editar período 2026.1',
           'label': 'Período 2026.1, Ativo',
         },
         <String, Object>{
@@ -361,6 +367,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'name': '2026.2',
           'subtitle': 'Início: 01/08/2026 - Fim: 15/12/2026',
           'statusLabel': 'Inativo',
+          'editLabel': 'Editar período 2026.2',
           'label': 'Período 2026.2, Inativo',
         },
       ];
@@ -407,6 +414,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'name': 'Maria Silva',
           'subtitle': 'maria.silva@ufg.br - Ativo',
           'editLabel': 'Editar Maria Silva',
+          'rolesLabel': 'Funções de Maria Silva',
           'label': 'Maria Silva, maria.silva@ufg.br, status ACTIVE',
         },
         <String, Object>{
@@ -414,6 +422,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'name': 'João Pedro Santos',
           'subtitle': 'joao.santos@ufg.br - Inativo',
           'editLabel': 'Editar João Pedro Santos',
+          'rolesLabel': 'Funções de João Pedro Santos',
           'label': 'João Pedro Santos, joao.santos@ufg.br, status INACTIVE',
         },
       ];
@@ -519,11 +528,68 @@ Map<String, Object> _dataFor(String screenId, String variant) {
     'environmentLabel': 'Ambiente: production',
     'debugLabel': 'Debug Mode: Não',
   };
+  if (screenId == 'dashboard') {
+    // Menu completo (usuário com todas as permissões), como a rota
+    // compõe para um administrador.
+    data.addAll(<String, Object>{
+    'menuItems': <Map<String, Object>>[
+      {'screenId': 'materials', 'label': 'Materiais Acadêmicos'},
+      {'screenId': 'courses', 'label': 'Meus Cursos'},
+      {'screenId': 'notifications', 'label': 'Notificações'},
+      {'screenId': 'reviews', 'label': 'Avaliações'},
+      {'screenId': 'certificates', 'label': 'Certificados'},
+      {
+        'screenId': 'accessibility_requests',
+        'label': 'Solicitações de Acessibilidade',
+      },
+      {'screenId': 'preferences', 'label': 'Preferências de Acessibilidade'},
+      {'screenId': 'details', 'label': 'Sobre a acessibilidade do aplicativo'},
+    ],
+    'adminMenuItems': <Map<String, Object>>[
+      {'screenId': 'admin_institutions', 'label': 'Instituições'},
+      {'screenId': 'admin_campuses', 'label': 'Campi'},
+      {'screenId': 'admin_departments', 'label': 'Departamentos'},
+      {'screenId': 'admin_academic_periods', 'label': 'Períodos Acadêmicos'},
+      {'screenId': 'admin_roles', 'label': 'Funções'},
+      {'screenId': 'admin_permissions', 'label': 'Permissões'},
+      {'screenId': 'admin_users', 'label': 'Usuários'},
+      {'screenId': 'admin_audit_logs', 'label': 'Logs de Auditoria'},
+      {
+        'screenId': 'admin_processing_jobs',
+        'label': 'Processamentos de Materiais',
+      },
+      {'screenId': 'admin_backups', 'label': 'Backups do Sistema'},
+      {'screenId': 'admin_system_config', 'label': 'Configurações do Sistema'},
+    ],
+    'adminMenuState': 'ready',
+    });
+  }
+  if (screenId == 'admin_users') {
+    data['createUserState'] = 'ready';
+  }
+  if (screenId == 'accessibility_requests') {
+    // Material pré-selecionado + opções de escolha.
+    data.addAll(<String, Object>{
+    'selectedMaterialState': 'ready',
+    'selectedMaterialLabel':
+        'Material selecionado: Cálculo Diferencial e Integral (código 42)',
+    'materialOptions': <Map<String, Object>>[
+      {'id': '42', 'label': 'Selecionar Cálculo Diferencial e Integral'},
+      {'id': '43', 'label': 'Selecionar História do Brasil Colonial'},
+    ],
+    'materialPickerState': 'ready',
+    });
+  }
   switch (variant) {
     case 'loading':
       data['state'] = 'loading';
     case 'error':
       data['state'] = 'error';
+    case 'errorAnonymous':
+      data['state'] = 'error';
+      data['errorAction'] = 'login';
+      data['errorMessage'] =
+          'Você precisa entrar na sua conta para ver esta tela.';
     case 'empty':
       data['state'] = 'empty';
       data['items'] = const <Map<String, Object>>[];
@@ -571,6 +637,14 @@ Map<String, Object?> buildSduiFixtures() {
           screenId,
           queryParams: _queryParams,
           data: _dataFor(screenId, 'error'),
+        )!,
+      );
+      // Anônimo em tela protegida: errorAction=login, botão "Entrar".
+      variants['errorAnonymous'] = _payloadJson(
+        ScreenBuilders.buildScreen(
+          screenId,
+          queryParams: _queryParams,
+          data: _dataFor(screenId, 'errorAnonymous'),
         )!,
       );
     }

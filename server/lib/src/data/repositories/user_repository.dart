@@ -366,12 +366,26 @@ class UserRepository {
     final readingRuler = data['readingRuler'] == true ? 1 : 0;
     final preferredDownloadFormatInput =
         data['preferredDownloadFormat'] as String? ?? 'HTML';
-    // DB expects lowercase: 'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'
-    final lowered = preferredDownloadFormatInput.toLowerCase();
+    // DB expects lowercase: 'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'.
+    // The preferences screen lists the options in pt-BR, so accept
+    // those spellings too ("PDF acessível", "texto", "áudio").
+    const formatAliases = <String, String>{
+      'html': 'html',
+      'pdf_ua': 'pdf_ua',
+      'pdf': 'pdf_ua',
+      'pdf acessível': 'pdf_ua',
+      'pdf acessivel': 'pdf_ua',
+      'docx': 'docx',
+      'txt': 'txt',
+      'texto': 'txt',
+      'mp3': 'mp3',
+      'áudio': 'mp3',
+      'audio': 'mp3',
+      'zip': 'zip',
+    };
     final preferredDownloadFormat =
-        const {'html', 'pdf_ua', 'docx', 'txt', 'mp3', 'zip'}.contains(lowered)
-            ? lowered
-            : 'html';
+        formatAliases[preferredDownloadFormatInput.trim().toLowerCase()] ??
+        'html';
 
     _db.execute(
       '''INSERT INTO user_ui_preferences (user_id, contrast_mode, font_size, dyslexia_font, preferred_download_format, reading_ruler, updated_at)

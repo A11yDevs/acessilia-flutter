@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:acessilia_app/main.dart';
 import 'package:acessilia_app/src/data/rfw_repository.dart';
+import 'package:acessilia_app/src/presentation/rfw_screen_page.dart';
 import 'package:acessilia_app/src/rfw/acessilia_local_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -125,10 +127,73 @@ void ensureSemantics(WidgetTester tester) {
 /// fora da tela não entra na árvore de semântica — sem isto o teste
 /// aprovaria a tela sem enxergar metade dela.
 void useTallViewport(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1200, 5000);
+  useViewport(tester, const Size(1200, 5000));
+}
+
+/// Viewport explícita + escala de texto do sistema. A variante
+/// estreita (360x640, texto a 200%) é a que expõe overflow/reflow:
+/// a viewport alta acima mascara justamente isso, porque tudo cabe.
+void useViewport(WidgetTester tester, Size size, {double textScale = 1.0}) {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// Celular estreito com fonte do sistema a 200% (WCAG 1.4.4/1.4.10:
+/// ampliar texto e reflow sem rolagem horizontal nem corte).
+void useNarrowViewport(WidgetTester tester, {double textScale = 2.0}) {
+  useViewport(tester, const Size(360, 640), textScale: textScale);
+}
+
+/// Tema o mais próximo do real (`AcessiliaApp._buildTheme` é privado):
+/// mesma seed, Material 3 e mesmo estilo de botão acessível. LIMITE:
+/// se `_buildTheme` mudar seed/estilos sem mudar aqui, a guideline de
+/// contraste passa a medir um tema vizinho, não o do app — por isso
+/// há também teste de contraste na página real das telas principais.
+ThemeData acessiliaTestTheme({
+  Brightness brightness = Brightness.light,
+  bool highContrast = false,
+  TargetPlatform platform = TargetPlatform.android,
+}) {
+  final isDark = brightness == Brightness.dark;
+  final ColorScheme scheme;
+  if (highContrast && isDark) {
+    scheme = ColorScheme.highContrastDark(primary: const Color(0xFF8AB4F8));
+  } else if (highContrast) {
+    scheme = ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0));
+  } else {
+    scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF0B57D0),
+      brightness: brightness,
+    );
+  }
+  return ThemeData(
+    platform: platform,
+    colorScheme: scheme,
+    useMaterial3: true,
+    focusColor: scheme.primary.withValues(alpha: 0.22),
+    hoverColor: scheme.primary.withValues(alpha: 0.10),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: accessibleButtonStyleForScheme(scheme),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: accessibleButtonStyleForScheme(scheme),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: accessibleButtonStyleForScheme(
+        scheme,
+        minimumSize: const Size(64, 48),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+      actionTextColor: scheme.inversePrimary,
+      closeIconColor: scheme.onInverseSurface,
+    ),
+  );
 }
 
 /// Repositório que serve as fixtures como o servidor serviria
@@ -164,30 +229,38 @@ RfwRepository repositoryServingFixtures({String variant = 'ready'}) {
   );
 }
 
+/// Canal de acessibilidade tipado. `SystemChannels.accessibility`
+/// não é mais um `MethodChannel` no Flutter atual (3.50), então o
+/// mock é registrado num `MethodChannel` explícito com o mesmo nome
+/// e o mesmo codec JSON que o `SemanticsService.sendAnnouncement`
+/// usa para emitir `announce`.
+const MethodChannel accessibilityAnnounceChannel = MethodChannel(
+  'flutter/accessibility',
+  JSONMethodCodec(),
+);
+
 /// Captura anúncios de leitor de tela (`SemanticsService.announce` /
 /// `sendAnnouncement`) enviados pelo canal de acessibilidade.
 /// LIMITE: prova que o anúncio foi emitido, não que o TalkBack falou.
 List<String> captureAnnouncements(WidgetTester tester) {
   final announcements = <String>[];
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    SystemChannels.accessibility,
-    (MethodCall call) async {
-      if (call.method == 'announce') {
-        final arguments = call.arguments;
-        if (arguments is Map && arguments['message'] is String) {
-          announcements.add(arguments['message'] as String);
-        } else if (arguments is String) {
-          announcements.add(arguments);
-        }
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(accessibilityAnnounceChannel, (
+    MethodCall call,
+  ) async {
+    if (call.method == 'announce') {
+      final arguments = call.arguments;
+      if (arguments is Map && arguments['message'] is String) {
+        announcements.add(arguments['message'] as String);
+      } else if (arguments is String) {
+        announcements.add(arguments);
       }
-      return null;
-    },
-  );
+    }
+    return null;
+  });
   addTearDown(() {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.accessibility,
-      null,
-    );
+    messenger.setMockMethodCallHandler(accessibilityAnnounceChannel, null);
   });
   return announcements;
 }
@@ -200,8 +273,15 @@ Future<List<CapturedEvent>> pumpFixture(
   WidgetTester tester,
   SduiFixturePayload payload, {
   TargetPlatform platform = TargetPlatform.android,
+  Size? viewportSize,
+  double textScale = 1.0,
+  ThemeData? theme,
 }) async {
-  useTallViewport(tester);
+  if (viewportSize == null) {
+    useTallViewport(tester);
+  } else {
+    useViewport(tester, viewportSize, textScale: textScale);
+  }
   final events = <CapturedEvent>[];
   final runtime = Runtime()
     ..update(
@@ -228,7 +308,16 @@ Future<List<CapturedEvent>> pumpFixture(
 
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(platform: platform, useMaterial3: true),
+      theme: theme ?? ThemeData(platform: platform, useMaterial3: true),
+      builder: (BuildContext context, Widget? child) {
+        // Escala explícita além da do platformDispatcher: o MediaQuery
+        // da árvore é o que o layout realmente lê.
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: Scaffold(
         body: RemoteWidget(
           runtime: runtime,
@@ -247,6 +336,52 @@ Future<List<CapturedEvent>> pumpFixture(
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
   return events;
+}
+
+/// Página COMPLETA (AppBar + skip link + conteúdo) servida das
+/// fixtures, como o usuário a recebe. [variant] escolhe o estado que
+/// o repositório entrega (`ready`/`error`/`errorAnonymous`/`empty`/
+/// `listEmpty`/`loading`); [repository] sobrescreve para estados do
+/// cliente (offline, erro de carga, envio).
+/// Requer `SharedPreferences.setMockInitialValues` no setUp.
+/// [settle] falso para loading (indicador animando nunca assenta).
+Future<void> pumpScreenPage(
+  WidgetTester tester,
+  String screenId, {
+  String variant = 'ready',
+  RfwRepository? repository,
+  Size? viewportSize,
+  double textScale = 1.0,
+  ThemeData? theme,
+  bool settle = true,
+}) async {
+  if (viewportSize == null) {
+    useTallViewport(tester);
+  } else {
+    useViewport(tester, viewportSize, textScale: textScale);
+  }
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme ?? acessiliaTestTheme(platform: TargetPlatform.linux),
+      builder: (BuildContext context, Widget? child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: RfwScreenPage(
+        screenId: screenId,
+        repository: repository ?? repositoryServingFixtures(variant: variant),
+      ),
+    ),
+  );
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 List<SemanticsData> allSemantics(WidgetTester tester) {
@@ -502,4 +637,141 @@ void expectIconsLabelled(WidgetTester tester, String context) {
           'Semantics rotulado em volta e fora de ExcludeSemantics',
     );
   }
+}
+
+/// Nó cujo rótulo é EXATAMENTE [label] (sem casar substring: "Entrar"
+/// não pode casar com a mensagem "Você precisa entrar na conta…").
+SemanticsData exactAnnouncement(WidgetTester tester, String label) {
+  final wanted = _normalize(label);
+  final matches = allSemantics(tester)
+      .where((SemanticsData d) => _normalize(d.label) == wanted)
+      .toList();
+  expect(
+    matches,
+    hasLength(1),
+    reason:
+        '"$label" deveria existir exatamente uma vez como rótulo; '
+        'nós: ${matches.map(describeNode).join(' | ')}',
+  );
+  return matches.single;
+}
+
+bool _isH1(SemanticsData d) =>
+    d.flagsCollection.isHeader && d.headingLevel == 1;
+
+/// Página inteira (AppBar + conteúdo + diálogo aberto, o que estiver
+/// na árvore): exatamente UM H1. Dois H1 = leitor anuncia dois títulos
+/// de página; zero = página sem título programático.
+void expectSingleH1(WidgetTester tester, String context) {
+  final headers = allSemantics(tester)
+      .where((SemanticsData d) => d.flagsCollection.isHeader)
+      .toList();
+  final h1 = headers.where(_isH1).toList();
+  expect(
+    h1,
+    hasLength(1),
+    reason:
+        '$context: página inteira deveria ter exatamente um H1; '
+        'cabeçalhos: ${headers.map(describeNode).join(' | ')}',
+  );
+}
+
+/// Rótulos dos nós liveRegion: cada um é uma FALA automática quando
+/// aparece/muda, igual a um anúncio pelo canal de acessibilidade.
+List<String> liveRegionLabels(WidgetTester tester) {
+  return allSemantics(tester)
+      .where((SemanticsData d) => d.flagsCollection.isLiveRegion)
+      .map((SemanticsData d) => d.label)
+      .where((String label) => label.trim().isNotEmpty)
+      .toList();
+}
+
+/// Quantas vezes [needle] seria FALADO automaticamente: anúncios pelo
+/// canal (`sendAnnouncement`, capturados com [captureAnnouncements])
+/// MAIS nós liveRegion com o mesmo texto. Contar só um dos lados
+/// aprova a duplicação clássica SnackBar liveRegion + announce.
+int speechCount(
+  WidgetTester tester,
+  List<String> channelAnnouncements,
+  String needle,
+) {
+  final lower = needle.toLowerCase();
+  final viaChannel = channelAnnouncements
+      .where((String a) => a.toLowerCase().contains(lower))
+      .length;
+  final viaLiveRegion = liveRegionLabels(tester)
+      .where((String label) => label.toLowerCase().contains(lower))
+      .length;
+  return viaChannel + viaLiveRegion;
+}
+
+void expectSpokenOnce(
+  WidgetTester tester,
+  List<String> channelAnnouncements,
+  String needle,
+  String context,
+) {
+  expect(
+    speechCount(tester, channelAnnouncements, needle),
+    1,
+    reason:
+        '$context: "$needle" deveria ser falado exatamente uma vez '
+        '(canal + liveRegion somados); canal: $channelAnnouncements; '
+        'liveRegions: ${liveRegionLabels(tester)}',
+  );
+}
+
+/// Sem overflow na renderização inicial NEM rolando até o fim: item
+/// fora da viewport só é construído ao rolar, e é lá que o corte a
+/// 200% de fonte costuma morar. Overflow de RenderFlex vira exceção
+/// capturável; texto cortado em silêncio (ellipsis) NÃO é detectado
+/// aqui — limite conhecido deste assert.
+Future<void> expectNoOverflowScrolling(
+  WidgetTester tester,
+  String context,
+) async {
+  void check(String where) {
+    final exception = tester.takeException();
+    expect(
+      exception,
+      isNull,
+      reason: '$context: exceção/overflow em $where: $exception',
+    );
+  }
+
+  check('primeira renderização');
+  // Maior Scrollable vertical da árvore (o conteúdo, não um campo).
+  Finder? target;
+  var bestArea = -1.0;
+  for (final element in tester.elementList(find.byType(Scrollable))) {
+    final widget = element.widget as Scrollable;
+    if (widget.axisDirection != AxisDirection.down &&
+        widget.axisDirection != AxisDirection.up) {
+      continue;
+    }
+    final renderObject = element.renderObject;
+    if (renderObject is! RenderBox || !renderObject.hasSize) continue;
+    final area = renderObject.size.width * renderObject.size.height;
+    if (area > bestArea) {
+      bestArea = area;
+      target = find.byWidget(widget);
+    }
+  }
+  if (target == null) return;
+  for (var step = 0; step < 60; step++) {
+    final state = tester.state<ScrollableState>(target);
+    final position = state.position;
+    if (!position.hasContentDimensions ||
+        position.pixels >= position.maxScrollExtent - 1) {
+      break;
+    }
+    final next = position.pixels + position.viewportDimension / 2;
+    position.jumpTo(
+      next > position.maxScrollExtent ? position.maxScrollExtent : next,
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    check('rolagem passo $step');
+  }
+  await tester.pump(const Duration(milliseconds: 120));
+  check('fim da rolagem');
 }
