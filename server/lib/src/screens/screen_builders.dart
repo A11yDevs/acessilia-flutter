@@ -181,6 +181,11 @@ widget loadingState = ListView(
   padding: [24.0],
   children: [
     AccessibleLoading(label: "Carregando, aguarde"),
+    SizedBox(height: 24.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''';
@@ -189,15 +194,23 @@ widget loadingState = ListView(
   /// action chosen by the route layer through `data.errorAction`:
   /// `"login"` (anonymous on a protected screen: button "Entrar", no
   /// retry loop), `"none"` (retrying cannot help, e.g. forbidden) or
-  /// anything else (transient failure: "Tentar novamente"). An
-  /// optional navigation button back to a safe screen follows.
+  /// anything else (transient failure: "Tentar novamente").
+  /// SEMPRE há um botão "Voltar" com texto depois da ação primária
+  /// (regra de Jonathan: sem seta na barra, o erro não pode ser beco
+  /// sem saída): ou o retorno a uma tela segura ([backScreen]), ou o
+  /// voltar de verdade (`event "back"`) — nunca os dois.
   static String _errorState(
     String title, {
     String? backScreen,
     String backLabel = 'Voltar',
   }) {
     final backButton = backScreen == null
-        ? ''
+        ? '''
+        SizedBox(height: 12.0),
+        OutlinedButton(
+          onPressed: event "back" {},
+          child: Text(text: "Voltar"),
+        ),'''
         : '''
         SizedBox(height: 12.0),
         OutlinedButton(
@@ -217,10 +230,7 @@ widget errorState = ListView(
         onPressed: event "navigate" { screenId: "login" },
         child: Text(text: "Entrar"),
       ),
-      "none": OutlinedButton(
-        onPressed: event "back" {},
-        child: Text(text: "Voltar"),
-      ),
+      "none": SizedBox(height: 0.0),
       default: ElevatedButton(
         onPressed: event "refresh" {},
         child: Text(text: "Tentar novamente"),
@@ -511,6 +521,11 @@ widget root = ListView(
     ElevatedButton(
       onPressed: event "submit" { endpoint: "/api/v1/actions/submit" },
       child: Text(text: "Enviar feedback"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -910,6 +925,11 @@ widget contentState = ListView(
         ),
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -1070,6 +1090,11 @@ widget contentState = ListView(
           ],
         ),
       ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -1336,6 +1361,11 @@ widget contentState = ListView(
         ),
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -1389,6 +1419,11 @@ widget contentState = ListView(
         ),
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -1439,11 +1474,6 @@ widget contentState = ListView(
     ElevatedButton(
       onPressed: event "navigate" { screenId: "certificates" },
       child: Text(text: "Voltar aos certificados"),
-    ),
-    SizedBox(height: 12.0),
-    OutlinedButton(
-      onPressed: event "back" {},
-      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -1602,6 +1632,11 @@ widget contentState = ListView(
         ],
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -1653,6 +1688,11 @@ widget contentState = ListView(
           ),
         ),
       ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -1734,6 +1774,11 @@ widget contentState = ListView(
           ],
         ),
       ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -2021,6 +2066,11 @@ widget contentState = ListView(
         ),
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -2069,6 +2119,11 @@ widget contentState = ListView(
           subtitle: item.subtitle,
         ),
       ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -2290,6 +2345,11 @@ widget contentState = ListView(
           subtitle: item.subtitle,
         ),
       ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -2603,6 +2663,11 @@ widget contentState = ListView(
         ),
       ],
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -2733,6 +2798,11 @@ widget contentState = ListView(
         ),
       ],
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -2844,6 +2914,11 @@ widget contentState = ListView(
           child: Text(text: "Cancelar"),
         ),
       ],
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -2968,6 +3043,11 @@ widget contentState = ListView(
         ),
       ],
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
   ],
 );
 ''',
@@ -3072,6 +3152,11 @@ widget contentState = ListView(
           child: Text(text: "Cancelar"),
         ),
       ],
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );
@@ -3206,6 +3291,11 @@ widget contentState = ListView(
           child: Text(text: "Cancelar"),
         ),
       ],
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
     ),
   ],
 );

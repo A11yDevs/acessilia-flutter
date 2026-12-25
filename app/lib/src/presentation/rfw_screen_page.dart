@@ -206,7 +206,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     // Atalhos desligados nas preferências (WCAG 2.1.4): nenhuma tecla
     // é interceptada; recarregar/ajuda continuam nos botões da AppBar
-    // e voltar continua no botão voltar do sistema/AppBar.
+    // e voltar continua no botão "Voltar" do conteúdo da tela.
     if (!_preferences.keyboardShortcutsEnabled) {
       return KeyEventResult.ignored;
     }
@@ -1292,12 +1292,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         theme.textTheme.titleLarge ??
         const TextStyle(fontSize: 20);
     final actionCount = _showLogoutAction ? 3 : 2;
-    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    // Sem seta de voltar na barra (automaticallyImplyLeading: false):
+    // a largura do título não reserva espaço para ela.
     var availableWidth =
-        MediaQuery.sizeOf(context).width -
-        actionCount * 48 -
-        (canPop ? 56 : 0) -
-        32;
+        MediaQuery.sizeOf(context).width - actionCount * 48 - 32;
     if (availableWidth < 96) availableWidth = 96;
     final painter = TextPainter(
       text: TextSpan(text: title, style: style),
@@ -1345,6 +1343,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               order: const NumericFocusOrder(3),
               child: AppBar(
                 toolbarHeight: appBarHeight,
+                // Sem seta de voltar na barra: ela é lida pelo leitor
+                // de tela só como "botão", sem rótulo. Voltar é sempre
+                // o botão "Voltar" com texto no conteúdo da tela.
+                automaticallyImplyLeading: false,
                 // O AppBar já envolve o título num Semantics(header)
                 // sem nível; sem excluir, sobram DOIS cabeçalhos (um
                 // vazio, um com o texto e o nível 1 abaixo).
@@ -1723,17 +1725,35 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
+  /// Botão "Voltar" com texto dos estados do cliente (loading/erro):
+  /// sem seta na barra, tela empilhada não pode ficar sem saída.
+  /// Na raiz (sem para onde voltar) ele não aparece.
+  Widget? _clientBackButton() {
+    if (!(ModalRoute.of(context)?.canPop ?? false)) return null;
+    return OutlinedButton(
+      onPressed: () => Navigator.of(context).pop(),
+      child: const Text('Voltar'),
+    );
+  }
+
   Widget _buildBody(RfwScreenData? screen) {
     if (_isLoading) {
+      final backButton = _clientBackButton();
       // Anunciado uma vez só: o rótulo vive no indicador e o texto
       // visível sai da árvore de semântica.
       return _scrollableCenter(
-        const Column(
+        Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            CircularProgressIndicator(semanticsLabel: 'Carregando a tela'),
-            SizedBox(height: 16),
-            ExcludeSemantics(child: Text('Carregando a tela…')),
+            const CircularProgressIndicator(
+              semanticsLabel: 'Carregando a tela',
+            ),
+            const SizedBox(height: 16),
+            const ExcludeSemantics(child: Text('Carregando a tela…')),
+            if (backButton != null) ...<Widget>[
+              const SizedBox(height: 24),
+              backButton,
+            ],
           ],
         ),
       );
@@ -1768,6 +1788,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
                 label: const Text('Tentar novamente'),
               ),
+              if (_clientBackButton() != null) ...<Widget>[
+                const SizedBox(height: 12),
+                _clientBackButton()!,
+              ],
             ],
           ),
         ),
