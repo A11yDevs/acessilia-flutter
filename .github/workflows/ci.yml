@@ -319,10 +319,121 @@ jobs:
           path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
           retention-days: 90
 
+  # macOS: mesma URL de produção das outras versões. Sem conta Apple
+  # Developer, o .app sai assinado ad-hoc (sem Developer ID e sem
+  # notarização): o Gatekeeper bloqueia a primeira abertura de app
+  # baixado da internet — instruções no LEIA-ME dentro do .dmg e nas
+  # notas da release. TTS usa o just_audio nativo (AVFoundation);
+  # media_kit/libmpv é só Linux/Windows (ver app/pubspec.yaml).
+  build-macos:
+    timeout-minutes: 40
+    name: Build Release macOS
+    needs: [server-tests, app-tests, version]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Build macOS
+        run: |
+          flutter build macos --release --no-tree-shake-icons \
+            --build-name=${{ needs.version.outputs.version_name }} \
+            --build-number=${{ needs.version.outputs.version_code }} \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Falha alto se nome/versão/entitlements regredirem, em vez de
+      # publicar .dmg que abre sem rede (sandbox sem network.client
+      # bloqueia a API de produção) ou com nome interno acessilia_app.
+      - name: Verify macOS app bundle
+        run: |
+          APP_DIR="build/macos/Build/Products/Release"
+          COUNT=$(find "$APP_DIR" -maxdepth 1 -name '*.app' | wc -l | tr -d ' ')
+          if [ "$COUNT" != "1" ]; then
+            echo "Esperado 1 .app em $APP_DIR, achados: $COUNT"
+            ls -la "$APP_DIR"
+            exit 1
+          fi
+          APP=$(find "$APP_DIR" -maxdepth 1 -name '*.app' -print -quit)
+          echo "App: $APP"
+          if [ "$(basename "$APP")" != "Acessília.app" ]; then
+            echo "Nome do bundle inesperado: $(basename "$APP")"
+            exit 1
+          fi
+          PLIST="$APP/Contents/Info.plist"
+          SHORT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          DISPLAY=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
+          echo "Versão: $SHORT ($BUILD), nome: $DISPLAY"
+          [ "$SHORT" = "${{ needs.version.outputs.version_name }}" ] || { echo "CFBundleShortVersionString != version_name"; exit 1; }
+          [ "$BUILD" = "${{ needs.version.outputs.version_code }}" ] || { echo "CFBundleVersion != version_code"; exit 1; }
+          [ "$DISPLAY" = "Acessília" ] || { echo "CFBundleDisplayName != Acessília"; exit 1; }
+          codesign --verify --strict "$APP"
+          ENTITLEMENTS=$(codesign -d --entitlements - "$APP" 2>/dev/null)
+          echo "$ENTITLEMENTS"
+          case "$ENTITLEMENTS" in *com.apple.security.network.client*) ;; *) echo "Entitlements sem network.client: API de produção bloqueada pelo sandbox"; exit 1;; esac
+          case "$ENTITLEMENTS" in *com.apple.security.files.user-selected.read-write*) ;; *) echo "Entitlements sem user-selected: seletor de arquivos quebrado"; exit 1;; esac
+          case "$ENTITLEMENTS" in *com.apple.security.files.downloads.read-write*) ;; *) echo "Entitlements sem downloads: download fora da pasta Downloads real"; exit 1;; esac
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          echo "Arquiteturas: $(lipo -archs "$APP/Contents/MacOS/$EXEC")"
+      # .dmg com o .app, atalho para /Applications e LEIA-ME em texto
+      # puro (Gatekeeper). hdiutil é nativo do macOS, sem assinatura.
+      - name: Package macOS build as .dmg with version
+        run: |
+          VERSION="${{ needs.version.outputs.full_version }}"
+          DMG="acessilia-macos-v${VERSION}.dmg"
+          APP=$(find "build/macos/Build/Products/Release" -maxdepth 1 -name '*.app' -print -quit)
+          STAGE="$(mktemp -d)/dmg"
+          mkdir -p "$STAGE"
+          # ditto preserva symlinks/assinatura do bundle (cp pode quebrar)
+          ditto "$APP" "$STAGE/Acessília.app"
+          ln -s /Applications "$STAGE/Applications"
+          cat > "$STAGE/LEIA-ME-MACOS.txt" <<LEIAME
+          Acessília para macOS — versão ${VERSION}
+
+          Instalação:
+          1. Arraste Acessília.app para a pasta Applications (Aplicativos).
+          2. Abra o app pela pasta Aplicativos.
+
+          Primeira abertura (Gatekeeper):
+          Este app ainda não tem assinatura Developer ID nem notarização
+          da Apple, então o macOS bloqueia a primeira abertura dizendo
+          que não foi possível verificar o desenvolvedor. Isso não
+          significa que o app esteja quebrado; significa que ele não
+          passou pelo processo pago de assinatura da Apple.
+          Baixe somente da página oficial de releases do projeto.
+          Para abrir:
+          - Clique com o botão direito (ou Control+clique) em
+            Acessília.app e escolha Abrir; confirme em Abrir.
+          - Se essa opção não aparecer: abra Ajustes do Sistema >
+            Privacidade e Segurança, role até Segurança e clique em
+            Abrir Mesmo Assim; confirme com sua senha.
+          Depois da primeira abertura, o app abre normalmente.
+          LEIAME
+          hdiutil create -volname "Acessília" -srcfolder "$STAGE" \
+            -ov -format UDZO "$DMG"
+          hdiutil verify "$DMG"
+          shasum -a 256 "$DMG"
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: acessilia-macos-v${{ needs.version.outputs.full_version }}
+          path: app/acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg
+          retention-days: 90
+
   create-release:
     timeout-minutes: 15
     name: Create GitHub Release
-    needs: [build-apk, build-windows, build-web, build-linux, version]
+    needs: [build-apk, build-windows, build-web, build-linux, build-macos, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -349,6 +460,11 @@ jobs:
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: release/
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: acessilia-macos-v${{ needs.version.outputs.full_version }}
+          path: release/
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
@@ -357,11 +473,16 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          # Aviso do pacote macOS (sem Developer ID/notarização);
+          # as notas geradas são acrescentadas depois deste texto.
+          body: |
+            **macOS:** baixe `acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg`, arraste `Acessília.app` para Aplicativos. Como o app ainda não tem assinatura Developer ID nem notarização da Apple, o Gatekeeper bloqueia a primeira abertura: clique com o botão direito no app e escolha **Abrir**, ou libere em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**. Instruções completas no `LEIA-ME-MACOS.txt` dentro do .dmg. Baixe somente desta página oficial.
           files: |
             release/acessilia-v${{ needs.version.outputs.full_version }}.apk
             release/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
             release/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
             release/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
+            release/acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg
 
   coverage-report:
     timeout-minutes: 10

@@ -41,6 +41,9 @@ dependencies:
   just_audio_media_kit: ^2.0.0
   media_kit_libs_linux: any
   media_kit_libs_windows_audio: any
+  # macOS NÃO usa media_kit: just_audio tem implementação nativa
+  # (AVFoundation) e JustAudioMediaKit.ensureInitialized() só
+  # registra Linux/Windows por padrão — sem media_kit_libs_macos.
   # Download de arquivo da tela SDUI (backup): salvar na pasta de
   # downloads e abrir no aplicativo padrão do sistema.
   path_provider: ^2.1.5
@@ -72,6 +75,9 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
+  # Ícones macos/Runner/.../AppIcon.appiconset gerados do mesmo logo;
+  # macos: true mantém a regeneração futura consistente.
+  macos: true
   image_path: "assets/images/logo.png"
 
 # For information on the generic Dart part of this file, see the

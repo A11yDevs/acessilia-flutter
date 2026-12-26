@@ -5,7 +5,9 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = acessilia_app
+// Nome visível no Finder/Dock/janela, igual ao Android (android:label)
+// e ao iOS (CFBundleDisplayName): Acessília.app, não acessilia_app.app.
+PRODUCT_NAME = Acessília
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.acessilia.acessiliaApp
