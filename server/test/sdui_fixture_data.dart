@@ -278,14 +278,30 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'id': '51',
           'title': 'Apostila de Física Moderna',
           'subtitle': 'Solicitado em 05/03/2026',
-          'statusLabel': 'Em analise',
-          'label': 'Apostila de Física Moderna, status EM_ANALISE',
+          'statusLabel': 'Solicitada',
+          'statusActions': <Map<String, Object>>[
+            {
+              'label':
+                  'Marcar solicitação de Apostila de Física Moderna '
+                  'como em atendimento',
+              'endpoint':
+                  '/api/v1/solicitacoes/status?id=51&status=EM_ATENDIMENTO',
+            },
+            {
+              'label':
+                  'Marcar solicitação de Apostila de Física Moderna '
+                  'como concluída',
+              'endpoint': '/api/v1/solicitacoes/status?id=51&status=CONCLUIDA',
+            },
+          ],
+          'label': 'Apostila de Física Moderna, status SOLICITADA',
         },
         <String, Object>{
           'id': '52',
           'title': 'Slides de Química Orgânica',
           'subtitle': 'Solicitado em 06/03/2026',
           'statusLabel': 'Concluída',
+          'statusActions': <Map<String, Object>>[],
           'label': 'Slides de Química Orgânica, status CONCLUIDA',
         },
       ];
@@ -591,6 +607,9 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'adminMenuState': 'ready',
     });
   }
+  if (screenId == 'materials' || screenId == 'material_detail') {
+    data['canRequestState'] = 'ready';
+  }
   if (screenId == 'material_detail') {
     // Botões de download por formato, preferido primeiro/destacado,
     // como materialDownloadOptions() compõe nas rotas.
@@ -665,6 +684,10 @@ Map<String, Object> _dataFor(String screenId, String variant) {
         },
       ],
       'materialPickerState': 'ready',
+      'canCreateState': 'ready',
+      'canManageState': 'ready',
+      'heading': 'Fila de solicitações de acessibilidade',
+      'emptyLabel': 'Nenhuma solicitação na fila no momento.',
     });
   }
   switch (variant) {

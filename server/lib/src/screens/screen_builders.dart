@@ -852,6 +852,7 @@ widget contentState = ListView(
         'errorAction': 'retry',
         'items': <Map<String, Object>>[],
         'canUploadState': 'none',
+        'canRequestState': 'none',
       }, data),
       rfwtxt:
           '''
@@ -933,14 +934,19 @@ widget contentState = ListView(
               },
               child: Text(text: item.listenLabel),
             ),
-            SizedBox(height: 12.0),
-            OutlinedButton(
-              onPressed: event "navigate" {
-                screenId: "accessibility_requests",
-                materialId: item.id
-              },
-              child: Text(text: item.requestLabel),
-            ),
+            switch data.canRequestState {
+              "ready": Padding(
+                padding: [0.0, 12.0, 0.0, 0.0],
+                child: OutlinedButton(
+                  onPressed: event "navigate" {
+                    screenId: "accessibility_requests",
+                    materialId: item.id
+                  },
+                  child: Text(text: item.requestLabel),
+                ),
+              ),
+              default: SizedBox(height: 0.0),
+            },
             switch item.downloadState {
               "ready": Padding(
                 padding: [0.0, 12.0, 0.0, 0.0],
@@ -988,6 +994,7 @@ widget contentState = ListView(
         'description': '',
         'downloadOptions': <Map<String, Object>>[],
         'downloadState': 'none',
+        'canRequestState': 'none',
       }, data),
       rfwtxt:
           '''
@@ -1051,14 +1058,19 @@ widget contentState = ListView(
       ),
       default: Text(text: "O download deste material não está disponível para a sua conta. Se você acha que isso é um erro, fale com a administração."),
     },
-    SizedBox(height: 12.0),
-    OutlinedButton(
-      onPressed: event "navigate" {
-        screenId: "accessibility_requests",
-        materialId: data.materialId
-      },
-      child: Text(text: "Solicitar acessibilidade para este material"),
-    ),
+    switch data.canRequestState {
+      "ready": Padding(
+        padding: [0.0, 12.0, 0.0, 0.0],
+        child: OutlinedButton(
+          onPressed: event "navigate" {
+            screenId: "accessibility_requests",
+            materialId: data.materialId
+          },
+          child: Text(text: "Solicitar acessibilidade para este material"),
+        ),
+      ),
+      default: SizedBox(height: 0.0),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "back" {},
@@ -1539,6 +1551,12 @@ widget contentState = ListView(
             : 'Material selecionado: código $materialId',
         'materialOptions': <Map<String, Object>>[],
         'materialPickerState': 'empty',
+        // Sem permissão conhecida, nada de formulário nem de fila:
+        // a rota liga cada estado conforme criar/gerenciar.
+        'canCreateState': 'none',
+        'canManageState': 'none',
+        'heading': 'Solicitações enviadas',
+        'emptyLabel': 'Você não possui solicitações de acessibilidade.',
         'form': <String, Object>{
           'materialId': materialId,
           'type': '',
@@ -1559,7 +1577,7 @@ $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Solicitações enviadas", level: 2),
+    SemanticHeader(text: data.heading, level: 2),
     SizedBox(height: 16.0),
     switch data.listState {
       "empty": Column(
@@ -1567,7 +1585,7 @@ widget contentState = ListView(
         children: [
           SemanticHeader(text: "Nenhuma solicitação", level: 3),
           SizedBox(height: 8.0),
-          Text(text: "Você não possui solicitações de acessibilidade."),
+          Text(text: data.emptyLabel),
         ],
       ),
       default: Column(
@@ -1576,25 +1594,41 @@ widget contentState = ListView(
           ...for item in data.items: Padding(
             padding: [0.0, 0.0, 0.0, 12.0],
             child: AccessibleCard(
-              child: AccessibleListTile(
-                title: item.title,
-                subtitle: item.subtitle,
-                trailing: Text(
-                  text: item.statusLabel,
-                  style: { fontWeight: "w600" },
-                ),
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  AccessibleListTile(
+                    title: item.title,
+                    subtitle: item.subtitle,
+                    trailing: Text(
+                      text: item.statusLabel,
+                      style: { fontWeight: "w600" },
+                    ),
+                  ),
+                  // Botões de status: a rota só manda ações para
+                  // quem pode gerenciar (fila do revisor/gestor).
+                  ...for action in item.statusActions: Padding(
+                    padding: [0.0, 12.0, 0.0, 0.0],
+                    child: OutlinedButton(
+                      onPressed: event "submit" { endpoint: action.endpoint },
+                      child: Text(text: action.label),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
     },
-    SizedBox(height: 24.0),
-    AccessibleCard(
-      child: Column(
-        crossAxisAlignment: "start",
-        children: [
-          SemanticHeader(text: "Nova Solicitação", level: 3),
+    switch data.canCreateState {
+      "ready": Padding(
+        padding: [0.0, 24.0, 0.0, 0.0],
+        child: AccessibleCard(
+          child: Column(
+            crossAxisAlignment: "start",
+            children: [
+              SemanticHeader(text: "Nova Solicitação", level: 3),
           SizedBox(height: 16.0),
           switch data.selectedMaterialState {
             "ready": Column(
@@ -1658,13 +1692,16 @@ widget contentState = ListView(
             onChanged: event "fieldChanged" { key: "description" },
           ),
           SizedBox(height: 16.0),
-          ElevatedButton(
-            onPressed: event "submit" { endpoint: "/api/v1/accessibility-requests" },
-            child: Text(text: "Enviar Solicitação"),
+              ElevatedButton(
+                onPressed: event "submit" { endpoint: "/api/v1/accessibility-requests" },
+                child: Text(text: "Enviar Solicitação"),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
+      default: SizedBox(height: 0.0),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "back" {},

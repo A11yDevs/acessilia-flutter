@@ -600,6 +600,7 @@ class AcessiliaStore {
       {'code': 'revisoes.avaliar', 'name': 'Avaliar e Revisar Materiais', 'module': 'revisoes'},
       {'code': 'revisoes.aprovar', 'name': 'Aprovar ou Reprovar Materiais', 'module': 'revisoes'},
       // Solicitações
+      {'code': 'solicitacoes.visualizar', 'name': 'Visualizar Solicitações de Acessibilidade', 'module': 'solicitacoes'},
       {'code': 'solicitacoes.criar', 'name': 'Criar Solicitação de Acessibilidade', 'module': 'solicitacoes'},
       {'code': 'solicitacoes.gerenciar', 'name': 'Gerenciar Solicitações de Acessibilidade', 'module': 'solicitacoes'},
       // Auditoria & Configurações
@@ -677,7 +678,7 @@ class AcessiliaStore {
       'usuarios.visualizar', 'preferencias_acessibilidade.visualizar',
       'materiais.visualizar', 'materiais.baixar', 'materiais.enviar', 'materiais.editar',
       'processing_jobs.gerenciar', 'revisoes.visualizar', 'revisoes.avaliar', 'revisoes.aprovar',
-      'solicitacoes.criar', 'solicitacoes.gerenciar', 'auditoria.visualizar',
+      'solicitacoes.visualizar', 'solicitacoes.criar', 'solicitacoes.gerenciar', 'auditoria.visualizar',
     ];
     _rolePermissions['COORDENADOR'] = [
       'cursos.visualizar', 'cursos.gerenciar', 'disciplinas.visualizar', 'disciplinas.gerenciar',
@@ -688,14 +689,14 @@ class AcessiliaStore {
     _rolePermissions['PROFESSOR'] = [
       'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
       'materiais.visualizar', 'materiais.baixar', 'materiais.enviar', 'materiais.editar',
-      'revisoes.visualizar', 'solicitacoes.criar',
+      'revisoes.visualizar', 'solicitacoes.visualizar', 'solicitacoes.criar',
     ];
     _rolePermissions['REVISOR'] = [
       'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
       'preferencias_acessibilidade.visualizar',
       'materiais.visualizar', 'materiais.baixar',
       'processing_jobs.gerenciar', 'revisoes.visualizar', 'revisoes.avaliar', 'revisoes.aprovar',
-      'solicitacoes.gerenciar',
+      'solicitacoes.visualizar', 'solicitacoes.gerenciar',
     ];
     _rolePermissions['MONITOR'] = [
       'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
@@ -706,7 +707,7 @@ class AcessiliaStore {
       'cursos.visualizar', 'disciplinas.visualizar', 'turmas.visualizar',
       'preferencias_acessibilidade.visualizar', 'preferencias_acessibilidade.editar',
       'materiais.visualizar', 'materiais.baixar',
-      'solicitacoes.criar',
+      'solicitacoes.visualizar', 'solicitacoes.criar',
     ];
   }
 

@@ -95,6 +95,48 @@ void main() {
     );
   });
 
+  test('status da fila: query estrita vira corpo id/status', () async {
+    http.Request? sent;
+    final client = MockClient((http.Request request) async {
+      sent = request;
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'message': 'Status da solicitação atualizado',
+        }),
+        200,
+      );
+    });
+    final repository = RfwRepository(
+      baseUrl: 'http://localhost:8080',
+      httpClient: client,
+    );
+
+    // Valores do formulário não podem trocar o alvo do botão.
+    final message = await repository.submitForm(
+      '/api/v1/solicitacoes/status?id=51&status=EM_ATENDIMENTO',
+      <String, Object>{'id': 999, 'status': 'CANCELADA'},
+    );
+    expect(message, 'Status da solicitação atualizado');
+    expect(sent!.method, 'POST');
+    expect(sent!.url.path, '/api/v1/solicitacoes/status');
+    expect(jsonDecode(sent!.body), {'id': 51, 'status': 'EM_ATENDIMENTO'});
+
+    for (final bad in [
+      '/api/v1/solicitacoes/status',
+      '/api/v1/solicitacoes/status?id=51',
+      '/api/v1/solicitacoes/status?id=0&status=CONCLUIDA',
+      '/api/v1/solicitacoes/status?id=51&status=INVENTADO',
+      '/api/v1/solicitacoes/status?id=51&status=CONCLUIDA&extra=1',
+    ]) {
+      expect(
+        repository.submitForm(bad, <String, Object>{}),
+        throwsArgumentError,
+        reason: bad,
+      );
+    }
+  });
+
   test('fetchScreen sends the session Bearer token', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       ApiService.tokenPrefsKey: 'token-da-sessao',

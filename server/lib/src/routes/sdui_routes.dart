@@ -511,6 +511,46 @@ Router createSduiRouter({
     return forbiddenError();
   }
 
+  /// Escopo das solicitações: quem pode gerenciar vê a fila inteira
+  /// (e pode filtrar por solicitante); os demais só veem as próprias,
+  /// mesmo que peçam outro `requesterId` na query.
+  int? scopedRequesterId(AppUser user, int? requested) =>
+      user.can('solicitacoes.gerenciar') ? requested : user.id;
+
+  /// Status aceitos pela tabela `accessibility_requests` (CHECK).
+  const requestStatuses = <String>{
+    'SOLICITADA',
+    'EM_ATENDIMENTO',
+    'PROCESSANDO',
+    'EM_REVISAO',
+    'CONCLUIDA',
+    'CANCELADA',
+  };
+
+  /// Botões de status da fila (só para quem gerencia): endpoint
+  /// pré-composto validado pelo cliente, como remover função.
+  List<Map<String, Object>> requestStatusActions(
+    AccessibilityRequest r,
+    String title,
+  ) {
+    const targets = <String, String>{
+      'EM_ATENDIMENTO': 'em atendimento',
+      'EM_REVISAO': 'em revisão',
+      'CONCLUIDA': 'concluída',
+      'CANCELADA': 'cancelada',
+    };
+    return [
+      for (final target in targets.entries)
+        if (target.key != r.status)
+          <String, Object>{
+            'label':
+                'Marcar solicitação de $title como ${target.value}',
+            'endpoint':
+                '/api/v1/solicitacoes/status?id=${r.id}&status=${target.key}',
+          },
+    ];
+  }
+
   String twoDigits(int value) => value.toString().padLeft(2, '0');
 
   /// Brazilian date (dd/mm/aaaa), never raw ISO.
@@ -567,6 +607,11 @@ Router createSduiRouter({
       'VALIDO': 'Válido',
       'EMITIDO': 'Emitido',
       'REVOGADO': 'Revogado',
+      'SOLICITADA': 'Solicitada',
+      'EM_ATENDIMENTO': 'Em atendimento',
+      'EM_REVISAO': 'Em revisão',
+      'CONCLUIDA': 'Concluída',
+      'CANCELADA': 'Cancelada',
       'ATENDIDA': 'Atendida',
       'RECUSADA': 'Recusada',
       'CUSTOM': 'Personalizada',
@@ -876,6 +921,11 @@ Router createSduiRouter({
               (identity?.user.can('materiais.enviar') ?? false)
                   ? 'ready'
                   : 'none';
+          // Botão "Solicitar acessibilidade" só para quem pode criar.
+          data['canRequestState'] =
+              (identity?.user.can('solicitacoes.criar') ?? false)
+                  ? 'ready'
+                  : 'none';
           return data;
         case 'material_detail':
         case 'tts_player':
@@ -925,6 +975,9 @@ Router createSduiRouter({
             'description': material.description ?? '',
             'downloadOptions': downloadOptions,
             'downloadState': downloadOptions.isEmpty ? 'none' : 'ready',
+            'canRequestState': identity.user.can('solicitacoes.criar')
+                ? 'ready'
+                : 'none',
           };
         case 'courses':
           final denied = deniedUnless(request, [
@@ -1083,15 +1136,27 @@ Router createSduiRouter({
             'solicitacoes.gerenciar',
           ]);
           if (denied != null) return denied;
+          final user = identity!.user;
+          final canManage = user.can('solicitacoes.gerenciar');
+          // Gerenciar vê a fila inteira; os demais, só as próprias.
           final items = reqNotif
-              .listRequests(requesterId: identity!.user.id, limit: 200)
+              .listRequests(
+                requesterId: scopedRequesterId(user, null),
+                limit: 200,
+              )
               .map((r) {
                 final title = r.materialTitle ?? 'Solicitação ${r.id}';
+                final requester = r.requesterName;
                 return <String, Object>{
                   'id': r.id.toString(),
                   'title': title,
-                  'subtitle': 'Solicitado em ${dateLabel(r.createdAt)}',
+                  'subtitle':
+                      'Solicitado em ${dateLabel(r.createdAt)}'
+                      '${canManage && requester != null ? ' por $requester' : ''}',
                   'statusLabel': statusLabelPt(r.status),
+                  'statusActions': canManage
+                      ? requestStatusActions(r, title)
+                      : const <Map<String, Object>>[],
                 };
               })
               .toList();
@@ -1101,7 +1166,9 @@ Router createSduiRouter({
           final selectedMaterial = selectedMaterialId == null
               ? null
               : materials.findById(selectedMaterialId);
-          final materialOptions = identity.user.can('materiais.visualizar')
+          final materialOptions =
+              user.can('solicitacoes.criar') &&
+                      user.can('materiais.visualizar')
               ? materials.list(limit: 50).map((m) {
                   final selected = m.id == selectedMaterial?.id;
                   return <String, Object>{
@@ -1120,6 +1187,18 @@ Router createSduiRouter({
             'state': 'ready',
             'listState': items.isEmpty ? 'empty' : 'ready',
             'items': items,
+            // Formulário só para quem pode criar; fila/botões de
+            // status só para quem pode gerenciar.
+            'canCreateState': user.can('solicitacoes.criar')
+                ? 'ready'
+                : 'none',
+            'canManageState': canManage ? 'ready' : 'none',
+            'heading': canManage
+                ? 'Fila de solicitações de acessibilidade'
+                : 'Solicitações enviadas',
+            'emptyLabel': canManage
+                ? 'Nenhuma solicitação na fila no momento.'
+                : 'Você não possui solicitações de acessibilidade.',
             'selectedMaterialId': selectedMaterial?.id.toString() ?? '',
             'selectedMaterialState': selectedMaterial == null
                 ? 'empty'
@@ -2658,17 +2737,19 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Accessibility requests
 
+  // Alias em inglês das solicitações: mesma sessão/permissão da rota
+  // /solicitacoes. Sem gate de SDUI_API_TOKEN — o app manda o Bearer
+  // da sessão, que nunca é o token de serviço; exigir os dois
+  // derrubava todo usuário logado com 401 quando o token existia.
   router.post('/api/v1/accessibility-requests', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
-    if (identity?.user.can('solicitacoes.criar') != true) {
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'error': 'Não autorizado.',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    if (!identity.user.can('solicitacoes.criar')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
@@ -2693,7 +2774,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     try {
       final requestId = reqNotif.createRequest(
         materialId: materialId,
-        requesterUserId: identity?.user.id ?? 0,
+        requesterUserId: identity.user.id,
         priority: _stringValue(data, 'priority') ?? 'NORMAL',
         specificNotes: _stringValue(data, 'description'),
       );
@@ -2708,21 +2789,36 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/accessibility-requests', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
-    if (identity?.user.can('solicitacoes.visualizar') != true) {
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'error': 'Não autorizado.',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    if (!identity.user.can('solicitacoes.visualizar')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
     }
-    return _jsonResponse(200, <String, dynamic>{'accessibilityRequests': []});
+    final query = request.url.queryParameters;
+    final requests = reqNotifService.listRequests(
+      status: query['status'],
+      priority: query['priority'],
+      // Gerenciar vê tudo (filtro opcional); demais só as próprias.
+      requesterId: scopedRequesterId(
+        identity.user,
+        int.tryParse(query['requesterId'] ?? ''),
+      ),
+      limit: int.tryParse(query['limit'] ?? '200') ?? 200,
+      offset: int.tryParse(query['offset'] ?? '0') ?? 0,
+    );
+    final list = requests.map((r) => r.toJson()).toList();
+    return _jsonResponse(200, <String, dynamic>{
+      'success': true,
+      'accessibilityRequests': list,
+      'requests': list,
+    });
   });
 
   // Webhooks
@@ -4791,7 +4887,9 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final requests = reqNotifService.listRequests(
       status: status,
       priority: priority,
-      requesterId: requesterId,
+      // Gerenciar vê tudo (filtro opcional); demais só as próprias,
+      // mesmo pedindo outro requesterId.
+      requesterId: scopedRequesterId(identity.user, requesterId),
       limit: limit,
       offset: offset,
     );
@@ -4802,10 +4900,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   // POST /api/v1/solicitacoes/<id>/status - Update request status
-  router.post('/api/v1/solicitacoes/<id>/status', (
-    Request request,
-    String id,
-  ) async {
+  // POST /api/v1/solicitacoes/status?id=<id>&status=<status> - idem,
+  // endpoint pré-composto pelos botões da fila na tela SDUI (o
+  // cliente valida id/status e manda os mesmos valores no corpo).
+  Future<Response> updateRequestStatusHandler(
+    Request request, {
+    String? pathId,
+  }) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -4817,7 +4918,11 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'Sem permissão para gerenciar solicitações',
       });
     }
-    final reqId = int.tryParse(id);
+    final data = await _readJsonObject(request) ?? <String, dynamic>{};
+    final reqId =
+        int.tryParse(pathId ?? '') ??
+        _intValue(data, 'id') ??
+        int.tryParse(request.url.queryParameters['id'] ?? '');
     if (reqId == null) {
       return _jsonResponse(400, {
         'success': false,
@@ -4825,33 +4930,55 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'ID inválido',
       });
     }
-    final data = await _readJsonObject(request);
-    if (data == null) {
-      return _jsonResponse(400, {
-        'success': false,
-        'error': 'invalid_body',
-        'message': 'Corpo inválido',
-      });
-    }
-    final status = data['status'] as String?;
-    final notes = data['notes'] as String?;
-    if (status == null) {
+    final status =
+        (data['status'] as String? ??
+                request.url.queryParameters['status'] ??
+                '')
+            .trim()
+            .toUpperCase();
+    if (status.isEmpty) {
       return _jsonResponse(400, {
         'success': false,
         'error': 'invalid_params',
         'message': 'status é obrigatório',
       });
     }
-    reqNotifService.updateRequestStatus(
-      id: reqId,
-      status: status,
-      notes: notes,
-    );
+    if (!requestStatuses.contains(status)) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message':
+            'Status inválido. Use: ${requestStatuses.join(', ')}',
+      });
+    }
+    try {
+      reqNotifService.updateRequestStatus(
+        id: reqId,
+        status: status,
+        notes: data['notes'] as String?,
+        actorId: identity.user.id,
+      );
+    } on ArgumentError {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Solicitação não encontrada',
+      });
+    }
     return _jsonResponse(200, {
       'success': true,
       'message': 'Status da solicitação atualizado',
     });
-  });
+  }
+
+  router.post('/api/v1/solicitacoes/<id>/status', (
+    Request request,
+    String id,
+  ) => updateRequestStatusHandler(request, pathId: id));
+  router.post(
+    '/api/v1/solicitacoes/status',
+    (Request request) => updateRequestStatusHandler(request),
+  );
 
   // ==================== PHASE 2: NOTIFICATIONS ROUTES ====================
 

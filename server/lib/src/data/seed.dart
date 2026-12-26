@@ -91,6 +91,7 @@ const List<_PermissionSeed> _permissions = [
   _PermissionSeed('revisoes.visualizar', 'Visualizar Revisões', 'revisoes'),
   _PermissionSeed('revisoes.avaliar', 'Avaliar e Revisar Materiais', 'revisoes'),
   _PermissionSeed('revisoes.aprovar', 'Aprovar ou Reprovar Materiais', 'revisoes'),
+  _PermissionSeed('solicitacoes.visualizar', 'Visualizar Solicitações de Acessibilidade', 'solicitacoes'),
   _PermissionSeed('solicitacoes.criar', 'Criar Solicitação de Acessibilidade', 'solicitacoes'),
   _PermissionSeed('solicitacoes.gerenciar', 'Gerenciar Solicitações de Acessibilidade', 'solicitacoes'),
   _PermissionSeed('auditoria.visualizar', 'Visualizar Logs de Auditoria', 'auditoria'),
@@ -113,6 +114,7 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'revisoes.visualizar',
     'revisoes.avaliar',
     'revisoes.aprovar',
+    'solicitacoes.visualizar',
     'solicitacoes.criar',
     'solicitacoes.gerenciar',
     'auditoria.visualizar',
@@ -126,6 +128,7 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'materiais.enviar',
     'materiais.editar',
     'revisoes.visualizar',
+    'solicitacoes.visualizar',
     'solicitacoes.gerenciar',
   ],
   'COORDENADOR': [
@@ -150,6 +153,7 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'revisoes.visualizar',
     'revisoes.avaliar',
     'revisoes.aprovar',
+    'solicitacoes.visualizar',
     'solicitacoes.gerenciar',
   ],
   'MONITOR': [
@@ -167,6 +171,7 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'preferencias_acessibilidade.editar',
     'materiais.visualizar',
     'materiais.baixar',
+    'solicitacoes.visualizar',
     'solicitacoes.criar',
   ],
 };

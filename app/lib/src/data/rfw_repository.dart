@@ -99,6 +99,10 @@ class RfwRepository {
     '/api/v1/actions/login',
     '/api/v1/usuarios/preferencias',
     '/api/v1/accessibility-requests',
+    // Botões de status da fila: endpoint pré-composto pela tela com
+    // query estrita (?id=<n>&status=<código>), validada em
+    // _resolveSubmitRoute como remover função.
+    '/api/v1/solicitacoes/status',
     '/api/v1/admin/backups',
     '/api/v1/admin/system-config',
     // Formulários administrativos (criar = POST, editar = PUT /<id>).
@@ -371,8 +375,9 @@ class RfwRepository {
   ///
   /// Só caminhos da allowlist, sem esquema/host/fragmento, e as
   /// únicas queries aceitas são `?id=<número>` nos formulários admin
-  /// (edição via PUT) e `?targetUserId=<número>&roleCode=<código>`
-  /// ao remover uma função — exatamente esses dois parâmetros, sem
+  /// (edição via PUT), `?targetUserId=<número>&roleCode=<código>`
+  /// ao remover uma função e `?id=<número>&status=<código>` nos
+  /// botões de status da fila — exatamente esses parâmetros, sem
   /// nada a mais que a tela possa contrabandear.
   ({String path, bool isEdit, Map<String, Object>? payloadOverride})
   _resolveSubmitRoute(String endpoint) {
@@ -385,9 +390,10 @@ class RfwRepository {
       throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
     }
     if (parsed.queryParameters.isEmpty) {
-      // Remover função sem alvo não faz sentido: a tela sempre
-      // pré-compõe targetUserId + roleCode no endpoint.
-      if (parsed.path == '/api/v1/admin/user-roles/remove') {
+      // Remover função/status sem alvo não faz sentido: a tela
+      // sempre pré-compõe os parâmetros no endpoint.
+      if (parsed.path == '/api/v1/admin/user-roles/remove' ||
+          parsed.path == '/api/v1/solicitacoes/status') {
         throw ArgumentError.value(
           endpoint,
           'endpoint',
@@ -422,6 +428,35 @@ class RfwRepository {
           'targetUserId': targetUserId,
           'roleCode': roleCode,
         },
+      );
+    }
+    if (parsed.path == '/api/v1/solicitacoes/status') {
+      final id = int.tryParse(parsed.queryParameters['id'] ?? '');
+      final status = parsed.queryParameters['status'] ?? '';
+      const validStatuses = <String>{
+        'SOLICITADA',
+        'EM_ATENDIMENTO',
+        'PROCESSANDO',
+        'EM_REVISAO',
+        'CONCLUIDA',
+        'CANCELADA',
+      };
+      if (parsed.queryParameters.length != 2 ||
+          id == null ||
+          id <= 0 ||
+          !validStatuses.contains(status)) {
+        throw ArgumentError.value(
+          endpoint,
+          'endpoint',
+          'Endpoint não permitido',
+        );
+      }
+      return (
+        path: '${parsed.path}?id=$id&status=$status',
+        isEdit: false,
+        // Corpo é exatamente o alvo da query: valores do formulário
+        // da tela não podem trocar a solicitação/status no servidor.
+        payloadOverride: <String, Object>{'id': id, 'status': status},
       );
     }
     final id = parsed.queryParameters['id'];

@@ -1159,8 +1159,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       if (!confirmed || !mounted) return;
     }
     // Nenhum envio sai com campo inválido: erro no campo, anúncio do
-    // resumo e foco no primeiro campo com erro.
-    if (!_validateFormBeforeSubmit()) return;
+    // resumo e foco no primeiro campo com erro. Exceção: botões de
+    // status da fila não são o formulário da tela (quem gerencia e
+    // cria veria o formulário vazio bloquear a mudança de status).
+    final isRequestStatus =
+        Uri.tryParse(endpoint)?.path == '/api/v1/solicitacoes/status';
+    if (!isRequestStatus && !_validateFormBeforeSubmit()) return;
     _setSubmitting(true);
 
     final api = widget.apiService;
@@ -1254,6 +1258,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
     try {
       final message = await widget.repository.submitForm(endpoint, _formValues);
+      if (isRequestStatus && mounted) {
+        // Fila recarregada já com o novo status antes do anúncio.
+        await _loadScreen(isRefresh: true);
+      }
       if (mounted) {
         _showMessage(message, focusContent: true);
       }
