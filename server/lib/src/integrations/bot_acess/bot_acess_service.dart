@@ -1,295 +1,362 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
-import 'bot_acess_client.dart';
 import 'package:crypto/crypto.dart';
 
 import '../../data/repositories/material_repository.dart';
+import 'bot_acess_client.dart';
 
-/// Serviço de integração com o Core (bot-acess) para processamento de documentos.
+/// Integração com o Acessilia Core real: dispatch do arquivo original,
+/// acompanhamento do job (polling) e criação da versão PROCESSADO_BOT
+/// com o HTML acessível baixado do Core.
 ///
-/// Portado do `acessilia-ufg` (src/integrations/bot-acess/service.js).
-///
-/// Responsabilidades:
-/// - `dispatchJob`: claim atômico de um job de processamento para um material
-/// - `syncActiveJobForMaterial`: sincroniza o status de um job ativo
-/// - `handleJobCompleted`: processa a conclusão de um job (cria versão PROCESSADO_BOT,
-///   extrai alt-texts, notifica via SSE)
-/// - `startBackgroundPoller`: poller periódico que verifica jobs ativos
-/// - `stopBackgroundPoller`: para o poller
+/// Status do Core: queued|processing|cancelling|done|error|cancelled.
+/// Status locais do job: PENDING|QUEUED|PROCESSING|COMPLETED|FAILED|CANCELLED.
+/// Status do material: AGUARDANDO_PROCESSAMENTO → PROCESSANDO →
+/// PROCESSADO | FALHA_PROCESSAMENTO.
 class BotAcessService {
   BotAcessService({
     required this.client,
     required this.materials,
-    this.pollIntervalSeconds = 5,
+    this.pollIntervalSeconds = 10,
+    this.uploadDir = 'uploads',
   });
 
   final BotAcessClient client;
   final MaterialRepository materials;
   final int pollIntervalSeconds;
+  final String uploadDir;
 
   Timer? _pollerTimer;
-  final Set<String> _activeJobIds = {};
+  bool _polling = false;
+  // Travas em processo: dispatch/sync concorrentes do mesmo material/job
+  // (upload + /process + poller) não podem duplicar job nem versão.
+  final Map<int, Future<Map<String, dynamic>>> _dispatchInFlight = {};
+  final Map<int, Future<Map<String, dynamic>>> _syncInFlight = {};
 
-  /// Envia um material para processamento no Core e cria um job de processamento.
-  ///
-  /// O claim do job é atômico: apenas um job ativo por material é permitido.
+  /// Dispara o processamento da versão ORIGINAL mais recente do material.
+  /// Idempotente enquanto houver job ativo. Nunca lança por falha do Core:
+  /// marca job/material como falha e devolve success=false com a mensagem.
   Future<Map<String, dynamic>> dispatchJob({
     required int materialId,
-    required String documentId,
-    required String filePath,
-    required String mimeType,
-    Map<String, dynamic>? metadata,
-  }) async {
-    // Verifica se já existe um job ativo para este material
-    final existingJob = materials.findProcessingJobByMaterial(materialId);
-    if (existingJob != null) {
-      final status = existingJob['status'] as String?;
-      if (status == 'PENDING' || status == 'PROCESSING') {
-        return {
-          'success': false,
-          'error': 'job_already_active',
-          'message': 'Já existe um job de processamento ativo para este material',
-          'jobId': existingJob['id'],
-        };
-      }
-    }
-
-    // Envia o documento para processamento no Core
-    final result = await client.sendDocumentForProcessing(
-      documentId: documentId,
-      filePath: filePath,
-      mimeType: mimeType,
-      metadata: metadata,
-    );
-
-    final externalJobId = result['jobId'] as String?;
-
-    // Cria o job de processamento no banco local (retorna o ID do job)
-    final jobId = materials.createProcessingJob(
-      materialId: materialId,
-      externalJobId: externalJobId ?? '',
-      status: 'PENDING',
-      metadata: metadata,
-    );
-
-    _activeJobIds.add(jobId.toString());
-
-    return {
-      'success': true,
-      'jobId': jobId,
-      'externalJobId': externalJobId,
-      'status': 'PENDING',
-      'materialId': materialId,
-    };
+    String? email,
+  }) {
+    final inFlight = _dispatchInFlight[materialId];
+    if (inFlight != null) return inFlight;
+    final future = _dispatchJob(materialId: materialId, email: email)
+        .whenComplete(() { _dispatchInFlight.remove(materialId); });
+    _dispatchInFlight[materialId] = future;
+    return future;
   }
 
-  /// Sincroniza o status de um job ativo para um material.
-  ///
-  /// Consulta o Core e atualiza o status local do job.
+  Future<Map<String, dynamic>> _dispatchJob({
+    required int materialId,
+    String? email,
+  }) async {
+    final material = materials.findById(materialId);
+    if (material == null) {
+      return {'success': false, 'error': 'material_not_found', 'materialId': materialId};
+    }
+    final active = materials.findProcessingJobByMaterial(materialId);
+    if (active != null) {
+      return {
+        'success': true,
+        'alreadyActive': true,
+        'jobId': active['id'],
+        'externalJobId': active['external_job_id'],
+        'status': active['status'],
+        'materialId': materialId,
+      };
+    }
+    final originals = materials
+        .versions(materialId)
+        .where((v) => v.versionType == 'ORIGINAL')
+        .toList();
+    if (originals.isEmpty) {
+      return {'success': false, 'error': 'no_original_version', 'materialId': materialId};
+    }
+    final version = originals.first;
+    final jobId = materials.createProcessingJob(
+      materialVersionId: version.id,
+      externalJobId: null,
+      status: 'PENDING',
+    );
+    materials.update(materialId, currentStatus: 'PROCESSANDO');
+    try {
+      final file = File(version.storagePath);
+      if (!file.existsSync()) {
+        throw StateError('Arquivo original não encontrado no servidor.');
+      }
+      final receipt = await client.submitJob(
+        fileBytes: await file.readAsBytes(),
+        filename: version.originalFilename,
+        mimeType: version.mimeType,
+        email: email,
+      );
+      final taskId = receipt['task_id'] as String?;
+      final jobToken = receipt['job_token'] as String?;
+      if (taskId == null || taskId.isEmpty) {
+        throw StateError('Core não devolveu task_id.');
+      }
+      materials.updateJob(
+        jobId: jobId,
+        status: 'QUEUED',
+        externalJobId: taskId,
+        jobToken: jobToken,
+        startedAt: DateTime.now().toUtc(),
+      );
+      // Acompanha já (sem bloquear quem chamou além do dispatch).
+      unawaited(syncJob(jobId).catchError((_) => <String, dynamic>{}));
+      return {
+        'success': true,
+        'jobId': jobId,
+        'externalJobId': taskId,
+        'status': 'QUEUED',
+        'position': receipt['position'],
+        'materialId': materialId,
+      };
+    } catch (e) {
+      materials.updateJob(
+        jobId: jobId,
+        status: 'FAILED',
+        finishedAt: DateTime.now().toUtc(),
+        errorMessage: '$e',
+      );
+      materials.update(materialId, currentStatus: 'FALHA_PROCESSAMENTO');
+      return {
+        'success': false,
+        'error': 'dispatch_failed',
+        'message': 'Não foi possível enviar ao processamento: $e',
+        'jobId': jobId,
+        'materialId': materialId,
+      };
+    }
+  }
+
+  /// Sincroniza um job local com o Core; ao concluir, baixa o HTML e cria
+  /// a versão PROCESSADO_BOT (uma única vez).
+  Future<Map<String, dynamic>> syncJob(int jobId) {
+    final inFlight = _syncInFlight[jobId];
+    if (inFlight != null) return inFlight;
+    final future =
+        _syncJob(jobId).whenComplete(() { _syncInFlight.remove(jobId); });
+    _syncInFlight[jobId] = future;
+    return future;
+  }
+
+  Future<Map<String, dynamic>> _syncJob(int jobId) async {
+    final job = materials.findProcessingJobById(jobId);
+    if (job == null) return {'success': false, 'error': 'job_not_found'};
+    final materialId = materials.findMaterialIdByVersionId(
+        job['material_version_id'] as int);
+    if (materialId == null) return {'success': false, 'error': 'version_not_found'};
+    if (job['status'] == 'COMPLETED' || job['status'] == 'FAILED' ||
+        job['status'] == 'CANCELLED') {
+      return {'success': true, 'jobId': jobId, 'status': job['status'],
+          'materialId': materialId,
+          if (job['status'] == 'COMPLETED')
+            'message': 'Job já concluído anteriormente'};
+    }
+    final taskId = job['external_job_id'] as String?;
+    if (taskId == null || taskId.isEmpty) {
+      // Dispatch morreu antes do recibo: falha definitiva, reprocessável.
+      materials.updateJob(jobId: jobId, status: 'FAILED',
+          finishedAt: DateTime.now().toUtc(),
+          errorMessage: 'Job sem task_id do Core (dispatch interrompido).');
+      materials.update(materialId, currentStatus: 'FALHA_PROCESSAMENTO');
+      return {'success': false, 'error': 'no_external_job_id', 'jobId': jobId,
+          'materialId': materialId};
+    }
+    final remote = await client.checkJobStatus(taskId,
+        jobToken: job['job_token'] as String?);
+    final coreStatus = (remote['status'] as String? ?? '').toLowerCase();
+    switch (coreStatus) {
+      case 'queued':
+        materials.updateJob(jobId: jobId, status: 'QUEUED');
+        materials.update(materialId, currentStatus: 'PROCESSANDO');
+        return _result(jobId, materialId, 'QUEUED', remote);
+      case 'processing':
+      case 'cancelling':
+        materials.updateJob(jobId: jobId, status: 'PROCESSING');
+        materials.update(materialId, currentStatus: 'PROCESSANDO');
+        return _result(jobId, materialId, 'PROCESSING', remote);
+      case 'done':
+        return _complete(jobId, materialId, taskId, remote);
+      case 'error':
+        final erros = (remote['erros'] as List?)?.join('; ');
+        materials.updateJob(jobId: jobId, status: 'FAILED',
+            finishedAt: DateTime.now().toUtc(),
+            errorMessage: erros?.isNotEmpty == true ? erros : 'Erro no Core.');
+        materials.update(materialId, currentStatus: 'FALHA_PROCESSAMENTO');
+        return _result(jobId, materialId, 'FAILED', remote);
+      case 'cancelled':
+        materials.updateJob(jobId: jobId, status: 'CANCELLED',
+            finishedAt: DateTime.now().toUtc());
+        materials.update(materialId, currentStatus: 'FALHA_PROCESSAMENTO');
+        return _result(jobId, materialId, 'CANCELLED', remote);
+      default:
+        return _result(jobId, materialId, job['status'] as String? ?? 'PENDING', remote);
+    }
+  }
+
+  Future<Map<String, dynamic>> _complete(int jobId, int materialId,
+      String taskId, Map<String, dynamic> remote) async {
+    // Idempotência: versão processada deste job já existe?
+    final existing = materials.versions(materialId).where((v) =>
+        v.versionType == 'PROCESSADO_BOT' &&
+        v.storageKey == 'processed_bot_$taskId');
+    if (existing.isNotEmpty) {
+      materials.updateJob(jobId: jobId, status: 'COMPLETED',
+          finishedAt: DateTime.now().toUtc());
+      materials.update(materialId, currentStatus: 'PROCESSADO');
+      return {'success': true, 'jobId': jobId, 'status': 'COMPLETED',
+          'materialId': materialId, 'versionId': existing.first.id};
+    }
+    final downloadUrl = remote['download_url'] as String?;
+    if (downloadUrl == null || downloadUrl.isEmpty) {
+      throw StateError('Core concluiu sem download_url.');
+    }
+    final bytes = await client.fetchProcessedFile(downloadUrl, format: 'html');
+    return _storeProcessed(jobId, materialId, taskId, bytes);
+  }
+
+  Future<Map<String, dynamic>> _storeProcessed(int jobId, int materialId,
+      String taskId, List<int> bytes) async {
+    final dir = Directory('$uploadDir/processed')..createSync(recursive: true);
+    final path = '${dir.path}/$taskId.html';
+    await File(path).writeAsBytes(bytes, flush: true);
+    final material = materials.findById(materialId);
+    final version = materials.createVersion(
+      materialId: materialId,
+      storageKey: 'processed_bot_$taskId',
+      storagePath: path,
+      originalFilename: '${material?.title ?? 'material'}.html',
+      mimeType: 'text/html',
+      fileSizeBytes: bytes.length,
+      sha256Hash: sha256.convert(bytes).toString(),
+      versionType: 'PROCESSADO_BOT',
+      uploadedByUserId: material?.teacherUserId ?? 0,
+    );
+    materials.updateJob(jobId: jobId, status: 'COMPLETED',
+        finishedAt: DateTime.now().toUtc());
+    materials.update(materialId, currentStatus: 'PROCESSADO');
+    return {'success': true, 'jobId': jobId, 'status': 'COMPLETED',
+        'materialId': materialId, 'versionId': version.id,
+        'versionType': 'PROCESSADO_BOT'};
+  }
+
+  /// Compat com webhook/testes antigos: conclui/falha pelo id externo.
+  /// Sem conteúdo no payload, sincroniza com o Core (fonte da verdade).
+  Future<Map<String, dynamic>> handleJobCompleted({
+    required String externalJobId,
+    required String status,
+    Map<String, dynamic>? resultData,
+  }) async {
+    final job = materials.findProcessingJobByExternalId(externalJobId);
+    if (job == null) {
+      return {'success': false, 'error': 'job_not_found',
+          'externalJobId': externalJobId};
+    }
+    // Mesma trava do sync: webhook concorrente com poller não duplica
+    // versão nem sobrescreve status terminal.
+    final jobId = job['id'] as int;
+    final inFlight = _syncInFlight[jobId];
+    if (inFlight != null) return inFlight;
+    final future = _handleJobCompleted(job, status, resultData)
+        .whenComplete(() { _syncInFlight.remove(jobId); });
+    _syncInFlight[jobId] = future;
+    return future;
+  }
+
+  Future<Map<String, dynamic>> _handleJobCompleted(
+    Map<String, Object?> job,
+    String status,
+    Map<String, dynamic>? resultData,
+  ) async {
+    final externalJobId = job['external_job_id'] as String;
+    // Re-lê dentro da trava: outro caminho pode ter concluído o job.
+    final fresh = materials.findProcessingJobById(job['id'] as int) ?? job;
+    if (fresh['status'] == 'COMPLETED' ||
+        fresh['status'] == 'FAILED' ||
+        fresh['status'] == 'CANCELLED') {
+      // Status terminal nunca é sobrescrito por webhook tardio.
+      final materialId = materials.findMaterialIdByVersionId(
+          fresh['material_version_id'] as int);
+      return {'success': true, 'jobId': fresh['id'],
+          'status': fresh['status'], 'materialId': materialId,
+          'message': fresh['status'] == 'COMPLETED'
+              ? 'Job já concluído anteriormente'
+              : 'Job já encerrado anteriormente'};
+    }
+    if (status == 'FAILED') {
+      final materialId = materials.findMaterialIdByVersionId(
+          job['material_version_id'] as int);
+      materials.updateJob(jobId: job['id'] as int, status: 'FAILED',
+          finishedAt: DateTime.now().toUtc(),
+          errorMessage: resultData?['error']?.toString());
+      if (materialId != null) {
+        materials.update(materialId, currentStatus: 'FALHA_PROCESSAMENTO');
+      }
+      return {'success': true, 'jobId': job['id'], 'status': 'FAILED',
+          'materialId': materialId};
+    }
+    // COMPLETED: se o payload traz o HTML, grava direto; senão busca no Core.
+    final content = resultData?['processedContent'] as String?;
+    if (content != null && content.isNotEmpty) {
+      final materialId = materials.findMaterialIdByVersionId(
+          job['material_version_id'] as int)!;
+      final existing = materials.versions(materialId).where((v) =>
+          v.versionType == 'PROCESSADO_BOT' &&
+          v.storageKey == 'processed_bot_$externalJobId');
+      if (existing.isNotEmpty) {
+        return {'success': true, 'jobId': job['id'], 'status': 'COMPLETED',
+            'materialId': materialId, 'versionId': existing.first.id,
+            'versionType': 'PROCESSADO_BOT'};
+      }
+      return _storeProcessed(
+          job['id'] as int, materialId, externalJobId, utf8.encode(content));
+    }
+    return _syncJob(job['id'] as int);
+  }
+
   Future<Map<String, dynamic>> syncActiveJobForMaterial(int materialId) async {
     final job = materials.findProcessingJobByMaterial(materialId);
     if (job == null) {
       return {'success': false, 'error': 'no_active_job', 'materialId': materialId};
     }
-
-    final externalJobId = job['external_job_id'] as String?;
-    if (externalJobId == null || externalJobId.isEmpty) {
-      return {'success': false, 'error': 'no_external_job_id', 'materialId': materialId};
-    }
-
-    final status = await client.checkJobStatus(externalJobId);
-    final coreStatus = status['status'] as String?;
-
-    final localStatus = _mapCoreStatus(coreStatus);
-    materials.updateProcessingJobStatus(job['id'] as int, localStatus);
-
-    if (localStatus == 'COMPLETED' || localStatus == 'FAILED') {
-      _activeJobIds.remove(job['id'].toString());
-    }
-
-    return {
-      'success': true,
-      'jobId': job['id'],
-      'externalJobId': externalJobId,
-      'coreStatus': coreStatus,
-      'localStatus': localStatus,
-      'materialId': materialId,
-    };
+    return syncJob(job['id'] as int);
   }
 
-  /// Trata a conclusão de um job (webhook do Core ou poller).
-  ///
-  /// Cria uma versão PROCESSADO_BOT do material com o conteúdo processado,
-  /// extrai alt-texts e notifica via SSE.
-  Future<Map<String, dynamic>> handleJobCompleted({
-    required String externalJobId,
-    required String status, // 'COMPLETED' ou 'FAILED'
-    Map<String, dynamic>? resultData,
-  }) async {
-    final job = materials.findProcessingJobByExternalId(externalJobId);
-    if (job == null) {
-      return {
-        'success': false,
-        'error': 'job_not_found',
-        'externalJobId': externalJobId,
-      };
-    }
-
-    final jobId = job['id'] as int;
-    final currentStatus = job['status'] as String?;
-
-    // O job referencia uma versão do material (material_version_id); resolve o
-    // material_id a partir da versão para criar a versão PROCESSADO_BOT.
-    final versionId = job['material_version_id'] as int?;
-    int materialId;
-    if (versionId != null) {
-      final resolved = materials.findMaterialIdByVersionId(versionId);
-      if (resolved == null) {
-        return {
-          'success': false,
-          'error': 'version_not_found',
-          'externalJobId': externalJobId,
-          'jobId': jobId,
-        };
-      }
-      materialId = resolved;
-    } else {
-      return {
-        'success': false,
-        'error': 'job_without_version',
-        'externalJobId': externalJobId,
-        'jobId': jobId,
-      };
-    }
-
-    // Idempotência: se o job já foi concluído, não recria a versão
-    // PROCESSADO_BOT e retorna mensagem de já processado.
-    if (currentStatus == 'COMPLETED' && status == 'COMPLETED') {
-      return {
-        'success': true,
-        'jobId': jobId,
-        'externalJobId': externalJobId,
-        'materialId': materialId,
-        'status': 'COMPLETED',
-        'message': 'Job já concluído anteriormente',
-      };
-    }
-
-    // Atualiza o status do job
-    final localStatus = status == 'COMPLETED' ? 'COMPLETED' : 'FAILED';
-    materials.updateProcessingJobStatus(jobId, localStatus);
-    _activeJobIds.remove(jobId.toString());
-
-    if (localStatus == 'FAILED') {
-      return {
-        'success': true,
-        'jobId': job['id'],
-        'materialId': materialId,
-        'status': 'FAILED',
-        'message': 'Job falhou no processamento',
-      };
-    }
-
-    // Job COMPLETED: cria versão PROCESSADO_BOT do material
-    final processedContent = resultData?['processedContent'] as String?;
-    final altTexts = resultData?['altTexts'] as List?;
-
-    // A versão processada é de responsabilidade do sistema, mas a FK de
-    // uploaded_by_user_id requer um usuário real. Usa o professor do material.
-    final material = materials.findById(materialId);
-    final uploadedByUserId = material?.teacherUserId ?? 0;
-
-    final version = materials.createVersion(
-      materialId: materialId,
-      storageKey: 'processed_bot_$externalJobId',
-      storagePath: '',
-      originalFilename: 'processado_bot_$externalJobId.html',
-      mimeType: 'text/html',
-      fileSizeBytes: processedContent?.length ?? 0,
-      sha256Hash: _sha256(processedContent ?? ''),
-      versionType: 'PROCESSADO_BOT',
-      uploadedByUserId: uploadedByUserId,
-    );
-
-    // Extrai e salva alt-texts se houver
-    if (altTexts != null) {
-      for (final alt in altTexts) {
-        materials.saveMaterialAltText(
-          materialId: materialId,
-          versionId: version.id,
-          elementId: alt['elementId'] as String? ?? '',
-          altText: alt['altText'] as String? ?? '',
-          source: alt['source'] as String? ?? 'bot-acess',
-        );
-      }
-    }
-
-    // Notifica via SSE (se houver um controller disponível)
-    // O SSE é disparado através do repositório de notificações
-    // materials.notifyJobCompleted(materialId, version.id);
-
-    return {
-      'success': true,
-      'jobId': job['id'],
-      'externalJobId': externalJobId,
-      'materialId': materialId,
-      'versionId': version.id,
-      'versionType': 'PROCESSADO_BOT',
-      'status': 'COMPLETED',
-      'message': 'Job concluído com sucesso; versão PROCESSADO_BOT criada',
-    };
-  }
-
-  /// Inicia o poller periódico que verifica jobs ativos.
+  /// Poller: varre o banco (sobrevive a restart) e sincroniza jobs ativos.
   void startBackgroundPoller({int? intervalSeconds}) {
-    final interval = Duration(seconds: intervalSeconds ?? pollIntervalSeconds);
-    _pollerTimer = Timer.periodic(interval, (_) async {
-      final jobsToCheck = List<String>.from(_activeJobIds);
-      for (final jobId in jobsToCheck) {
-        try {
-          // Encontra o job pelo ID local e sincroniza
-          final job = materials.findProcessingJobById(int.tryParse(jobId) ?? 0);
-          if (job != null) {
-            final materialId = job['material_id'] as int;
-            await syncActiveJobForMaterial(materialId);
+    _pollerTimer?.cancel();
+    _pollerTimer = Timer.periodic(
+        Duration(seconds: intervalSeconds ?? pollIntervalSeconds), (_) async {
+      if (_polling) return;
+      _polling = true;
+      try {
+        for (final job in materials.listActiveProcessingJobs()) {
+          try {
+            await syncJob(job['id'] as int);
+          } catch (_) {
+            // Core fora do ar: tenta de novo no próximo ciclo.
           }
-        } catch (e) {
-          // Erros de poll não devem derrubar o timer
-          // Log seria ideal aqui
         }
+      } finally {
+        _polling = false;
       }
     });
   }
 
-  /// Para o poller periódico.
   void stopBackgroundPoller() {
     _pollerTimer?.cancel();
     _pollerTimer = null;
   }
 
-  /// Mapeia o status retornado pelo Core para o status local.
-  String _mapCoreStatus(String? coreStatus) {
-    switch (coreStatus) {
-      case 'PENDING':
-        return 'PENDING';
-      case 'PROCESSING':
-        return 'PROCESSING';
-      case 'COMPLETED':
-        return 'COMPLETED';
-      case 'FAILED':
-        return 'FAILED';
-      case 'CANCELLED':
-        return 'CANCELLED';
-      default:
-        return 'PENDING';
-    }
-  }
-
-  /// SHA-256 de uma string (para hash de conteúdo processado).
-  String _sha256(String input) {
-    final bytes = utf8.encode(input);
-    final digest = sha256.convert(bytes);
-    return digest.toString().toUpperCase();
-  }
+  Map<String, dynamic> _result(int jobId, int materialId, String status,
+          Map<String, dynamic> remote) =>
+      {'success': true, 'jobId': jobId, 'status': status,
+       'materialId': materialId, 'coreStatus': remote['status'],
+       'progresso': remote['progresso'], 'etapaAtual': remote['etapa_atual']};
 }

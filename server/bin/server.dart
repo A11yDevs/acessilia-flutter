@@ -117,7 +117,11 @@ Future<void> main(List<String> args) async {
         'true',
   );
   final prefix = Platform.environment['SDUI_PATH_PREFIX'] ?? '/gestor';
-  final router = createSduiRouter(database: database, sessionManager: sessions);
+  final router = createSduiRouter(
+      database: database,
+      sessionManager: sessions,
+      enableCorePoller: true,
+    );
 
   final handler = const Pipeline()
       .addMiddleware(logRequests())

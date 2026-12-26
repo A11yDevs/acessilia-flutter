@@ -172,6 +172,8 @@ Router createSduiRouter({
   String? apiToken,
   String? webhookToken,
   bool? seed,
+  String? coreBaseUrl,
+  bool enableCorePoller = false,
 }) {
   final router = Router();
   final startedAt = DateTime.now().toUtc();
@@ -235,21 +237,31 @@ Router createSduiRouter({
   final effectiveWebhookToken = _configuredToken(
     webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN'],
   );
-  final coreUrl = Platform.environment['BOT_ACESS_API_URL'];
+  final coreUrl = coreBaseUrl ??
+      Platform.environment['BOT_ACESS_API_URL'] ??
+      'https://www.acessilia3.inf.ufg.br';
 
   // --- Bot-acess (Core) integration ---
   final botAcessClient = BotAcessClient(
-    baseUrl: coreUrl ?? '',
+    baseUrl: coreUrl,
     apiKey: Platform.environment['BOT_ACESS_API_KEY'],
-    testMode:
-        (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() ==
-        'true',
+    // Banco em memória = testes: nunca chamar o Core real.
+    testMode: (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '')
+                .toLowerCase() ==
+            'true' ||
+        (db.path == ':memory:' && coreBaseUrl == null),
   );
   final botAcessService = BotAcessService(
     client: botAcessClient,
     materials: materials,
-    pollIntervalSeconds: 5,
+    pollIntervalSeconds: 10,
   );
+  if (enableCorePoller &&
+      (Platform.environment['BOT_ACESS_DISABLE_POLLER'] ?? '')
+              .toLowerCase() !=
+          'true') {
+    botAcessService.startBackgroundPoller();
+  }
   final ttsService = PiperTtsService();
   final processedDocumentService = ProcessedDocumentService(
     materials: materials,
@@ -428,7 +440,7 @@ Router createSduiRouter({
         'path': db.path,
       },
       'core': {
-        'status': coreUrl == null ? 'not_configured' : 'configured',
+        'status': 'configured',
         'url': coreUrl,
       },
       'timestamp': DateTime.now().toUtc().toIso8601String(),
@@ -2595,51 +2607,53 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     return handleTtsSynthesize(request);
   });
 
-  /// Dispara o processamento de um material no Core (bot-acess).
-  ///
-  /// Requer body com `documentId`, `filePath` e `mimeType`.
+  /// Dispara (ou re-dispara) o processamento no Core real a partir da
+  /// versão ORIGINAL já salva. Sem body obrigatório.
   router.post('/api/v1/materials/<id>/process', (
     Request request,
     String id,
   ) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, {
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    if (!identity.user.can('materiais.enviar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para processar materiais',
+      });
+    }
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'ID de material inválido.',
+      return _jsonResponse(400, {'error': 'ID de material inválido.'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: false,
+    );
+    if (!check.allowed) {
+      final notFound = materials.findById(materialId) == null;
+      return _jsonResponse(notFound ? 404 : 403, {
+        'success': false,
+        'error': notFound ? 'not_found' : 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
       });
     }
-
-    final material = materials.findById(materialId);
-    if (material == null) {
-      return _jsonResponse(404, <String, dynamic>{
-        'error': 'Material não encontrado.',
-      });
-    }
-
-    final data = await _readJsonObject(request);
-    if (data == null) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'Dados inválidos ou vazios.',
-      });
-    }
-
-    final documentId =
-        _stringValue(data, 'documentId') ?? 'material_$materialId';
-    final filePath = _stringValue(data, 'filePath') ?? '';
-    final mimeType =
-        _stringValue(data, 'mimeType') ?? 'application/octet-stream';
-
     final result = await botAcessService.dispatchJob(
       materialId: materialId,
-      documentId: documentId,
-      filePath: filePath,
-      mimeType: mimeType,
-      metadata: {'materialTitle': material.title, 'source': 'sdui'},
+      email: identity.user.email,
     );
-
-    final success = result['success'] as bool?;
-    final statusCode = success == true ? 200 : 409;
-    return _jsonResponse(statusCode, result);
+    if (result['success'] == true) {
+      return _jsonResponse(202, result);
+    }
+    return _jsonResponse(502, result);
   });
 
   // Accessibility requests
@@ -3919,10 +3933,19 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
           'sha256': result.version.sha256Hash,
         },
       );
+      // Dispatch automático ao Core: upload não fica parado em
+      // AGUARDANDO_PROCESSAMENTO. Falha do Core não desfaz o upload;
+      // material vai a FALHA_PROCESSAMENTO e pode reprocessar.
+      final processing = await botAcessService.dispatchJob(
+        materialId: result.material.id,
+        email: identity.user.email,
+      );
+      final materialNow = materials.findById(result.material.id);
       return _jsonResponse(201, {
         'success': true,
-        'material': result.material.toJson(),
+        'material': (materialNow ?? result.material).toJson(),
         'version': result.version.toJson(),
+        'processing': processing,
       });
     } on UploadError catch (e) {
       return _jsonResponse(e.statusCode, {
@@ -6212,7 +6235,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
-    final coreUrl = Platform.environment['BOT_ACESS_API_URL'] ?? '';
+    final coreUrl = Platform.environment['BOT_ACESS_API_URL'] ??
+        'https://www.acessilia3.inf.ufg.br';
     final coreApiKey = Platform.environment['BOT_ACESS_API_KEY'];
     final health = await monitoring.getFullHealthStatus(
       coreUrl: coreUrl,

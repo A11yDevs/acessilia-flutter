@@ -724,9 +724,11 @@ class MaterialRepository {
   /// Encontra um job de processamento ativo (PENDING/PROCESSING) por material.
   Map<String, Object?>? findProcessingJobByMaterial(int materialId) {
     final rows = _db.select(
-      'SELECT * FROM processing_jobs '
-      'WHERE material_id = ? AND status IN (\'PENDING\', \'PROCESSING\') '
-      'ORDER BY created_at DESC LIMIT 1',
+      'SELECT pj.* FROM processing_jobs pj '
+      'JOIN material_versions mv ON mv.id = pj.material_version_id '
+      'WHERE mv.material_id = ? AND pj.status IN '
+      '(\'PENDING\', \'QUEUED\', \'PROCESSING\') '
+      'ORDER BY pj.created_at DESC, pj.id DESC LIMIT 1',
       [materialId],
     );
     return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
@@ -767,32 +769,31 @@ class MaterialRepository {
     );
   }
 
-  /// Cria um job de processamento vinculado a um material.
-  ///
-  /// [externalJobId] é o ID retornado pelo Core/bot-acess.
+  /// Cria um job de processamento vinculado à versão original do material.
   int createProcessingJob({
-    required int materialId,
-    required String externalJobId,
+    required int materialVersionId,
+    required String? externalJobId,
     required String status,
-    Map<String, dynamic>? metadata,
   }) {
-    final idempotencyKey = 'bot-acess_${materialId}_$externalJobId';
-    final versionId = 0; // jobs de processamento não estão vinculados a uma versão específica inicialmente
-    try {
-      _db.execute(
-        'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
-        'VALUES (?, ?, ?, ?, ?)',
-        [idempotencyKey, versionId, 'bot-acess', externalJobId, status],
-      );
-      return _db.lastInsertRowId;
-    } on Exception {
-      // Idempotency conflict - return existing
-      final rows = _db.select(
-        'SELECT id FROM processing_jobs WHERE idempotency_key = ?',
-        [idempotencyKey],
-      );
-      return rows.first['id'] as int;
-    }
+    final key =
+        'bot-acess_v${materialVersionId}_${DateTime.now().toUtc().microsecondsSinceEpoch}';
+    _db.execute(
+      'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
+      'VALUES (?, ?, ?, ?, ?)',
+      [key, materialVersionId, 'bot-acess', externalJobId, status],
+    );
+    return _db.lastInsertRowId;
+  }
+
+  /// Jobs ativos (para o poller; sobrevive a restart do servidor).
+  List<Map<String, Object?>> listActiveProcessingJobs() {
+    return _db
+        .select(
+          "SELECT * FROM processing_jobs WHERE status IN "
+          "('PENDING', 'QUEUED', 'PROCESSING') ORDER BY id",
+        )
+        .map((r) => Map<String, Object?>.from(r))
+        .toList();
   }
 
   // ──────────────────────────────────────────────────────────────
