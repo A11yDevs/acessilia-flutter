@@ -1478,8 +1478,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   /// Aplica uma mudança de preferência em tempo real e repassa ao app.
   void _applyPreferences(AccessibilityPreferences next) {
-    if (next == _preferences) return;
-    setState(() => _preferences = next);
+    // A tela intermediária pode já ter sido descartada (ex.: home
+    // removida da pilha no pós-login): mesmo assim a mudança precisa
+    // chegar ao app, senão contraste/fonte não aplicam e o setState
+    // em State descartado lança exceção a cada switch.
+    if (mounted && next != _preferences) {
+      setState(() => _preferences = next);
+    }
     widget.onPreferencesChanged?.call(next);
   }
 
