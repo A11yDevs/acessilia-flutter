@@ -430,8 +430,14 @@ class _PreferenceTextScaler extends TextScaler {
   int get hashCode => Object.hash(system, factor);
 }
 
-/// Régua de leitura: linha guia horizontal controlável por mouse, toque E
-/// teclado, sem roubar foco nem criar parada de Tab.
+/// Régua de leitura: linha guia horizontal apenas visual, movida por
+/// teclado e acompanhando o foco, sem roubar foco nem criar parada de Tab.
+///
+/// O overlay é [IgnorePointer]: nunca intercepta clique, toque, hover,
+/// roda do mouse nem rolagem — tudo atravessa para o conteúdo embaixo,
+/// inclusive botões de diálogo (a régua envolve o Navigator inteiro).
+/// Em troca, a régua não é mais arrastável com mouse/toque; quem a move
+/// é o teclado (atalhos abaixo) e o acompanhamento do foco.
 ///
 /// Atalhos (funcionam com o foco em qualquer elemento da tela, via
 /// [Shortcuts]/[Actions] no topo da árvore — sem autofocus competindo):
@@ -450,8 +456,8 @@ class ReadingRulerOverlay extends StatefulWidget {
   final Widget child;
 
   /// Atalhos Alt+R/setas/Home/End desligáveis nas preferências
-  /// (WCAG 2.1.4). Desligados, a régua continua seguindo o foco e
-  /// pode ser arrastada com mouse/toque.
+  /// (WCAG 2.1.4). Desligados, a régua continua seguindo o foco de
+  /// teclado (o overlay segue [IgnorePointer], sem bloquear cliques).
   final bool shortcutsEnabled;
 
   @override
@@ -583,20 +589,14 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final height = constraints.maxHeight;
-                // Listener (não GestureDetector): não disputa a arena de
-                // gestos, então rolagem e cliques sob a régua continuam
-                // funcionando; arrastar com botão/toque pressionado
-                // move a régua.
-                return Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerMove: (event) {
-                    if (height <= 0 || event.buttons == 0) return;
-                    setState(() {
-                      _rulerFraction =
-                          (_rulerFraction + event.delta.dy / height)
-                              .clamp(0.0, 1.0);
-                    });
-                  },
+                // IgnorePointer: a régua é só desenho. Nenhum evento de
+                // ponteiro (clique, toque, arrastar, roda do mouse) é
+                // interceptado — tudo chega ao conteúdo embaixo, sem
+                // disputar a arena de gestos nem bloquear rolagem ou
+                // botões de diálogo. Mover a régua é papel do teclado
+                // (atalhos) e do acompanhamento do foco.
+                return IgnorePointer(
+                  key: const ValueKey<String>('reading-ruler-overlay'),
                   child: ExcludeSemantics(
                     child: CustomPaint(
                       painter: _ReadingRulerPainter(

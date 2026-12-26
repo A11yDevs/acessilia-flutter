@@ -26,7 +26,8 @@ class AccessibilityPreferences {
   /// Usa a fonte OpenDyslexic empacotada em `assets/fonts/`.
   final bool dyslexiaFont;
 
-  /// Exibe a régua de leitura (controlável por mouse, toque e teclado).
+  /// Exibe a régua de leitura (overlay apenas visual, IgnorePointer:
+  /// não bloqueia cliques; move por teclado e acompanha o foco).
   final bool readingRuler;
 
   /// 'normal' ou 'high' (formato persistido no servidor).
