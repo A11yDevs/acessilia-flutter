@@ -351,9 +351,10 @@ jobs:
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
-      # Falha alto se nome/versão/entitlements regredirem, em vez de
-      # publicar .dmg que abre sem rede (sandbox sem network.client
-      # bloqueia a API de produção) ou com nome interno acessilia_app.
+      # Falha alto se nome/versão/assinatura/entitlements regredirem,
+      # em vez de publicar .dmg que abre sem rede (sandbox sem
+      # network.client bloqueia a API de produção), com nome interno
+      # acessilia_app ou sem assinatura ad-hoc.
       - name: Verify macOS app bundle
         run: |
           APP_DIR="build/macos/Build/Products/Release"
@@ -378,6 +379,15 @@ jobs:
           [ "$BUILD" = "${{ needs.version.outputs.version_code }}" ] || { echo "CFBundleVersion != version_code"; exit 1; }
           [ "$DISPLAY" = "Acessília" ] || { echo "CFBundleDisplayName != Acessília"; exit 1; }
           codesign --verify --strict "$APP"
+          # Sem conta Apple Developer, a assinatura esperada é ad-hoc
+          # (CODE_SIGN_STYLE=Manual, CODE_SIGN_IDENTITY="-" no Runner):
+          # falha se o .app sair sem assinatura ou com outra identidade.
+          SIGN_INFO=$(codesign -dv "$APP" 2>&1)
+          echo "$SIGN_INFO"
+          if ! printf '%s\n' "$SIGN_INFO" | grep -qx 'Signature=adhoc'; then
+            echo "Assinatura não é ad-hoc (esperado Signature=adhoc)"
+            exit 1
+          fi
           ENTITLEMENTS=$(codesign -d --entitlements - "$APP" 2>/dev/null)
           echo "$ENTITLEMENTS"
           case "$ENTITLEMENTS" in *com.apple.security.network.client*) ;; *) echo "Entitlements sem network.client: API de produção bloqueada pelo sandbox"; exit 1;; esac
