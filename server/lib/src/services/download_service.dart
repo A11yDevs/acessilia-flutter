@@ -712,7 +712,9 @@ ${hyperlinkRels.entries.map((e) => '<Relationship Id="${e.key}" Type="http://sch
           'Tente novamente em instantes ou baixe em HTML ou TXT.',
         );
       }
-      return wav;
+      // Mesmo placeholder de header do espeak --stdout: corrige os
+      // tamanhos RIFF/data antes de entregar ao ffmpeg.
+      return PiperTtsService.fixWavHeaderSizes(wav);
     } on ProcessException {
       throw const DownloadUnavailableException(
         'A geração de áudio não está disponível neste servidor. '
