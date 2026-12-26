@@ -2762,18 +2762,43 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final accessError = ttsAccessError(request, materialId: materialId);
     if (accessError != null) return accessError;
 
-    // Try to get processed HTML from the latest processed version
+    // Material orfao de processamento (sem versao PROCESSADO_BOT)
+    // nao tem texto para ler: erro claro em vez de 200 com zero
+    // chunks, que a tela nao distinguia de "material vazio".
     final processedVersion = processedDocumentService
         .findProcessedVersionOrNull(materialId);
-    String html = '';
-    if (processedVersion != null) {
-      final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(
-        processedVersion,
-      );
-      html = enhanced ?? '';
+    if (processedVersion == null) {
+      return _jsonResponse(409, <String, dynamic>{
+        'success': false,
+        'error': 'material_not_processed',
+        'message':
+            'Este material ainda não tem texto processado para leitura '
+            'em voz alta. Solicite a acessibilidade do material ou '
+            'aguarde o processamento terminar.',
+        'materialId': materialId,
+        'totalChunks': 0,
+        'chunks': <Map<String, dynamic>>[],
+        'voices': getAvailableVoices(),
+      });
     }
-
-    final chunks = createTtsChunksFromHtml(html);
+    final enhanced = await processedDocumentService.loadProcessedHtmlEnhanced(
+      processedVersion,
+    );
+    final chunks = createTtsChunksFromHtml(enhanced ?? '');
+    if (chunks.isEmpty) {
+      return _jsonResponse(409, <String, dynamic>{
+        'success': false,
+        'error': 'material_without_readable_text',
+        'message':
+            'O material foi processado, mas não foi encontrado texto '
+            'legível para leitura em voz alta. Solicite o '
+            'reprocessamento do material.',
+        'materialId': materialId,
+        'totalChunks': 0,
+        'chunks': <Map<String, dynamic>>[],
+        'voices': getAvailableVoices(),
+      });
+    }
 
     return _jsonResponse(200, <String, dynamic>{
       'materialId': materialId,

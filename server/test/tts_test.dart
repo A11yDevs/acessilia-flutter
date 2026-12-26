@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:acessilia_sdui_server/src/auth/pipeline.dart';
@@ -241,5 +242,83 @@ void main() {
       );
       expect(response.statusCode, 403, reason: suffix);
     }
+  });
+
+  test('chunks de material orfao (sem processado) dao erro claro', () async {
+    // Material do setUp nao tem versao PROCESSADO_BOT.
+    final response = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/materials/$materialId/tts/chunks'),
+        headers: auth(adminToken),
+      ),
+    );
+    expect(response.statusCode, 409);
+    final body = jsonDecode(await response.readAsString()) as Map;
+    expect(body['error'], 'material_not_processed');
+    expect(body['message'], contains('ainda não tem texto processado'));
+    expect(body['totalChunks'], 0);
+  });
+
+  test('chunks processado sem texto legivel dao erro claro', () async {
+    materials.createVersion(
+      materialId: materialId,
+      storageKey: 'processed/$materialId.html',
+      storagePath: '/uploads/nao-existe-tts-chunks-test.html',
+      originalFilename: 'processado.html',
+      mimeType: 'text/html',
+      fileSizeBytes: 0,
+      sha256Hash: 'z',
+      versionType: 'PROCESSADO_BOT',
+      uploadedByUserId: 2,
+    );
+    final response = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/materials/$materialId/tts/chunks'),
+        headers: auth(adminToken),
+      ),
+    );
+    expect(response.statusCode, 409);
+    final body = jsonDecode(await response.readAsString()) as Map;
+    expect(body['error'], 'material_without_readable_text');
+    expect(body['message'], contains('não foi encontrado texto legível'));
+  });
+
+  test('chunks com texto processado retornam 200 com chunks', () async {
+    final name =
+        'accessible_tts-chunks-test-$materialId-'
+        '${DateTime.now().microsecondsSinceEpoch}.html';
+    final file = File('uploads/$name');
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      '<html lang="pt-BR"><body><h1>Capitulo um</h1>'
+      '<p>Texto processado para leitura.</p></body></html>',
+    );
+    addTearDown(() {
+      if (file.existsSync()) file.deleteSync();
+    });
+    materials.createVersion(
+      materialId: materialId,
+      storageKey: 'processed/$materialId.html',
+      storagePath: '/uploads/$name',
+      originalFilename: 'processado.html',
+      mimeType: 'text/html',
+      fileSizeBytes: file.lengthSync(),
+      sha256Hash: 'y',
+      versionType: 'PROCESSADO_BOT',
+      uploadedByUserId: 2,
+    );
+    final response = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/materials/$materialId/tts/chunks'),
+        headers: auth(adminToken),
+      ),
+    );
+    expect(response.statusCode, 200);
+    final body = jsonDecode(await response.readAsString()) as Map;
+    expect(body['totalChunks'], greaterThan(0));
+    expect(body['voices'], contains('pt_BR-faber-medium'));
   });
 }
