@@ -105,7 +105,9 @@ Map<String, Object> _form() => <String, Object>{
   'institutionId': '1',
   'campusId': '2',
   'departmentId': '4',
-  'roleCodes': 'Professor, Revisor',
+  'roleCodes': 'PROFESSOR, REVISOR',
+  'institutionName': 'Universidade Federal de Goiás',
+  'campusName': 'Campus Goiânia',
   'isActive': true,
   'isSystem': false,
   'type': 'Leitor de tela',
@@ -462,18 +464,20 @@ List<Map<String, Object>> _itemsFor(String screenId) {
     case 'admin_user_roles':
       return <Map<String, Object>>[
         <String, Object>{
-          'name': 'Discente',
-          'subtitle': 'Código: DISCENTE',
-          'removeLabel': 'Remover Discente',
+          'name': 'Estudante',
+          'userName': 'Maria Silva',
+          'subtitle': 'Função de Maria Silva - código: DISCENTE',
+          'removeLabel': 'Remover Estudante de Maria Silva',
           'removeEndpoint':
               '/api/v1/admin/user-roles/remove'
               '?targetUserId=11&roleCode=DISCENTE',
           'label': 'Role DISCENTE',
         },
         <String, Object>{
-          'name': 'Revisor',
-          'subtitle': 'Código: REVISOR',
-          'removeLabel': 'Remover Revisor',
+          'name': 'Revisor de Acessibilidade',
+          'userName': 'Maria Silva',
+          'subtitle': 'Função de Maria Silva - código: REVISOR',
+          'removeLabel': 'Remover Revisor de Acessibilidade de Maria Silva',
           'removeEndpoint':
               '/api/v1/admin/user-roles/remove'
               '?targetUserId=11&roleCode=REVISOR',
@@ -670,6 +674,42 @@ Map<String, Object> _dataFor(String screenId, String variant) {
   }
   if (screenId == 'admin_users') {
     data['createUserState'] = 'ready';
+  }
+  if (screenId == 'admin_user_roles') {
+    // Como a rota compõe: a tela nomeia a usuária em tudo.
+    data.addAll(<String, Object>{
+      'targetUserName': 'Maria Silva',
+      'targetUserHeading': 'Funções de Maria Silva',
+      'targetUserLabel': 'Usuário: Maria Silva (maria.silva@ufg.br)',
+      'emptyRolesLabel': 'Maria Silva não possui funções atribuídas.',
+      'addRoleHeading': 'Adicionar função a Maria Silva',
+      'addRoleLabel': 'Adicionar a função selecionada a Maria Silva',
+    });
+  }
+  if (screenId == 'admin_campuses_form') {
+    // Nome do campus distinto da instituição selecionada: o _form()
+    // genérico usa o nome da instituição, e os dois campos juntos
+    // na tela acusariam leitura duplicada por dado repetido.
+    (data['form']! as Map<String, Object>)['name'] = 'Campus Samambaia';
+  }
+  if (screenId == 'admin_campuses_form' ||
+      screenId == 'admin_academic_periods_form') {
+    data['institutionOptions'] = <Map<String, Object>>[
+      {
+        'value': 'Universidade Federal de Goiás',
+        'label': 'Universidade Federal de Goiás (UFG)',
+      },
+      {
+        'value': 'Instituto Federal de Goiás',
+        'label': 'Instituto Federal de Goiás (IFG)',
+      },
+    ];
+  }
+  if (screenId == 'admin_departments_form') {
+    data['campusOptions'] = <Map<String, Object>>[
+      {'value': 'Campus Goiânia', 'label': 'Campus Goiânia (GOI)'},
+      {'value': 'Campus Aparecida', 'label': 'Campus Aparecida (APA)'},
+    ];
   }
   if (screenId == 'reviews') {
     // Fila PROCESSADO + em andamento com ações de conclusão, como

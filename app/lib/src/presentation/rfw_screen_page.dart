@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -73,6 +74,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   late final Runtime _runtime;
   DynamicContent _data = DynamicContent();
   final Map<String, Object> _formValues = <String, Object>{};
+
+  /// Valores do formulário como chegaram da tela (ou como foram
+  /// salvos no último envio com sucesso): a diferença para
+  /// [_formValues] é o que F5/Alt+Seta descartaria em silêncio.
+  Map<String, Object> _initialFormValues = <String, Object>{};
   ApiService? apiService;
   final AudioPlayer _audioPlayer = AudioPlayer();
   RfwFetchResult? _result;
@@ -111,6 +117,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   double? _seekDragSeconds;
   StreamSubscription<PlayerState>? _playerStateSubscription;
   bool _isGeneratingAudio = false;
+
+  /// Chave (`busyKey`) do botão cuja ação está em andamento, por
+  /// tipo: só ELE anuncia carregando — os outros botões do mesmo
+  /// tipo aguardam desabilitados focáveis, sem spinner próprio.
+  String? _submittingBusyKey;
+  String? _generatingBusyKey;
+  String? _downloadingBusyKey;
   String? _audioError;
   DynamicMap? _lastTtsArguments;
   String? _lastAudioUrl;
@@ -147,6 +160,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final AcessiliaFormRegistry _formRegistry = AcessiliaFormRegistry();
   bool _formAttempted = false;
+
+  /// Descarte já confirmado (PopScope libera a saída) e guarda
+  /// contra dois diálogos de descarte ao mesmo tempo.
+  bool _allowPop = false;
+  bool _discardConfirmOpen = false;
 
   /// Preferências correntes: começam das do app e acompanham cada mudança
   /// feita nesta tela (para compor a próxima mudança sem perder as outras).
@@ -264,7 +282,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (event.logicalKey == LogicalKeyboardKey.f5) {
-      _loadScreen(isRefresh: true);
+      // F5 não descarta formulário editado em silêncio: com foco
+      // num campo de texto o atalho é ignorado (anunciado); fora
+      // dele, formulário editado pede confirmação antes.
+      unawaited(_requestRefresh(fromShortcut: true));
       return KeyEventResult.handled;
     }
     // Alt+1: ir direto ao conteúdo principal (equivale ao skip link).
@@ -287,12 +308,188 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       _showKeyboardHelp();
       return KeyEventResult.handled;
     }
-    // Alt+Seta esquerda: voltar.
+    // Alt+Seta esquerda: voltar, com a mesma proteção do F5 —
+    // ignorado (anunciado) com foco em campo de texto e, com
+    // formulário editado, só volta depois de confirmar o descarte.
     if (alt && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+      unawaited(_requestBackFromShortcut());
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// O foco está num campo de texto editável? Atalho de
+  /// recarregar/voltar aí dentro é ignorado: é onde a pessoa está
+  /// digitando, e Alt+Seta também é navegação de texto.
+  bool get _focusInEditableText {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null) return false;
+    var editable = false;
+    context.visitAncestorElements((element) {
+      if (element.widget is EditableText) editable = true;
+      return !editable;
+    });
+    return editable;
+  }
+
+  /// Formulário editado desde que a tela carregou (ou desde o
+  /// último envio salvo): recarregar/voltar descartaria isso.
+  bool get _formIsDirty {
+    final keys = <String>{..._initialFormValues.keys, ..._formValues.keys};
+    for (final key in keys) {
+      if (!_formValuesEqual(_initialFormValues[key], _formValues[key])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _formValuesEqual(Object? a, Object? b) {
+    String normalize(Object? value) {
+      if (value == null) return '';
+      if (value is List) return value.map(normalize).join(',');
+      final text = value.toString().trim();
+      // Data inicial em ISO e a mesma data escolhida no calendário
+      // (dia/mês/ano) são o mesmo valor, não uma edição.
+      final date = _parseFormDate(text);
+      if (date != null) return date.toIso8601String();
+      return text;
+    }
+
+    return normalize(a) == normalize(b);
+  }
+
+  DateTime? _parseFormDate(String text) {
+    final br = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
+    final iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(text);
+    final int day, month, year;
+    if (br != null) {
+      day = int.parse(br.group(1)!);
+      month = int.parse(br.group(2)!);
+      year = int.parse(br.group(3)!);
+    } else if (iso != null) {
+      year = int.parse(iso.group(1)!);
+      month = int.parse(iso.group(2)!);
+      day = int.parse(iso.group(3)!);
+    } else {
+      return null;
+    }
+    final date = DateTime(year, month, day);
+    return date.year == year && date.month == month && date.day == day
+        ? date
+        : null;
+  }
+
+  /// Confirmação de descarte: Cancelar focado (Enter acidental não
+  /// descarta) e, ao cancelar, o foco volta para onde estava.
+  Future<bool> _confirmDiscardEditedForm(String action) async {
+    final previousFocus = FocusManager.instance.primaryFocus;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: const Text('Descartar alterações?'),
+        ),
+        content: Text(
+          'Você editou este formulário e ainda não salvou. '
+          'Se $action agora, as alterações não salvas serão '
+          'descartadas.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Continuar editando'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Descartar e $action'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && previousFocus?.context != null) {
+          previousFocus!.requestFocus();
+        }
+      });
+    }
+    return confirmed ?? false;
+  }
+
+  /// Recarregar pedido pela pessoa (F5, botão da barra, evento
+  /// refresh da tela): nunca descarta formulário editado sem
+  /// confirmar; pelo atalho, com foco em campo de texto, é
+  /// ignorado e anunciado em vez de destruir o que foi digitado.
+  Future<void> _requestRefresh({bool fromShortcut = false}) async {
+    if (_loadInProgress) {
+      _announce('A tela já está carregando. Aguarde.');
+      return;
+    }
+    // Formulário limpo recarrega direto, mesmo com foco em campo:
+    // não há edição para perder. Só o editado é ignorado aqui
+    // (fora do campo, ele pede confirmação abaixo).
+    if (fromShortcut && _focusInEditableText && _formIsDirty) {
+      _announce(
+        'Recarregar ignorado para não perder o que você está '
+        'digitando neste campo. Saia do campo e use F5 de novo '
+        'para recarregar.',
+      );
+      return;
+    }
+    if (_formIsDirty && !await _confirmDiscardEditedForm('recarregar a tela')) {
+      return;
+    }
+    if (mounted) await _loadScreen(isRefresh: true);
+  }
+
+  /// Alt+Seta esquerda: mesma proteção do F5 para voltar.
+  /// Formulário limpo volta direto, mesmo com foco em campo.
+  Future<void> _requestBackFromShortcut() async {
+    if (!Navigator.of(context).canPop()) return;
+    if (_focusInEditableText && _formIsDirty) {
+      _announce(
+        'Voltar ignorado enquanto você está num campo de texto, '
+        'para não perder o que digitou. Saia do campo e use '
+        'Alt+Seta para a esquerda de novo para voltar.',
+      );
+      return;
+    }
+    await _requestBack();
+  }
+
+  /// Voltar por qualquer caminho (botão Voltar da tela, botão do
+  /// cliente, Alt+Seta, voltar do sistema): passa pelo PopScope
+  /// da página, que confirma o descarte se o formulário foi
+  /// editado e volta direto se está limpo.
+  Future<void> _requestBack() async {
+    if (!mounted || !Navigator.of(context).canPop()) return;
+    await Navigator.of(context).maybePop();
+  }
+
+  /// PopScope: formulário editado não sai em silêncio por
+  /// NENHUM caminho de voltar (inclusive o voltar do sistema,
+  /// que não passa pelos botões nem pelos atalhos).
+  Future<void> _onPopInvoked(bool didPop) async {
+    if (didPop || _allowPop || _discardConfirmOpen) return;
+    if (!_formIsDirty) {
+      setState(() => _allowPop = true);
+      // O PopScope precisa reconstruir (canPop true) antes do
+      // maybePop, senão a rota ainda se diz impedida de sair.
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await Navigator.of(context).maybePop();
+      return;
+    }
+    _discardConfirmOpen = true;
+    final confirmed = await _confirmDiscardEditedForm('voltar à tela anterior');
+    _discardConfirmOpen = false;
+    if (!confirmed || !mounted) return;
+    setState(() => _allowPop = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await Navigator.of(context).maybePop();
   }
 
   /// Skip link / Alt+1: foca o contêiner do conteúdo principal (fora
@@ -340,6 +537,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               'Esc: fechar a mensagem exibida.\n'
               'Alt+Seta para a esquerda: voltar à tela anterior.\n'
               'F5: recarregar a tela.\n'
+              'Com formulário editado e não salvo, F5 e Alt+Seta '
+              'pedem confirmação antes de descartar; com o foco '
+              'num campo de texto, eles são ignorados.\n'
               'Alt+H ou F1: mostrar esta ajuda.\n'
               'Alt+R: mostrar ou esconder a régua de leitura (quando '
               'ativada nas preferências).\n'
@@ -534,7 +734,20 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           }
         }
       }
-      _data = DynamicContent(result.screen.initialData);
+      _initialFormValues = Map<String, Object>.from(_formValues);
+      // Estado de andamento do CLIENTE dentro dos dados da tela:
+      // os botões de submit/TTS/download da tela remota leem
+      // data.isSubmitting/isGeneratingAudio/isDownloading no
+      // isLoading deles, então o botão que a pessoa apertou é quem
+      // anuncia "carregando, aguarde" e fica desabilitado — não um
+      // indicador solto longe do foco. O cliente vence o servidor:
+      // é ele quem sabe se há envio/geração/download em curso.
+      _data = DynamicContent(<String, Object>{
+        ...result.screen.initialData,
+        'isSubmitting': _isSubmitting,
+        'isGeneratingAudio': _isGeneratingAudio,
+        'isDownloading': _isDownloading,
+      });
       _formAttempted = false;
 
       final previousProcessing = _processingIds;
@@ -685,11 +898,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// Traduz erros técnicos para uma frase compreensível. Nunca exibir
   /// `'$error'`, códigos internos ou stack traces para o usuário.
   String _friendlyError(Object error, String action) {
-    // Mensagem do servidor já escrita para o usuário é aproveitada.
-    if (error is ApiException &&
-        error.message.trim().isNotEmpty &&
-        !error.message.contains(RegExp(r'\d{3}'))) {
-      return error.message;
+    // Mensagem do servidor já escrita para o usuário é aproveitada,
+    // sem o invólucro técnico: "Exception: ..." cru nunca vai para
+    // a tela, e código HTTP solto na frase também não.
+    if (error is ApiException) {
+      final message = error.message.trim().replaceFirst(
+        RegExp(r'^(Api)?Exception:\s*'),
+        '',
+      );
+      final looksTechnical =
+          message.isEmpty ||
+          message.contains('ApiException(') ||
+          message.contains('\n#') ||
+          RegExp(r'\b(400|401|403|404|409|413|422|500|502|503)\b')
+              .hasMatch(message);
+      if (!looksTechnical) return message;
     }
     final text = error.toString().toLowerCase();
     if (text.contains('socket') ||
@@ -730,11 +953,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         }
         final targetScreenId = arguments['screenId'] as String?;
         if (targetScreenId == null || targetScreenId.isEmpty) return;
+        // Cancelar/Voltar que navega (discardForm da tela) também
+        // confirma o descarte do formulário editado, como o
+        // botão Voltar e o voltar do sistema.
+        if (arguments['discardForm'] == true &&
+            _formIsDirty &&
+            !await _confirmDiscardEditedForm('sair desta tela')) {
+          return;
+        }
+        if (arguments['discardForm'] == true) _markFormSaved();
 
         final query = <String, String>{};
         for (final entry in arguments.entries) {
           if (entry.key != 'screenId' &&
               entry.key != 'endpoint' &&
+              entry.key != 'discardForm' &&
               entry.value != null) {
             query[entry.key] = entry.value.toString();
           }
@@ -766,21 +999,49 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           });
         }
       case 'back':
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
+        // Botão Voltar da tela: mesma confirmação de descarte
+        // do voltar do sistema (PopScope), não pop direto.
+        await _requestBack();
       case 'refresh':
-        await _loadScreen(isRefresh: true);
+        await _requestRefresh();
       case 'fieldChanged':
         final key = arguments['key'] as String?;
         final value = arguments['value'];
         if (key != null && value != null) {
+          final wasDirty = _formIsDirty;
           _formValues[key] = value;
+          // Preferência aplica na hora (não é edição pendente):
+          // vira o novo ponto limpo, sem pedir descarte ao sair.
+          const preferenceKeys = <String>{
+            'highContrast',
+            'contrastMode',
+            'dyslexiaFont',
+            'fontSize',
+            'preferredDownloadFormat',
+            'readingRuler',
+          };
+          if (preferenceKeys.contains(key)) {
+            _initialFormValues[key] = value;
+          }
+          // Mexeu numa data: o erro de conjunto (término antes
+          // do início) cai até a próxima validação no envio.
+          if (key == 'startDate' || key == 'endDate') {
+            _formRegistry.clearExternalErrors();
+          }
           // Sem fontSizeLabel aqui: o slider do cliente já mostra
           // "Tamanho da fonte: Xpx" ao vivo (visível e anunciado);
           // um segundo rótulo da tela duplicava a leitura.
           _data.update('form', Map<String, Object>.from(_formValues));
           _applyPreferenceField(key, value);
+          // PopScope lê o estado editado no build: reconstruir
+          // quando ele muda (e rearmar a confirmação se a pessoa
+          // voltou a editar depois de um descarte confirmado
+          // que não saiu da tela).
+          if (_formIsDirty != wasDirty && mounted) {
+            setState(() {
+              if (_formIsDirty) _allowPop = false;
+            });
+          }
         }
       case 'submit':
         final endpoint =
@@ -881,8 +1142,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     } catch (error) {
       if (mounted) {
         await _showUploadBlocked(
-          'Não foi possível carregar suas disciplinas. '
-          'Verifique sua conexão e tente novamente.',
+          _friendlyError(error, 'carregar suas disciplinas'),
         );
       }
       return;
@@ -897,12 +1157,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
+    final titleFocusNode = FocusNode(debugLabel: 'titulo-do-material');
+    final fileFocusNode = FocusNode(debugLabel: 'arquivo-do-material');
+    final sendFocusNode = FocusNode(debugLabel: 'enviar-material');
     int? subjectId = subjects.first['id'] as int?;
     var category = 'OUTRO';
     PickedUploadFile? picked;
     var sending = false;
     var picking = false;
-    String? errorText;
+    // Erro de cada obrigatório fica associado ao campo/arquivo dele
+    // (não um texto solto no fim do diálogo), com o foco levado ao
+    // primeiro que falta. Erro do servidor é outra coisa: mensagem
+    // amigável em região viva, foco de volta ao botão de enviar.
+    String? titleError;
+    String? fileError;
+    String? serverError;
     const categories = <String, String>{
       'SLIDE': 'Slides',
       'LIVRO': 'Livro',
@@ -919,21 +1188,39 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Future<void> send() async {
-              if (titleController.text.trim().isEmpty) {
-                setDialogState(
-                  () => errorText = 'Preencha o título do material.',
-                );
+              if (sending || picking) {
+                _announce('O envio já está em andamento. Aguarde.');
                 return;
               }
-              if (picked == null) {
-                setDialogState(
-                  () => errorText = 'Selecione o arquivo do material.',
-                );
+              final missingTitle = titleController.text.trim().isEmpty;
+              final missingFile = picked == null;
+              if (missingTitle || missingFile) {
+                setDialogState(() {
+                  titleError = missingTitle
+                      ? 'Preencha o título do material.'
+                      : null;
+                  fileError = missingFile
+                      ? 'Selecione o arquivo do material.'
+                      : null;
+                  serverError = null;
+                });
+                // Foco no que falta, na ordem do formulário: o
+                // leitor anuncia o campo/botão já com o erro dele.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!dialogContext.mounted) return;
+                  if (missingTitle) {
+                    titleFocusNode.requestFocus();
+                  } else {
+                    fileFocusNode.requestFocus();
+                  }
+                });
                 return;
               }
               setDialogState(() {
                 sending = true;
-                errorText = null;
+                titleError = null;
+                fileError = null;
+                serverError = null;
               });
               try {
                 await api.uploadMaterial(
@@ -952,12 +1239,76 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 );
                 await _loadScreen(isRefresh: true);
               } catch (error) {
+                if (!dialogContext.mounted) return;
                 setDialogState(() {
                   sending = false;
-                  errorText = error.toString().replaceFirst('Exception: ', '');
+                  // Nunca a exceção crua: mensagem do servidor
+                  // escrita para a pessoa, ou a tradução amigável.
+                  serverError = _friendlyError(error, 'enviar o material');
+                });
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (dialogContext.mounted) sendFocusNode.requestFocus();
                 });
               }
             }
+
+            final scheme = Theme.of(context).colorScheme;
+            Widget fieldError(String error) => ExcludeSemantics(
+              child: Text(
+                error,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.error),
+              ),
+            );
+
+            Future<void> pickFile() async {
+              if (sending || picking) {
+                _announce(
+                  sending
+                      ? 'O envio já está em andamento. Aguarde.'
+                      : 'A seleção de arquivo já está em andamento. '
+                            'Aguarde.',
+                );
+                return;
+              }
+              setDialogState(() {
+                picking = true;
+                serverError = null;
+              });
+              try {
+                final result = await pickUploadFile();
+                if (result != null && dialogContext.mounted) {
+                  setDialogState(() {
+                    picked = result;
+                    fileError = null;
+                  });
+                  _announce('Arquivo selecionado: ${result.name}');
+                }
+              } on StateError catch (error) {
+                // Falha ao selecionar é erro DO arquivo: fica
+                // associada ao botão, com o foco nele.
+                if (dialogContext.mounted) {
+                  setDialogState(() => fileError = error.message);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (dialogContext.mounted) {
+                      fileFocusNode.requestFocus();
+                    }
+                  });
+                }
+              } finally {
+                if (dialogContext.mounted) {
+                  setDialogState(() => picking = false);
+                }
+              }
+            }
+
+            final fileLabel = picking
+                ? 'Selecionando arquivo, aguarde'
+                : picked == null
+                ? 'Selecionar arquivo (obrigatório)'
+                : 'Arquivo selecionado: ${picked!.name}. Trocar arquivo';
 
             return PopScope(
               canPop: !sending,
@@ -968,112 +1319,139 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   },
                 },
                 child: AlertDialog(
-                  title: const Text('Enviar material'),
+                  title: Semantics(
+                    header: true,
+                    headingLevel: 2,
+                    child: const Text('Enviar material'),
+                  ),
                   content: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextField(
-                          controller: titleController,
-                          autofocus: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Título do material',
+                        Semantics(
+                          isRequired: true,
+                          hint: titleError,
+                          validationResult: titleError != null
+                              ? ui.SemanticsValidationResult.invalid
+                              : ui.SemanticsValidationResult.none,
+                          child: TextField(
+                            controller: titleController,
+                            focusNode: titleFocusNode,
+                            autofocus: true,
+                            // Somente leitura durante o envio: o
+                            // foco não some como sumiria desabilitado.
+                            readOnly: sending,
+                            onChanged: (value) {
+                              if (titleError != null &&
+                                  value.trim().isNotEmpty) {
+                                setDialogState(() => titleError = null);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              // Obrigatório em texto, não só por cor
+                              // ou asterisco.
+                              labelText: 'Título do material (obrigatório)',
+                              error: titleError == null
+                                  ? null
+                                  : fieldError(titleError!),
+                              border: const OutlineInputBorder(),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
-                        DropdownButtonFormField<int>(
-                          initialValue: subjectId,
-                          decoration: const InputDecoration(
-                            labelText: 'Disciplina',
-                          ),
-                          items: [
-                            for (final subject in subjects)
-                              DropdownMenuItem<int>(
-                                value: subject['id'] as int,
-                                child: Text(
-                                  '${subject['code']} - ${subject['name']}',
+                        Semantics(
+                          isRequired: true,
+                          child: DropdownButtonFormField<int>(
+                            initialValue: subjectId,
+                            icon: const ExcludeSemantics(
+                              child: Icon(Icons.arrow_drop_down),
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Disciplina (obrigatório)',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              for (final subject in subjects)
+                                DropdownMenuItem<int>(
+                                  value: subject['id'] as int,
+                                  child: Text(
+                                    '${subject['code']} - ${subject['name']}',
+                                  ),
                                 ),
-                              ),
-                          ],
-                          onChanged: (value) =>
-                              setDialogState(() => subjectId = value),
+                            ],
+                            onChanged: sending
+                                ? null
+                                : (value) =>
+                                      setDialogState(() => subjectId = value),
+                          ),
                         ),
                         const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          initialValue: category,
-                          decoration: const InputDecoration(
-                            labelText: 'Categoria',
+                        Semantics(
+                          isRequired: true,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: category,
+                            icon: const ExcludeSemantics(
+                              child: Icon(Icons.arrow_drop_down),
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Categoria (obrigatório)',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              for (final entry in categories.entries)
+                                DropdownMenuItem<String>(
+                                  value: entry.key,
+                                  child: Text(entry.value),
+                                ),
+                            ],
+                            onChanged: sending
+                                ? null
+                                : (value) => setDialogState(
+                                    () => category = value ?? 'OUTRO',
+                                  ),
                           ),
-                          items: [
-                            for (final entry in categories.entries)
-                              DropdownMenuItem<String>(
-                                value: entry.key,
-                                child: Text(entry.value),
-                              ),
-                          ],
-                          onChanged: (value) =>
-                              setDialogState(() => category = value ?? 'OUTRO'),
                         ),
                         const SizedBox(height: 16),
                         TextField(
                           controller: descriptionController,
+                          readOnly: sending,
                           decoration: const InputDecoration(
                             labelText: 'Descrição (opcional)',
+                            border: OutlineInputBorder(),
                           ),
                         ),
                         const SizedBox(height: 16),
-                        OutlinedButton(
-                          onPressed: sending || picking
-                              ? null
-                              : () async {
-                                  setDialogState(() {
-                                    picking = true;
-                                    errorText = null;
-                                  });
-                                  try {
-                                    final result = await pickUploadFile();
-                                    if (result != null &&
-                                        dialogContext.mounted) {
-                                      setDialogState(() {
-                                        picked = result;
-                                        errorText = null;
-                                      });
-                                      _announce(
-                                        'Arquivo selecionado: ${result.name}',
-                                      );
-                                    }
-                                  } on StateError catch (error) {
-                                    // Erro visível e anunciado pela
-                                    // região viva do diálogo, uma vez.
-                                    // errorText foi limpo antes, então
-                                    // repetir a falha reanuncia.
-                                    if (dialogContext.mounted) {
-                                      setDialogState(
-                                        () => errorText = error.message,
-                                      );
-                                    }
-                                  } finally {
-                                    if (dialogContext.mounted) {
-                                      setDialogState(() => picking = false);
-                                    }
-                                  }
-                                },
-                          child: Text(
-                            picked == null
-                                ? 'Selecionar arquivo'
-                                : 'Arquivo: ${picked!.name}',
+                        AcessiliaFocusLinkedControl(
+                          label: fileLabel,
+                          hint: picking ? 'Carregando, aguarde' : fileError,
+                          headingLevel: null,
+                          enabled: !sending && !picking,
+                          focusableWhenDisabled: sending || picking,
+                          liveRegion: picking,
+                          selected: null,
+                          isRequired: true,
+                          validationResult: fileError != null
+                              ? ui.SemanticsValidationResult.invalid
+                              : ui.SemanticsValidationResult.none,
+                          focusNode: fileFocusNode,
+                          onTap: sending || picking ? null : pickFile,
+                          buildControl: (focusNode) => OutlinedButton(
+                            focusNode: focusNode,
+                            // Guarda anuncia; null tiraria o foco.
+                            onPressed: pickFile,
+                            child: Text(fileLabel),
                           ),
                         ),
-                        if (errorText != null) ...[
-                          const SizedBox(height: 16),
-                          Semantics(liveRegion: true, child: Text(errorText!)),
+                        if (fileError != null) ...[
+                          const SizedBox(height: 8),
+                          fieldError(fileError!),
                         ],
-                        if (sending) ...[
+                        if (serverError != null) ...[
                           const SizedBox(height: 16),
                           Semantics(
                             liveRegion: true,
-                            child: const Text('Enviando material. Aguarde.'),
+                            child: Text(serverError!),
                           ),
                         ],
                       ],
@@ -1082,13 +1460,46 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   actions: [
                     TextButton(
                       onPressed: sending
-                          ? null
+                          ? () => _announce(
+                              'O envio já está em andamento. Aguarde.',
+                            )
                           : () => Navigator.of(dialogContext).pop(),
                       child: const Text('Cancelar'),
                     ),
-                    ElevatedButton(
-                      onPressed: sending || picking ? null : send,
-                      child: const Text('Enviar material'),
+                    AcessiliaFocusLinkedControl(
+                      label: 'Enviar material',
+                      hint: sending ? 'Enviando material, aguarde' : null,
+                      headingLevel: null,
+                      enabled: !sending && !picking,
+                      focusableWhenDisabled: sending || picking,
+                      liveRegion: sending,
+                      selected: null,
+                      focusNode: sendFocusNode,
+                      onTap: sending || picking ? null : send,
+                      buildControl: (focusNode) => ElevatedButton(
+                        focusNode: focusNode,
+                        // Guarda anuncia; null tiraria o foco de
+                        // quem apertou Enviar durante o envio.
+                        onPressed: send,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (sending) ...<Widget>[
+                              const ExcludeSemantics(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            const Text('Enviar material'),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1100,11 +1511,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
     titleController.dispose();
     descriptionController.dispose();
+    titleFocusNode.dispose();
+    fileFocusNode.dispose();
+    sendFocusNode.dispose();
   }
 
   Future<void> _handleTtsEvent(DynamicMap arguments) async {
-    // Toque repetido enquanto já gera: ignora, sem gerar de novo.
-    if (_isGeneratingAudio) return;
+    // Toque repetido enquanto já gera: não gera de novo, mas também
+    // não é silêncio — a pessoa ouve que já está em andamento.
+    if (_isGeneratingAudio) {
+      _announce('O áudio já está sendo gerado. Aguarde.');
+      return;
+    }
     final api = widget.apiService;
     final text = arguments['text'] as String?;
     if (api == null || text == null || text.trim().isEmpty) {
@@ -1118,10 +1536,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _lastAudioUrl = null;
     final voice = arguments['voice'] as String? ?? 'pt_BR-cadu-medium';
     final rate = (arguments['rate'] as num?)?.toDouble() ?? 1.0;
-    setState(() {
-      _isGeneratingAudio = true;
-      _audioError = null;
-    });
+    setState(() => _audioError = null);
+    _setGeneratingAudio(true, busyKey: arguments['busyKey'] as String?);
     _announce('Gerando o áudio do texto. Aguarde.');
     try {
       final result = await api.synthesizeTts(
@@ -1143,8 +1559,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _lastAudioBytes = result.audioBytes;
         _loadedAudioBytes = null;
         _isPlaying = false;
-        _isGeneratingAudio = false;
       });
+      _setGeneratingAudio(false);
       _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _audioPlayFocusNode.requestFocus();
@@ -1159,7 +1575,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _handlePlayAudioEvent(DynamicMap arguments) async {
-    if (_isGeneratingAudio) return;
+    if (_isGeneratingAudio) {
+      _announce('O áudio já está sendo gerado. Aguarde.');
+      return;
+    }
     final url = arguments['url'] as String?;
     if (url == null || url.isEmpty) {
       _setAudioError('Não há áudio para reproduzir nesta tela.');
@@ -1167,10 +1586,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
     _lastAudioUrl = url;
     _lastTtsArguments = null;
-    setState(() {
-      _isGeneratingAudio = true;
-      _audioError = null;
-    });
+    setState(() => _audioError = null);
+    _setGeneratingAudio(true, busyKey: arguments['busyKey'] as String?);
     _announce('Baixando o áudio. Aguarde.');
     try {
       final bytes = await widget.repository.downloadAudio(url);
@@ -1188,8 +1605,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _lastAudioBytes = bytes;
         _loadedAudioBytes = null;
         _isPlaying = false;
-        _isGeneratingAudio = false;
       });
+      _setGeneratingAudio(false);
       _announce('Áudio pronto. Use o botão Ouvir áudio para reproduzir.');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _audioPlayFocusNode.requestFocus();
@@ -1205,7 +1622,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// salva o arquivo, tenta abrir e anuncia cada etapa. O foco fica
   /// onde a pessoa está (no botão), sem roubar a navegação.
   Future<void> _handleDownloadEvent(DynamicMap arguments) async {
-    if (_isDownloading) return;
+    if (_isDownloading) {
+      _announce('Um download já está em andamento. Aguarde.');
+      return;
+    }
     final url = arguments['url'] as String?;
     if (url == null || url.trim().isEmpty) {
       _showMessage('Não há arquivo para baixar nesta tela.', assertive: true);
@@ -1215,7 +1635,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       arguments['filename'] as String?,
       fallback: _filenameFromUrl(url),
     );
-    setState(() => _isDownloading = true);
+    _setDownloading(true, busyKey: arguments['busyKey'] as String?);
     _announce('Baixando o arquivo $filename. Aguarde.');
     try {
       final bytes = await widget.repository.downloadFile(url);
@@ -1240,7 +1660,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           : _friendlyError(error, 'baixar o arquivo');
       _showMessage(message, assertive: true);
     } finally {
-      if (mounted) setState(() => _isDownloading = false);
+      if (mounted) _setDownloading(false);
     }
   }
 
@@ -1264,10 +1684,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     if (!mounted) return;
     if (retryArguments != null) _lastTtsArguments = retryArguments;
     if (retryUrl != null) _lastAudioUrl = retryUrl;
-    setState(() {
-      _audioError = message;
-      _isGeneratingAudio = false;
-    });
+    setState(() => _audioError = message);
+    _setGeneratingAudio(false);
     // Canal único: a região viva do cartão de erro. O foco vai ao
     // botão de tentar de novo (que anuncia o próprio rótulo); um
     // sendAnnouncement aqui lia o erro duas vezes.
@@ -1277,7 +1695,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _retryAudio() async {
-    if (_isGeneratingAudio || _audioControlBusy) return;
+    if (_isGeneratingAudio || _audioControlBusy) {
+      _announce('O áudio já está sendo gerado. Aguarde.');
+      return;
+    }
     final ttsArguments = _lastTtsArguments;
     if (ttsArguments != null) {
       await _handleTtsEvent(ttsArguments);
@@ -1299,7 +1720,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// e cache de telas, descarta a pilha de navegação e vai para o login.
   /// Preferências de acessibilidade locais são mantidas (valem pré-login).
   Future<void> _handleLogout() async {
-    if (_isLoggingOut) return;
+    if (_isLoggingOut) {
+      _announce('Você já está saindo da conta. Aguarde.');
+      return;
+    }
     _isLoggingOut = true;
     _processingRefreshTimer?.cancel();
     if (mounted) setState(() {});
@@ -1342,13 +1766,34 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   bool _validateFormBeforeSubmit() {
     if (!_formRegistry.hasFields) return true;
     final formState = _formKey.currentState;
-    final invalid = _formRegistry.invalidFields;
+    var invalid = _formRegistry.invalidFields;
+    // Período com término antes do início: cada data sozinha é
+    // válida, o conjunto não. O erro mora NO campo de término
+    // (hint + inválido + texto visível, como aria-describedby),
+    // não só numa mensagem solta: ao focar o término, o leitor
+    // anuncia rótulo + erro associados.
+    final startDate = _parseFormDate('${_formValues['startDate'] ?? ''}');
+    final endDate = _parseFormDate('${_formValues['endDate'] ?? ''}');
+    if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+      _formRegistry
+          .fieldContaining('término')
+          ?.setExternalError
+          ?.call(
+            'A data de término é anterior à data de início. '
+            'Corrija a data de término.',
+          );
+      invalid = _formRegistry.invalidFields;
+    }
     if (invalid.isEmpty) {
       formState?.validate();
       return true;
     }
     setState(() => _formAttempted = true);
-    // Mostra os erros junto de cada campo.
+    // Mostra os erros junto de cada campo — inclusive os que
+    // não são FormField (grupo de caixas obrigatório).
+    for (final entry in invalid) {
+      entry.field.showError?.call();
+    }
     formState?.validate();
     final first = invalid.first;
     // Resumo visível (SnackBar) sem repetir o erro do campo, que
@@ -1371,8 +1816,39 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
   }
 
-  void _setSubmitting(bool value) {
-    if (mounted) setState(() => _isSubmitting = value);
+  void _setSubmitting(bool value, {String? busyKey}) {
+    _isSubmitting = value;
+    _submittingBusyKey = value ? busyKey : null;
+    // Espelha nos dados da tela: o botão de submit (isLoading:
+    // data.isSubmitting) desabilita e anuncia no próprio botão.
+    // Qual botão é o dele vem do busyKey no AcessiliaBusyScope.
+    _data.update('isSubmitting', value);
+    if (mounted) setState(() {});
+  }
+
+  void _setGeneratingAudio(bool value, {String? busyKey}) {
+    _isGeneratingAudio = value;
+    _generatingBusyKey = value ? busyKey : null;
+    _data.update('isGeneratingAudio', value);
+    if (mounted) setState(() {});
+  }
+
+  void _setAudioControlBusy(bool value) {
+    if (mounted) setState(() => _audioControlBusy = value);
+  }
+
+  void _setDownloading(bool value, {String? busyKey}) {
+    _isDownloading = value;
+    _downloadingBusyKey = value ? busyKey : null;
+    _data.update('isDownloading', value);
+    if (mounted) setState(() {});
+  }
+
+  /// Envio concluído com sucesso: o que está no formulário vira o
+  /// novo ponto limpo (F5 depois de salvar não pede confirmação
+  /// para descartar o que já foi salvo).
+  void _markFormSaved() {
+    _initialFormValues = Map<String, Object>.from(_formValues);
   }
 
   /// Foco pós-erro de login, depois do frame (o SnackBar entrando
@@ -1390,7 +1866,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _submitForm(String endpoint, [DynamicMap? arguments]) async {
-    if (_isSubmitting) return;
+    if (_isSubmitting) {
+      _announce('Um envio já está em andamento. Aguarde.');
+      return;
+    }
     if (endpoint == '/api/v1/auth/logout' ||
         endpoint == '/api/v1/actions/logout') {
       await _handleLogout();
@@ -1399,7 +1878,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     // Remover função de um usuário é destrutivo: confirmar antes de
     // enviar, com Cancelar focado (Enter acidental não remove).
     if (Uri.tryParse(endpoint)?.path == '/api/v1/admin/user-roles/remove') {
-      final confirmed = await _confirmRoleRemoval();
+      final confirmed = await _confirmRoleRemoval(
+        userName: arguments?['userName'] as String?,
+        roleLabel: arguments?['roleLabel'] as String?,
+      );
       if (!confirmed || !mounted) return;
     }
     // Nenhum envio sai com campo inválido: erro no campo, anúncio do
@@ -1458,7 +1940,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       );
       if (!confirmed || !mounted) return;
     }
-    _setSubmitting(true);
+    _setSubmitting(true, busyKey: arguments?['busyKey'] as String?);
 
     final api = widget.apiService;
     if (api != null && reviewAction != null) {
@@ -1561,6 +2043,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         await _loadScreen(isRefresh: true);
       }
       if (mounted) {
+        _markFormSaved();
         _showMessage(message, focusContent: true);
       }
     } catch (error) {
@@ -1577,21 +2060,32 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     }
   }
 
-  /// Confirmação da remoção de função: título como cabeçalho, efeito
+  /// Confirmação da remoção de função: nomeia a função E o usuário
+  /// (dos argumentos do botão da tela; tela em cache antiga, sem
+  /// eles, cai no texto genérico), título como cabeçalho, efeito
   /// explicado em texto e Cancelar como ação focada ao abrir.
-  Future<bool> _confirmRoleRemoval() async {
+  Future<bool> _confirmRoleRemoval({
+    String? userName,
+    String? roleLabel,
+  }) async {
+    final user = (userName == null || userName.trim().isEmpty)
+        ? 'este usuário'
+        : userName.trim();
+    final role = (roleLabel == null || roleLabel.trim().isEmpty)
+        ? 'a função'
+        : 'a função ${roleLabel.trim()}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Semantics(
           header: true,
           headingLevel: 2,
-          child: const Text('Remover função?'),
+          child: Text('Remover $role de $user?'),
         ),
-        content: const Text(
-          'A função será removida deste usuário e ele perderá o acesso '
-          'correspondente. Você poderá adicionar a função de novo '
-          'depois, se necessário.',
+        content: Text(
+          'Você vai remover $role de $user. $user perderá o acesso '
+          'correspondente a essa função. Você poderá adicionar a '
+          'função de novo depois, se necessário.',
         ),
         actions: <Widget>[
           TextButton(
@@ -1601,7 +2095,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Remover função'),
+            child: Text('Remover $role de $user'),
           ),
         ],
       ),
@@ -1706,6 +2200,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         await _loadScreen(isRefresh: true);
       }
       if (mounted) {
+        _markFormSaved();
         _showMessage(
           review.message ??
               (action is StartReviewAction
@@ -1767,6 +2262,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         ),
       );
       if (mounted) {
+        _markFormSaved();
         _showMessage('Preferências salvas com sucesso.', focusContent: true);
       }
     } catch (error) {
@@ -1816,6 +2312,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         description: description,
       );
       if (mounted) {
+        if (result.success) _markFormSaved();
         _showMessage(
           result.success
               ? 'Solicitação de acessibilidade submetida.'
@@ -1844,6 +2341,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         description: description.isEmpty ? null : description,
       );
       if (mounted) {
+        if (result.success) _markFormSaved();
         _showMessage(
           result.success ? 'Backup criado com sucesso.' : result.message,
           assertive: !result.success,
@@ -1881,6 +2379,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     try {
       final result = await api.updateSystemConfig(config);
       if (mounted) {
+        if (result.success) _markFormSaved();
         _showMessage(
           result.success
               ? 'Configuração atualizada com sucesso.'
@@ -2004,105 +2503,124 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     // seguinte é o primeiro interativo do conteúdo, sem passar pela
     // AppBar nem pelas preferências.
     // Focus externo só escuta atalhos (canRequestFocus: false).
-    return Focus(
-      focusNode: _focusNode,
-      canRequestFocus: false,
-      skipTraversal: true,
-      // Atalhos via HardwareKeyboard global (initState): aqui
-      // duplicaria o tratamento da mesma tecla.
-      child: FocusTraversalGroup(
-        policy: OrderedTraversalPolicy(
-          secondary: ReadingOrderTraversalPolicy(),
-        ),
-        child: Scaffold(
-          appBar: PreferredSize(
-            preferredSize: Size.fromHeight(appBarHeight),
-            child: FocusTraversalOrder(
-              order: const NumericFocusOrder(1),
-              child: AppBar(
-                toolbarHeight: appBarHeight,
-                // Sem seta de voltar na barra: ela é lida pelo leitor
-                // de tela só como "botão", sem rótulo. Voltar é sempre
-                // o botão "Voltar" com texto no conteúdo da tela.
-                automaticallyImplyLeading: false,
-                // O AppBar já envolve o título num Semantics(header)
-                // sem nível; sem excluir, sobram DOIS cabeçalhos (um
-                // vazio, um com o texto e o nível 1 abaixo).
-                excludeHeaderSemantics: true,
-                title: Semantics(
-                  header: true,
-                  headingLevel: 1,
-                  // Sem ellipsis nem maxLines, e softWrap explícito:
-                  // o AppBar envolve o título num DefaultTextStyle
-                  // com softWrap:false, então sem isto o título era
-                  // cortado com ellipsis em vez de quebrar linha a
-                  // 200% (a AppBar cresce via _appBarHeight).
-                  child: Text(
-                    title,
-                    softWrap: true,
-                    overflow: TextOverflow.visible,
-                  ),
-                ),
-                actions: <Widget>[
-                  IconButton(
-                    tooltip: _preferences.keyboardShortcutsEnabled
-                        ? 'Atalhos de teclado (Alt+H)'
-                        : 'Atalhos de teclado',
-                    icon: const Icon(Icons.keyboard_outlined),
-                    onPressed: _showKeyboardHelp,
-                  ),
-                  IconButton(
-                    tooltip: _preferences.keyboardShortcutsEnabled
-                        ? 'Recarregar tela (F5)'
-                        : 'Recarregar tela',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () => _loadScreen(isRefresh: true),
-                  ),
-                  if (_showLogoutAction)
-                    IconButton(
-                      tooltip: 'Sair da conta',
-                      icon: const ExcludeSemantics(child: Icon(Icons.logout)),
-                      onPressed: _isLoggingOut ? null : () => _handleLogout(),
-                    ),
-                ],
-              ),
-            ),
+    // PopScope: voltar do sistema/botões/atalho com formulário
+    // editado confirma o descarte; limpo, sai direto (inclusive
+    // gesto de voltar). Ver _onPopInvoked.
+    return PopScope(
+      canPop: _allowPop || !_formIsDirty,
+      onPopInvokedWithResult: (didPop, result) =>
+          unawaited(_onPopInvoked(didPop)),
+      child: Focus(
+        focusNode: _focusNode,
+        canRequestFocus: false,
+        skipTraversal: true,
+        // Atalhos via HardwareKeyboard global (initState): aqui
+        // duplicaria o tratamento da mesma tecla.
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(
+            secondary: ReadingOrderTraversalPolicy(),
           ),
-          body: Column(
-            children: <Widget>[
-              FocusTraversalOrder(
-                order: const NumericFocusOrder(0),
-                child: _buildSkipLink(),
-              ),
-              Expanded(
-                child: Column(
-                  children: <Widget>[
-                    // Na própria tela de preferências a barra some:
-                    // o botão abriria um diálogo com os mesmos
-                    // ajustes da tela e repetiria o título H1
-                    // ("Preferências de Acessibilidade") na leitura.
-                    if (widget.screenId != 'preferences')
-                      FocusTraversalOrder(
-                        order: const NumericFocusOrder(2),
-                        child: _buildPreferencesBar(),
-                      ),
-                    Expanded(
-                      child: FocusTraversalOrder(
-                        order: const NumericFocusOrder(3),
-                        child: _buildBody(screen),
-                      ),
+          child: Scaffold(
+            appBar: PreferredSize(
+              preferredSize: Size.fromHeight(appBarHeight),
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: AppBar(
+                  toolbarHeight: appBarHeight,
+                  // Sem seta de voltar na barra: ela é lida pelo leitor
+                  // de tela só como "botão", sem rótulo. Voltar é sempre
+                  // o botão "Voltar" com texto no conteúdo da tela.
+                  automaticallyImplyLeading: false,
+                  // O AppBar já envolve o título num Semantics(header)
+                  // sem nível; sem excluir, sobram DOIS cabeçalhos (um
+                  // vazio, um com o texto e o nível 1 abaixo).
+                  excludeHeaderSemantics: true,
+                  title: Semantics(
+                    header: true,
+                    headingLevel: 1,
+                    // Sem ellipsis nem maxLines, e softWrap explícito:
+                    // o AppBar envolve o título num DefaultTextStyle
+                    // com softWrap:false, então sem isto o título era
+                    // cortado com ellipsis em vez de quebrar linha a
+                    // 200% (a AppBar cresce via _appBarHeight).
+                    child: Text(
+                      title,
+                      softWrap: true,
+                      overflow: TextOverflow.visible,
                     ),
-                    // Depois do formulário, como na web (Entrar, depois
-                    // "Esqueci minha senha"): última parada do conteúdo.
-                    if (widget.screenId == 'login')
-                      FocusTraversalOrder(
-                        order: const NumericFocusOrder(3),
-                        child: _buildForgotPasswordBar(),
+                  ),
+                  actions: <Widget>[
+                    IconButton(
+                      tooltip: _preferences.keyboardShortcutsEnabled
+                          ? 'Atalhos de teclado (Alt+H)'
+                          : 'Atalhos de teclado',
+                      icon: const Icon(Icons.keyboard_outlined),
+                      onPressed: _showKeyboardHelp,
+                    ),
+                    IconButton(
+                      tooltip: _preferences.keyboardShortcutsEnabled
+                          ? 'Recarregar tela (F5)'
+                          : 'Recarregar tela',
+                      icon: const Icon(Icons.refresh),
+                      onPressed: () => unawaited(_requestRefresh()),
+                    ),
+                    if (_showLogoutAction)
+                      Semantics(
+                        enabled: !_isLoggingOut,
+                        hint: _isLoggingOut ? 'Carregando, aguarde' : null,
+                        liveRegion: _isLoggingOut,
+                        child: IconButton(
+                          tooltip: _isLoggingOut
+                              ? 'Saindo da conta, aguarde'
+                              : 'Sair da conta',
+                          icon: const ExcludeSemantics(
+                            child: Icon(Icons.logout),
+                          ),
+                          // Aria-disabled focável: a guarda anuncia
+                          // em vez de o foco sumir durante a saída.
+                          onPressed: () => _handleLogout(),
+                        ),
                       ),
                   ],
                 ),
               ),
-            ],
+            ),
+            body: Column(
+              children: <Widget>[
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(0),
+                  child: _buildSkipLink(),
+                ),
+                Expanded(
+                  child: Column(
+                    children: <Widget>[
+                      // Na própria tela de preferências a barra some:
+                      // o botão abriria um diálogo com os mesmos
+                      // ajustes da tela e repetiria o título H1
+                      // ("Preferências de Acessibilidade") na leitura.
+                      if (widget.screenId != 'preferences')
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(2),
+                          child: _buildPreferencesBar(),
+                        ),
+                      Expanded(
+                        child: FocusTraversalOrder(
+                          order: const NumericFocusOrder(3),
+                          child: _buildBody(screen),
+                        ),
+                      ),
+                      // Depois do formulário, como na web (Entrar, depois
+                      // "Esqueci minha senha"): última parada do conteúdo.
+                      if (widget.screenId == 'login')
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(3),
+                          child: _buildForgotPasswordBar(),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2430,7 +2948,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   Widget? _clientBackButton() {
     if (!(ModalRoute.of(context)?.canPop ?? false)) return null;
     return OutlinedButton(
-      onPressed: () => Navigator.of(context).pop(),
+      onPressed: () => unawaited(_requestBack()),
       child: const Text('Voltar'),
     );
   }
@@ -2515,11 +3033,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       child: AcessiliaFormScope(
         registry: _formRegistry,
         onSubmitRequested: _submitRequestedFromField,
-        child: RemoteWidget(
-          runtime: _runtime,
-          data: _data,
-          widget: const FullyQualifiedWidgetName(_mainName, 'root'),
-          onEvent: _handleEvent,
+        child: AcessiliaBusyScope(
+          busyKeys: <String>{
+            ?_submittingBusyKey,
+            ?_generatingBusyKey,
+            ?_downloadingBusyKey,
+          },
+          child: RemoteWidget(
+            runtime: _runtime,
+            data: _data,
+            widget: const FullyQualifiedWidgetName(_mainName, 'root'),
+            onEvent: _handleEvent,
+          ),
         ),
       ),
     );
@@ -2612,11 +3137,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              ElevatedButton.icon(
-                focusNode: _audioRetryFocusNode,
-                onPressed: _isGeneratingAudio ? null : _retryAudio,
-                icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
-                label: const Text('Tentar gerar o áudio novamente'),
+              Semantics(
+                enabled: !_isGeneratingAudio,
+                focusable: _isGeneratingAudio ? true : null,
+                hint: _isGeneratingAudio ? 'Carregando, aguarde' : null,
+                liveRegion: _isGeneratingAudio,
+                child: ElevatedButton.icon(
+                  focusNode: _audioRetryFocusNode,
+                  // Guarda anuncia; null tiraria o foco.
+                  onPressed: _retryAudio,
+                  icon: const ExcludeSemantics(child: Icon(Icons.refresh)),
+                  label: const Text('Tentar gerar o áudio novamente'),
+                ),
               ),
             ],
           ),
@@ -2666,20 +3198,29 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    focusNode: _audioPlayFocusNode,
-                    tooltip: actionLabel,
-                    icon: ExcludeSemantics(
-                      child: Icon(
-                        _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                  Semantics(
+                    enabled: !_audioControlBusy,
+                    focusable: _audioControlBusy ? true : null,
+                    hint: _audioControlBusy ? 'Carregando, aguarde' : null,
+                    liveRegion: _audioControlBusy,
+                    child: IconButton(
+                      focusNode: _audioPlayFocusNode,
+                      tooltip: _audioControlBusy
+                          ? 'Carregando o áudio, aguarde'
+                          : actionLabel,
+                      icon: ExcludeSemantics(
+                        child: Icon(
+                          _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                        ),
                       ),
+                      iconSize: 32,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      // Guarda anuncia; null tiraria o foco.
+                      onPressed: _togglePlayback,
                     ),
-                    iconSize: 32,
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    onPressed: _togglePlayback,
                   ),
                 ],
               ),
@@ -2814,10 +3355,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   }
 
   Future<void> _togglePlayback() async {
-    // Trava: toques repetidos durante carregar/pausar/retomar são
-    // ignorados (sem recarregar a fonte nem alternar duas vezes).
-    if (_lastAudioBytes == null || _audioControlBusy) return;
-    _audioControlBusy = true;
+    // Trava: toques repetidos durante carregar/pausar/retomar não
+    // alternam duas vezes — e a guarda anuncia, não é silêncio.
+    if (_audioControlBusy) {
+      _announce('Aguarde a operação de áudio terminar.');
+      return;
+    }
+    if (_lastAudioBytes == null) return;
+    _setAudioControlBusy(true);
     try {
       if (_audioPlayer.playing &&
           _audioPlayer.processingState != ProcessingState.completed) {
@@ -2842,13 +3387,17 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
       }
     } finally {
-      _audioControlBusy = false;
+      _setAudioControlBusy(false);
     }
   }
 
   Future<void> _seekAudio(Duration target) async {
-    if (_lastAudioBytes == null || _audioControlBusy) return;
-    _audioControlBusy = true;
+    if (_audioControlBusy) {
+      _announce('Aguarde a operação de áudio terminar.');
+      return;
+    }
+    if (_lastAudioBytes == null) return;
+    _setAudioControlBusy(true);
     try {
       if (!await _ensureAudioLoaded()) return;
       final total = _audioPlayer.duration;
@@ -2862,7 +3411,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _setAudioError(_friendlyError(error, 'mover a posição do áudio'));
       }
     } finally {
-      _audioControlBusy = false;
+      _setAudioControlBusy(false);
     }
   }
 
@@ -2870,11 +3419,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       _seekAudio(_audioPlayer.position + delta);
 
   Future<void> _cyclePlaybackSpeed() async {
-    if (_audioControlBusy) return;
+    if (_audioControlBusy) {
+      _announce('Aguarde a operação de áudio terminar.');
+      return;
+    }
     const speeds = <double>[0.75, 1.0, 1.25, 1.5, 2.0];
     final index = speeds.indexOf(_playbackSpeed);
     final next = speeds[(index + 1) % speeds.length];
-    _audioControlBusy = true;
+    _setAudioControlBusy(true);
     try {
       await _audioPlayer.setSpeed(next);
       if (!mounted) return;
@@ -2885,7 +3437,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         _setAudioError(_friendlyError(error, 'ajustar a velocidade'));
       }
     } finally {
-      _audioControlBusy = false;
+      _setAudioControlBusy(false);
     }
   }
 }

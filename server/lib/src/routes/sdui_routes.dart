@@ -594,19 +594,29 @@ Router createSduiRouter({
       '${dateLabel(value)} às ${twoDigits(value.hour)}:${twoDigits(value.minute)}';
 
   /// Parses a date typed/displayed as dd/mm/aaaa (ISO still accepted
-  /// for API clients).
+  /// for API clients). Data inexistente (31/02) é inválida: o
+  /// DateTime cru rolaria para o mês seguinte em silêncio.
   DateTime? parseBrDate(String? raw) {
     final text = (raw ?? '').trim();
     if (text.isEmpty) return null;
     final br = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
+    final iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(text);
+    final int day, month, year;
     if (br != null) {
-      return DateTime(
-        int.parse(br.group(3)!),
-        int.parse(br.group(2)!),
-        int.parse(br.group(1)!),
-      );
+      day = int.parse(br.group(1)!);
+      month = int.parse(br.group(2)!);
+      year = int.parse(br.group(3)!);
+    } else if (iso != null) {
+      year = int.parse(iso.group(1)!);
+      month = int.parse(iso.group(2)!);
+      day = int.parse(iso.group(3)!);
+    } else {
+      return null;
     }
-    return DateTime.tryParse(text);
+    final date = DateTime(year, month, day);
+    return date.year == year && date.month == month && date.day == day
+        ? date
+        : null;
   }
 
   /// Internal status codes -> pt-BR labels for display. Unknown codes
@@ -731,6 +741,33 @@ Router createSduiRouter({
     return rows.isEmpty ? null : '${rows.first['name']}';
   }
 
+  /// Opções de seletor fechado a partir de uma tabela nomeada
+  /// (instituições/campi): valor é o nome (o que o formulário já
+  /// mandava e resolveNamedId aceita), rótulo nome + código.
+  List<Map<String, Object>> namedOptions(String table) {
+    return screenRows('SELECT code, name FROM $table ORDER BY name LIMIT 500')
+        .map(
+          (row) => <String, Object>{
+            'value': '${row['name']}',
+            'label': '${row['name']} (${row['code']})',
+          },
+        )
+        .toList();
+  }
+
+  /// Opções de função a partir do banco, funções criadas pelo
+  /// admin incluídas: valor é o código, rótulo é o nome.
+  List<Map<String, Object>> roleOptions() {
+    return screenRows('SELECT code, name FROM roles ORDER BY name LIMIT 500')
+        .map(
+          (row) => <String, Object>{
+            'value': '${row['code']}',
+            'label': '${row['name']}',
+          },
+        )
+        .toList();
+  }
+
   Map<String, Object> listData(List<Map<String, Object>> items) =>
       <String, Object>{
         'state': items.isEmpty ? 'empty' : 'ready',
@@ -747,26 +784,26 @@ Router createSduiRouter({
   /// Ouvir/Baixar em ENVIADO/PROCESSANDO/FALHA gera erro ou
   /// arquivo fingindo versão pronta.
   bool materialContentReady(String status) => !const {
-        'ENVIADO',
-        'AGUARDANDO_PROCESSAMENTO',
-        'PROCESSANDO',
-        'FALHA_PROCESSAMENTO',
-      }.contains(status);
+    'ENVIADO',
+    'AGUARDANDO_PROCESSAMENTO',
+    'PROCESSANDO',
+    'FALHA_PROCESSAMENTO',
+  }.contains(status);
 
   String materialStatusMessage(String status) => switch (status) {
-        'FALHA_PROCESSAMENTO' =>
-          'O processamento deste material falhou. '
-              'Ouvir e baixar ficam disponíveis após novo envio '
-              'ou correção pela equipe.',
-        'ENVIADO' || 'AGUARDANDO_PROCESSAMENTO' || 'PROCESSANDO' =>
-          'Este material ainda está sendo processado. '
-              'Ouvir e baixar ficam disponíveis quando o '
-              'processamento terminar.',
-        _ =>
-          'O download deste material não está disponível para a '
-              'sua conta. Se você acha que isso é um erro, fale '
-              'com a administração.',
-      };
+    'FALHA_PROCESSAMENTO' =>
+      'O processamento deste material falhou. '
+          'Ouvir e baixar ficam disponíveis após novo envio '
+          'ou correção pela equipe.',
+    'ENVIADO' || 'AGUARDANDO_PROCESSAMENTO' || 'PROCESSANDO' =>
+      'Este material ainda está sendo processado. '
+          'Ouvir e baixar ficam disponíveis quando o '
+          'processamento terminar.',
+    _ =>
+      'O download deste material não está disponível para a '
+          'sua conta. Se você acha que isso é um erro, fale '
+          'com a administração.',
+  };
 
   List<Map<String, Object>> materialDownloadOptions(
     Material material,
@@ -969,8 +1006,9 @@ Router createSduiRouter({
                 'metaLabel': 'Status: ${statusLabelPt(m.currentStatus)}',
                 'openLabel': 'Abrir ${m.title}',
                 'listenLabel': 'Ouvir ${m.title}',
-                'listenState':
-                    materialContentReady(m.currentStatus) ? 'ready' : 'none',
+                'listenState': materialContentReady(m.currentStatus)
+                    ? 'ready'
+                    : 'none',
                 'requestLabel': 'Solicitar acessibilidade para ${m.title}',
                 'downloadState': preferred == null ? 'none' : 'ready',
                 'downloadLabel': preferred == null
@@ -1053,8 +1091,9 @@ Router createSduiRouter({
             'description': material.description ?? '',
             'downloadOptions': downloadOptions,
             'downloadState': downloadOptions.isEmpty ? 'none' : 'ready',
-            'listenState':
-                materialContentReady(material.currentStatus) ? 'ready' : 'none',
+            'listenState': materialContentReady(material.currentStatus)
+                ? 'ready'
+                : 'none',
             'statusMessage': materialStatusMessage(material.currentStatus),
             'canRequestState': identity.user.can('solicitacoes.criar')
                 ? 'ready'
@@ -1616,35 +1655,45 @@ Router createSduiRouter({
               action: 'none',
             );
           }
-          final target = screenRows('SELECT id FROM users WHERE id = ?', [
-            targetUserId,
-          ]);
+          final target = screenRows(
+            'SELECT id, name, email FROM users WHERE id = ?',
+            [targetUserId],
+          );
           if (target.isEmpty) {
             return screenError('Usuário não encontrado.', action: 'none');
           }
+          final targetName = '${target.first['name']}';
+          final targetEmail = '${target.first['email']}';
           final items =
               screenRows(
-                    'SELECT r.code FROM user_roles ur '
-                    'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
-                    'ORDER BY r.code',
-                    [targetUserId],
-                  )
-                  .map((row) => '${row['code']}')
-                  .map(
-                    (code) => <String, Object>{
-                      'name': statusLabelPt(code),
-                      'subtitle': 'Código: $code',
-                      'removeLabel': 'Remover ${statusLabelPt(code)}',
-                      'removeEndpoint':
-                          '/api/v1/admin/user-roles/remove'
-                          '?targetUserId=$targetUserId&roleCode=$code',
-                    },
-                  )
-                  .toList();
+                'SELECT r.code, r.name FROM user_roles ur '
+                'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
+                'ORDER BY r.name',
+                [targetUserId],
+              ).map((row) {
+                final code = '${row['code']}';
+                final roleName = '${row['name']}';
+                return <String, Object>{
+                  'name': roleName,
+                  'userName': targetName,
+                  'subtitle': 'Função de $targetName - código: $code',
+                  'removeLabel': 'Remover $roleName de $targetName',
+                  'removeEndpoint':
+                      '/api/v1/admin/user-roles/remove'
+                      '?targetUserId=$targetUserId&roleCode=$code',
+                };
+              }).toList();
           return <String, Object>{
             'state': 'ready',
             'listState': items.isEmpty ? 'empty' : 'ready',
             'items': items,
+            'targetUserName': targetName,
+            'targetUserHeading': 'Funções de $targetName',
+            'targetUserLabel': 'Usuário: $targetName ($targetEmail)',
+            'emptyRolesLabel': '$targetName não possui funções atribuídas.',
+            'addRoleHeading': 'Adicionar função a $targetName',
+            'addRoleLabel': 'Adicionar a função selecionada a $targetName',
+            'roleOptions': roleOptions(),
             'form': <String, Object>{
               'targetUserId': targetUserId.toString(),
               'roleCode': '',
@@ -1756,11 +1805,11 @@ Router createSduiRouter({
           final id = int.tryParse(query['id'] ?? '');
           if (id == null) {
             final preset = namedValue('institutions', query['institutionId']);
-            return preset == null
-                ? const <String, Object>{}
-                : <String, Object>{
-                    'form': <String, Object>{'institutionName': preset},
-                  };
+            return <String, Object>{
+              'institutionOptions': namedOptions('institutions'),
+              if (preset != null)
+                'form': <String, Object>{'institutionName': preset},
+            };
           }
           final rows = screenRows('SELECT * FROM campuses WHERE id = ?', [id]);
           if (rows.isEmpty) {
@@ -1769,6 +1818,7 @@ Router createSduiRouter({
           final campus = rows.first;
           return <String, Object>{
             'state': 'ready',
+            'institutionOptions': namedOptions('institutions'),
             'form': <String, Object>{
               'institutionId': '${campus['institution_id']}',
               'institutionName':
@@ -1786,11 +1836,11 @@ Router createSduiRouter({
           final id = int.tryParse(query['id'] ?? '');
           if (id == null) {
             final preset = namedValue('campuses', query['campusId']);
-            return preset == null
-                ? const <String, Object>{}
-                : <String, Object>{
-                    'form': <String, Object>{'campusName': preset},
-                  };
+            return <String, Object>{
+              'campusOptions': namedOptions('campuses'),
+              if (preset != null)
+                'form': <String, Object>{'campusName': preset},
+            };
           }
           final rows = screenRows('SELECT * FROM departments WHERE id = ?', [
             id,
@@ -1801,6 +1851,7 @@ Router createSduiRouter({
           final department = rows.first;
           return <String, Object>{
             'state': 'ready',
+            'campusOptions': namedOptions('campuses'),
             'form': <String, Object>{
               'campusId': '${department['campus_id']}',
               'campusName':
@@ -1816,11 +1867,11 @@ Router createSduiRouter({
           final id = int.tryParse(query['id'] ?? '');
           if (id == null) {
             final preset = namedValue('institutions', query['institutionId']);
-            return preset == null
-                ? const <String, Object>{}
-                : <String, Object>{
-                    'form': <String, Object>{'institutionName': preset},
-                  };
+            return <String, Object>{
+              'institutionOptions': namedOptions('institutions'),
+              if (preset != null)
+                'form': <String, Object>{'institutionName': preset},
+            };
           }
           final period = academic.findPeriodById(id);
           if (period == null) {
@@ -1831,6 +1882,7 @@ Router createSduiRouter({
           }
           return <String, Object>{
             'state': 'ready',
+            'institutionOptions': namedOptions('institutions'),
             'form': <String, Object>{
               'institutionId': period.institutionId.toString(),
               'institutionName':
@@ -1867,7 +1919,9 @@ Router createSduiRouter({
           ]);
           if (denied != null) return denied;
           final id = int.tryParse(query['id'] ?? '');
-          if (id == null) return const <String, Object>{};
+          if (id == null) {
+            return <String, Object>{'roleOptions': roleOptions()};
+          }
           final rows = screenRows(
             'SELECT id, name, email, status FROM users WHERE id = ?',
             [id],
@@ -1877,13 +1931,14 @@ Router createSduiRouter({
           }
           final user = rows.first;
           final roleCodes = screenRows(
-            'SELECT r.name FROM user_roles ur '
+            'SELECT r.code FROM user_roles ur '
             'JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? '
             'ORDER BY r.name',
             [id],
-          ).map((row) => '${row['name']}').join(', ');
+          ).map((row) => '${row['code']}').join(', ');
           return <String, Object>{
             'state': 'ready',
+            'roleOptions': roleOptions(),
             'form': <String, Object>{
               'name': '${user['name']}',
               'email': '${user['email']}',
@@ -3411,6 +3466,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (startDate == null || endDate == null) {
       return _jsonResponse(400, <String, dynamic>{
         'error': 'Informe as datas no formato dia/mês/ano.',
+      });
+    }
+    if (endDate.isBefore(startDate)) {
+      return _jsonResponse(400, <String, dynamic>{
+        'error':
+            'A data de término é anterior à data de início. '
+            'Corrija a data de término.',
       });
     }
     final id = academic.createPeriod(
@@ -6097,14 +6159,43 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
+    // Mesma validação de datas do POST: data presente mas
+    // inexistente/malformada é recusada (antes virava null e a
+    // edição "salvava" mantendo a data antiga em silêncio), e
+    // término antes do início também — comparando com as datas
+    // já salvas quando só uma das duas vem na edição.
+    final startRaw = _stringValue(data, 'startDate');
+    final endRaw = _stringValue(data, 'endDate');
+    final startDate = parseBrDate(startRaw);
+    final endDate = parseBrDate(endRaw);
+    if ((startRaw != null && startRaw.trim().isNotEmpty && startDate == null) ||
+        (endRaw != null && endRaw.trim().isNotEmpty && endDate == null)) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'Informe as datas no formato dia/mês/ano.',
+      });
+    }
+    final current = academic.findPeriodById(periodId);
+    final effectiveStart = startDate ?? current?.startDate;
+    final effectiveEnd = endDate ?? current?.endDate;
+    if (effectiveStart != null &&
+        effectiveEnd != null &&
+        effectiveEnd.isBefore(effectiveStart)) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error':
+            'A data de término é anterior à data de início. '
+            'Corrija a data de término.',
+      });
+    }
     academic.updatePeriod(
       periodId,
       institutionId:
           resolveNamedId('institutions', data['institutionName']) ??
           _intValue(data, 'institutionId'),
       code: _stringValue(data, 'code'),
-      startDate: parseBrDate(_stringValue(data, 'startDate')),
-      endDate: parseBrDate(_stringValue(data, 'endDate')),
+      startDate: startDate,
+      endDate: endDate,
       isActive: data['isActive'] as bool?,
     );
     return _jsonResponse(200, {'success': true});

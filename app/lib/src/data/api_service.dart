@@ -380,7 +380,14 @@ class ApiService {
     final response = await _httpClient.get(uri, headers: await _authHeaders());
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
-      throw Exception(data['message'] ?? 'Erro ao carregar disciplinas');
+      // ApiException com a mensagem do servidor: o cliente mostra a
+      // mensagem amigável, nunca "Exception: ..." cru na tela.
+      throw ApiException(
+        data['message']?.toString() ??
+            'Não foi possível carregar suas disciplinas. '
+                'Verifique sua conexão e tente novamente.',
+        response.statusCode,
+      );
     }
     return (data['subjects'] as List<dynamic>? ?? const [])
         .cast<Map<String, dynamic>>();
@@ -411,13 +418,13 @@ class ApiService {
     final streamed = await _httpClient.send(request);
     final body = await streamed.stream.bytesToString();
     if (streamed.statusCode != 201) {
-      var message = 'Erro ao enviar material';
+      var message = 'Não foi possível enviar o material. Tente novamente.';
       try {
         message =
             (jsonDecode(body) as Map<String, dynamic>)['message'] as String? ??
             message;
       } catch (_) {}
-      throw Exception(message);
+      throw ApiException(message, streamed.statusCode);
     }
   }
 

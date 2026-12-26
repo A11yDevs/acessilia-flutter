@@ -696,17 +696,21 @@ widget root = AccessibleButton(
 );
 ''');
 
-      // Rótulo não some durante o loading (nunca só spinner).
+      // Rótulo não some durante o loading (nunca só spinner) e o
+      // estado carregando/desabilitado é anunciado NO PRÓPRIO
+      // botão: hint + liveRegion no nó dele, uma vez só.
       final node = _singleAnnouncement(tester, 'Entrar');
       expect(node.flagsCollection.isButton, isTrue);
       expect(node.flagsCollection.isEnabled, ui.Tristate.isFalse);
-      expect(_announcementCount(tester, 'Carregando'), greaterThanOrEqualTo(1));
+      expect(node.hint, contains('Carregando, aguarde'));
+      expect(node.flagsCollection.isLiveRegion, isTrue);
+      expect(_announcementCount(tester, 'Carregando'), 1);
 
+      // Spinner é decorativo: sem nó "Carregando" solto ao lado.
       final indicator = tester.widget<CircularProgressIndicator>(
         find.byType(CircularProgressIndicator),
       );
-      expect(indicator.semanticsLabel, isNotNull);
-      expect(indicator.semanticsLabel, contains('Carregando'));
+      expect(indicator.semanticsLabel, isNull);
 
       await tester.tap(find.byType(ElevatedButton), warnIfMissed: false);
       await tester.pump();

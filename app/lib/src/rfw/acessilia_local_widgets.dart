@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:rfw/rfw.dart';
 
@@ -40,10 +41,25 @@ BorderSide visibleFocusBorder(BuildContext context) {
 ButtonStyle accessibleButtonStyle(
   BuildContext context, {
   Size minimumSize = const Size(88, 48),
+
+  /// Botão em andamento (aria-disabled focável): aparência
+  /// atenuada de desabilitado, mas o controle continua focável e
+  /// o rótulo legível — quem anuncia o estado é a semântica.
+  bool muted = false,
 }) {
   final scheme = Theme.of(context).colorScheme;
   return ButtonStyle(
     minimumSize: WidgetStatePropertyAll<Size>(minimumSize),
+    backgroundColor: muted
+        ? WidgetStatePropertyAll<Color>(
+            scheme.onSurface.withValues(alpha: 0.12),
+          )
+        : null,
+    foregroundColor: muted
+        ? WidgetStatePropertyAll<Color>(
+            scheme.onSurface.withValues(alpha: 0.62),
+          )
+        : null,
     padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
       EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     ),
@@ -116,8 +132,13 @@ class _VisibleFocusOutlineState extends State<VisibleFocusOutline> {
 /// inverso, a ação semântica de foco (`onFocus`, leitor de tela
 /// pousando no nó) pede o foco de teclado ao controle, para
 /// Enter/Espaço agirem no mesmo elemento que o leitor anunciou.
-class _FocusLinkedControl extends StatefulWidget {
-  const _FocusLinkedControl({
+/// Controle nomeado com foco religado (ver comentário da classe):
+/// público para os botões nativos do cliente (arquivo/enviar do
+/// upload) anunciarem nome, estado e erro num nó só, sem o Tab
+/// pousar em silêncio no controle excluído da semântica.
+class AcessiliaFocusLinkedControl extends StatefulWidget {
+  const AcessiliaFocusLinkedControl({
+    super.key,
     required this.label,
     required this.hint,
     required this.headingLevel,
@@ -126,6 +147,10 @@ class _FocusLinkedControl extends StatefulWidget {
     required this.selected,
     required this.onTap,
     required this.buildControl,
+    this.isRequired,
+    this.validationResult,
+    this.focusNode,
+    this.focusableWhenDisabled = false,
   });
 
   final String label;
@@ -141,12 +166,31 @@ class _FocusLinkedControl extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget Function(FocusNode focusNode) buildControl;
 
+  /// Obrigatório/inválido programáticos no mesmo nó nomeado
+  /// (botão de selecionar arquivo do upload).
+  final bool? isRequired;
+  final ui.SemanticsValidationResult? validationResult;
+
+  /// Nó de foco externo opcional (a página foca o botão ao
+  /// apontar o erro); sem ele, o controle cria o próprio.
+  final FocusNode? focusNode;
+
+  /// Padrão aria-disabled: desabilitado TEMPORÁRIO (carregando)
+  /// continua focável — Tab e leitor de tela pousam nele e ouvem
+  /// o estado, e o foco de quem apertou o botão NÃO some durante
+  /// o andamento nem precisa ser restaurado depois. O controle
+  /// interno precisa continuar focável (onPressed de guarda que
+  /// anuncia, nunca null) para o foco de teclado acompanhar.
+  final bool focusableWhenDisabled;
+
   @override
-  State<_FocusLinkedControl> createState() => _FocusLinkedControlState();
+  State<AcessiliaFocusLinkedControl> createState() =>
+      _FocusLinkedControlState();
 }
 
-class _FocusLinkedControlState extends State<_FocusLinkedControl> {
-  final FocusNode _focusNode = FocusNode();
+class _FocusLinkedControlState extends State<AcessiliaFocusLinkedControl> {
+  late final FocusNode _focusNode = widget.focusNode ?? FocusNode();
+  bool get _ownsFocusNode => widget.focusNode == null;
   bool _focused = false;
 
   @override
@@ -163,7 +207,7 @@ class _FocusLinkedControlState extends State<_FocusLinkedControl> {
   @override
   void dispose() {
     _focusNode.removeListener(_syncFocused);
-    _focusNode.dispose();
+    if (_ownsFocusNode) _focusNode.dispose();
     super.dispose();
   }
 
@@ -176,18 +220,64 @@ class _FocusLinkedControlState extends State<_FocusLinkedControl> {
       button: true,
       label: widget.label,
       hint: widget.hint,
+      isRequired: widget.isRequired,
+      validationResult:
+          widget.validationResult ?? ui.SemanticsValidationResult.none,
       liveRegion: widget.liveRegion,
       enabled: widget.enabled,
       selected: widget.selected,
-      // Desabilitado não é parada de Tab nem de leitor: sem
-      // focusable/focused, como o controle interno desabilitado.
-      focusable: widget.enabled,
-      focused: widget.enabled ? _focused : null,
+      // Desabilitado permanente não é parada de Tab nem de leitor.
+      // Desabilitado temporário (carregando, aria-disabled) É:
+      // focusable/focused acompanham o foco de teclado para o
+      // leitor anunciar nome + estado onde a pessoa já estava.
+      focusable: widget.enabled || widget.focusableWhenDisabled,
+      focused: widget.enabled || widget.focusableWhenDisabled ? _focused : null,
       onTap: widget.onTap,
-      onFocus: widget.enabled ? _focusNode.requestFocus : null,
+      onFocus: widget.enabled || widget.focusableWhenDisabled
+          ? _focusNode.requestFocus
+          : null,
       child: ExcludeSemantics(child: widget.buildControl(_focusNode)),
     );
   }
+}
+
+/// Ações em andamento na página, por chave (`busyKey` do botão e
+/// do evento dele — endpoint/URL que identifica AQUELE botão).
+///
+/// O estado de andamento da tela (`data.isSubmitting` etc.) é por
+/// TIPO de ação: sem a chave, apertar "Baixar" num item marcava
+/// TODOS os botões de download da lista como carregando. Com a
+/// chave, só o botão apertado anuncia carregando; os outros do
+/// mesmo tipo ficam desabilitados focáveis aguardando.
+class AcessiliaBusyScope extends InheritedWidget {
+  const AcessiliaBusyScope({
+    super.key,
+    required this.busyKeys,
+    required super.child,
+  });
+
+  final Set<String> busyKeys;
+
+  static AcessiliaBusyScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AcessiliaBusyScope>();
+  }
+
+  @override
+  bool updateShouldNotify(AcessiliaBusyScope oldWidget) {
+    return busyKeys.length != oldWidget.busyKeys.length ||
+        !busyKeys.containsAll(oldWidget.busyKeys);
+  }
+}
+
+/// Anuncia ao leitor de tela a partir de um widget local (guarda
+/// de botão em andamento apertado de novo: nunca silêncio).
+void announceToScreenReader(BuildContext context, String message) {
+  if (!MediaQuery.supportsAnnounceOf(context)) return;
+  SemanticsService.sendAnnouncement(
+    View.of(context),
+    message,
+    Directionality.of(context),
+  );
 }
 
 /// Número RFW (int ou double) no caminho [key]; null se ausente ou de
@@ -298,6 +388,17 @@ class AcessiliaFormFieldRegistration {
 
   /// Valida o valor atual do campo; retorna a mensagem de erro ou null.
   String? Function() validate;
+
+  /// Mostra o erro atual junto do campo (hint + inválido +
+  /// texto visível). A página chama no submit para TODOS os
+  /// campos inválidos — inclusive os que não são FormField
+  /// (grupo de caixas), cujo erro não aparecia no envio.
+  void Function()? showError;
+
+  /// Erro de conjunto apontado pela página neste campo (ex.:
+  /// término anterior ao início mora no campo de término, com
+  /// hint + inválido, não só numa mensagem solta). Null limpa.
+  void Function(String? error)? setExternalError;
 }
 
 /// Conjunto dos campos de formulário da tela atual, em ordem de montagem
@@ -330,14 +431,27 @@ class AcessiliaFormRegistry {
   /// Move o foco para o primeiro campo cujo rótulo contém [needle]
   /// (ex.: "senha" após falha de login). Retorna se encontrou.
   bool focusFieldContaining(String needle) {
+    final field = fieldContaining(needle);
+    if (field == null) return false;
+    field.focusNode.requestFocus();
+    return true;
+  }
+
+  /// Primeiro campo cujo rótulo contém [needle], ou null.
+  AcessiliaFormFieldRegistration? fieldContaining(String needle) {
     final target = needle.toLowerCase();
     for (final field in _fields) {
-      if (field.label.toLowerCase().contains(target)) {
-        field.focusNode.requestFocus();
-        return true;
-      }
+      if (field.label.toLowerCase().contains(target)) return field;
     }
-    return false;
+    return null;
+  }
+
+  /// Limpa erros de conjunto de todos os campos (a pessoa mexeu
+  /// numa das datas: o erro antigo não vale mais até revalidar).
+  void clearExternalErrors() {
+    for (final field in _fields) {
+      field.setExternalError?.call(null);
+    }
   }
 
   /// Foco no campo de senha (por tipo, com o rótulo como reserva):
@@ -856,7 +970,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         // interno religado nele — ver _FocusLinkedControl. Antes o
         // Semantics rotulado excluía o tile e o Tab pousava no tile
         // sem o nó nomeado ganhar isFocused: silêncio no leitor.
-        return _FocusLinkedControl(
+        return AcessiliaFocusLinkedControl(
           label: label,
           hint: hint,
           headingLevel: headingLevel > 0 ? headingLevel : null,
@@ -1027,6 +1141,50 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
         suffixIcon: source.optionalChild(<Object>['suffixIcon']),
       );
     },
+
+    // Seletor de valor fechado (função, status, UF, formato,
+    // instituição/campus vindos do servidor): lista de opções em vez
+    // de texto livre digitado de memória, que só falhava no servidor.
+    // `options`: lista de mapas value/label (ou de textos, quando
+    // valor e rótulo são o mesmo). O valor emitido é sempre o `value`
+    // da opção escolhida; o valor inicial casa por value OU label,
+    // sem diferenciar maiúsculas (telas antigas mandavam o nome).
+    'AccessibleSelectField': (BuildContext context, DataSource source) {
+      return _AccessibleSelectField(
+        label: source.v<String>(<Object>['label']) ?? '',
+        hint: source.v<String>(<Object>['hint']),
+        helperText: source.v<String>(<Object>['helperText']),
+        initialValue: source.v<String>(<Object>['initialValue']) ?? '',
+        options: _selectOptionsFromSource(source),
+        required: source.v<bool>(<Object>['required']) ?? false,
+        enabled: source.v<bool>(<Object>['enabled']) ?? true,
+        onChanged: source.handler(
+          <Object>['onChanged'],
+          (HandlerTrigger trigger) =>
+              (String value) => trigger(<String, Object>{'value': value}),
+        ),
+      );
+    },
+    // Seletor múltiplo de valores fechados (funções do usuário):
+    // uma caixa de seleção por opção, estado marcado anunciado em
+    // cada uma. O valor inicial e o emitido são os `value`s
+    // separados por vírgula — o mesmo formato que o formulário de
+    // texto livre já mandava, sem mudar o contrato com o servidor.
+    'AccessibleMultiSelectField': (BuildContext context, DataSource source) {
+      return _AccessibleMultiSelectField(
+        label: source.v<String>(<Object>['label']) ?? '',
+        helperText: source.v<String>(<Object>['helperText']),
+        initialValue: source.v<String>(<Object>['initialValue']) ?? '',
+        options: _selectOptionsFromSource(source),
+        required: source.v<bool>(<Object>['required']) ?? false,
+        enabled: source.v<bool>(<Object>['enabled']) ?? true,
+        onChanged: source.handler(
+          <Object>['onChanged'],
+          (HandlerTrigger trigger) =>
+              (String value) => trigger(<String, Object>{'value': value}),
+        ),
+      );
+    },
     // Interruptor: UM nó semântico com título, subtítulo, estado
     // ligado/desligado e ação de toque. O SwitchListTile sozinho
     // deixava dois nós (o tile rotulado e o Switch sem nome, porque o
@@ -1106,22 +1264,40 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       final enabled = source.v<bool>(<Object>['enabled']) ?? true;
       final variant = source.v<String>(<Object>['variant']) ?? 'elevated';
       final icon = source.optionalChild(<Object>['icon']);
-      final isLoading = source.v<bool>(<Object>['isLoading']) ?? false;
+      final isLoadingArg = source.v<bool>(<Object>['isLoading']) ?? false;
       final headingLevel = (source.v<int>(<Object>['headingLevel']) ?? 0).clamp(
         0,
         6,
       );
+      // Carregando é DESTE botão, não de todos do mesmo tipo: a
+      // tela manda `busyKey` (endpoint/URL) no botão e no evento,
+      // e a página publica as chaves em andamento no escopo. Sem
+      // chave (tela antiga em cache) ou sem chave no escopo (ação
+      // disparada sem botão, ex.: Enter no login), vale o estado
+      // por tipo, como antes.
+      final busyKey = source.v<String>(<Object>['busyKey']);
+      final busyKeys =
+          AcessiliaBusyScope.maybeOf(context)?.busyKeys ?? const <String>{};
+      final isLoading =
+          isLoadingArg &&
+          (busyKey == null || busyKeys.isEmpty || busyKeys.contains(busyKey));
+      // Outro botão do mesmo tipo está em andamento: este aguarda
+      // desabilitado (focável), sem fingir que também carrega.
+      final waitingOther = isLoadingArg && !isLoading;
 
       final Widget buttonChild = Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (isLoading) ...<Widget>[
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                semanticsLabel: 'Carregando',
+            // Spinner decorativo: quem anuncia "carregando" é o
+            // próprio botão (hint + liveRegion abaixo), uma vez só.
+            // Com semanticsLabel aqui sobrava um segundo nó
+            // "Carregando" solto, sem dizer de qual botão.
+            const ExcludeSemantics(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
             const SizedBox(width: 8),
@@ -1136,41 +1312,72 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
         ],
       );
 
-      final VoidCallback? action = enabled && !isLoading ? onPressed : null;
+      final VoidCallback? action = enabled && !isLoadingArg ? onPressed : null;
+      // Em andamento o botão é aria-disabled FOCÁVEL: o controle
+      // interno recebe uma guarda que anuncia (nunca null, que
+      // tiraria o foco de quem acabou de apertar o botão e o
+      // jogaria para o começo da tela). A semântica diz
+      // desabilitado + carregando; Enter/Espaço só reanuncia.
+      final VoidCallback? controlAction =
+          action ??
+          (enabled && isLoadingArg
+              ? () => announceToScreenReader(
+                  context,
+                  isLoading
+                      ? 'Carregando, aguarde. Esta ação já está '
+                            'em andamento.'
+                      : 'Aguarde a ação em andamento terminar '
+                            'para usar este botão.',
+                )
+              : null);
+      final muted = enabled && isLoadingArg;
       Widget buildButton(FocusNode? focusNode) => switch (variant) {
         'outlined' => OutlinedButton(
           focusNode: focusNode,
-          onPressed: action,
-          style: accessibleButtonStyle(context),
+          onPressed: controlAction,
+          style: accessibleButtonStyle(context, muted: muted),
           child: buttonChild,
         ),
         'text' => TextButton(
           focusNode: focusNode,
-          onPressed: action,
+          onPressed: controlAction,
           style: accessibleButtonStyle(
             context,
             minimumSize: const Size(64, 48),
+            muted: muted,
           ),
           child: buttonChild,
         ),
         _ => ElevatedButton(
           focusNode: focusNode,
-          onPressed: action,
-          style: accessibleButtonStyle(context),
+          onPressed: controlAction,
+          style: accessibleButtonStyle(context, muted: muted),
           child: buttonChild,
         ),
       };
+      final busyHint = isLoading
+          ? 'Carregando, aguarde'
+          : waitingOther
+          ? 'Aguarde a ação em andamento terminar'
+          : hint;
 
-      if (headingLevel > 0 && label.isNotEmpty) {
-        // UM nó semântico nomeado (cabeçalho+botão) com o foco de
-        // teclado do botão interno religado nele: ver
-        // _FocusLinkedControl. Sem religar, o Tab pousava no botão
-        // excluído da semântica e o leitor ficava silencioso.
-        return _FocusLinkedControl(
+      if (label.isNotEmpty) {
+        // UM nó semântico nomeado (botão, e cabeçalho quando
+        // headingLevel > 0) com o foco de teclado do botão interno
+        // religado nele: ver AcessiliaFocusLinkedControl. Sem
+        // religar, o Tab pousava no botão excluído da semântica e o
+        // leitor ficava silencioso; e um Semantics(hint:) solto em
+        // volta do botão perdia o hint na transição para
+        // carregando/desabilitado — o estado tem de morar no
+        // próprio nó do botão.
+        return AcessiliaFocusLinkedControl(
           label: label,
-          hint: isLoading ? 'Carregando, aguarde' : hint,
-          headingLevel: headingLevel,
+          hint: busyHint,
+          headingLevel: headingLevel > 0 ? headingLevel : null,
           enabled: action != null,
+          // Foco preservado durante o andamento (aria-disabled):
+          // quem apertou continua no botão, ouvindo o estado.
+          focusableWhenDisabled: enabled && isLoadingArg,
           liveRegion: isLoading,
           selected: null,
           onTap: action,
@@ -1178,11 +1385,11 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
         );
       }
       final Widget button = buildButton(null);
-      // O botão já anuncia o próprio rótulo; só acrescentamos dica/estado de
-      // carregamento quando existem, sem duplicar o nome.
-      if (hint == null && !isLoading) return button;
+      if (hint == null && !isLoadingArg) return button;
       return Semantics(
-        hint: isLoading ? 'Carregando, aguarde' : hint,
+        enabled: action != null,
+        focusable: enabled && isLoadingArg ? true : null,
+        hint: busyHint,
         liveRegion: isLoading,
         child: button,
       );
@@ -1269,6 +1476,11 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
   /// NÃO é anunciado como inválido: aria-invalid só com erro visível.
   bool _errorVisible = false;
 
+  /// Erro de conjunto apontado pela página neste campo (ex.:
+  /// término anterior ao início): mora aqui como hint +
+  /// inválido + texto visível, e some quando a pessoa edita.
+  String? _externalError;
+
   /// Senha visível a pedido da pessoa ("Mostrar senha", como na web).
   /// Começa oculta; alternar não muda o valor nem tira o foco do campo.
   bool _passwordVisible = false;
@@ -1296,10 +1508,16 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
   bool get _isPhone =>
       widget.kind == 'phone' || widget.label.toLowerCase().contains('telefone');
 
+  bool get _isDate => widget.kind == 'date';
+  bool get _isUrl => widget.kind == 'url';
+  bool get _isInteger => widget.kind == 'integer';
+
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialValue);
+    _controller = TextEditingController(
+      text: _isDate ? _displayDate(widget.initialValue) : widget.initialValue,
+    );
     _registration = AcessiliaFormFieldRegistration(
       label: widget.label,
       focusNode: _focusNode,
@@ -1307,6 +1525,18 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
       isPassword: _isPassword,
       isEmail: _isEmail,
     );
+    _registration.showError = () {
+      if (mounted && !_errorVisible && _validate(_controller.text) != null) {
+        setState(() => _errorVisible = true);
+      }
+    };
+    _registration.setExternalError = (error) {
+      if (!mounted || _externalError == error) return;
+      setState(() {
+        _externalError = error;
+        if (error != null) _errorVisible = true;
+      });
+    };
   }
 
   @override
@@ -1328,10 +1558,22 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     _registration.isEmail = _isEmail;
     // Valor inicial que chega depois (formulário de edição pré-preenchido)
     // entra no campo, sem atropelar o que a pessoa está digitando focada.
+    final nextInitial = _isDate
+        ? _displayDate(widget.initialValue)
+        : widget.initialValue;
     if (widget.initialValue != oldWidget.initialValue &&
-        widget.initialValue != _controller.text &&
+        nextInitial != _controller.text &&
         !_focusNode.hasFocus) {
-      _controller.text = widget.initialValue;
+      // Depois do frame: trocar o texto do controlador durante o
+      // build notifica o Form (setState durante build) — era o que
+      // acontecia ao recarregar a tela com o campo editado.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_focusNode.hasFocus &&
+            _controller.text != nextInitial) {
+          _controller.text = nextInitial;
+        }
+      });
     }
   }
 
@@ -1350,6 +1592,18 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
       error = 'Preencha o campo ${widget.label}.';
     } else if (_isEmail && text.isNotEmpty && !_looksLikeEmail(text)) {
       error = 'Informe um e-mail válido, por exemplo nome@instituicao.br.';
+    } else if (_isDate && text.isNotEmpty && _parseDateValue(text) == null) {
+      error =
+          'Informe uma data válida no campo ${widget.label}, '
+          'no formato dia/mês/ano. Ex.: 01/02/2026.';
+    } else if (_isUrl && text.isNotEmpty && !_looksLikeUrl(text)) {
+      error =
+          'Informe um endereço válido no campo ${widget.label}, '
+          'começando com https:// ou http://.';
+    } else if (_isInteger &&
+        text.isNotEmpty &&
+        !RegExp(r'^\d+$').hasMatch(text)) {
+      error = 'Informe só números no campo ${widget.label}.';
     } else if (widget.minLength != null &&
         text.isNotEmpty &&
         text.length < widget.minLength!) {
@@ -1357,7 +1611,9 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
           'O campo ${widget.label} precisa de pelo menos '
           '${widget.minLength} caracteres.';
     } else {
-      error = null;
+      // Sem erro próprio, vale o erro de conjunto da página
+      // (término antes do início), associado a este campo.
+      error = _externalError;
     }
     return error;
   }
@@ -1382,8 +1638,12 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
   void _handleChanged(String value) {
     // Interagiu: a autovalidação passa a mostrar o erro junto do
     // campo, então o estado inválido semântico vale a partir daqui.
-    if (!_errorVisible) {
-      setState(() => _errorVisible = true);
+    // O erro de conjunto antigo cai: a página revalida no envio.
+    if (!_errorVisible || _externalError != null) {
+      setState(() {
+        _errorVisible = true;
+        _externalError = null;
+      });
     }
     widget.onChanged?.call(value);
   }
@@ -1422,6 +1682,31 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     }
   }
 
+  /// Abre o calendário do sistema e escreve a data escolhida no
+  /// campo, no formato dia/mês/ano, emitindo o mesmo fieldChanged
+  /// de uma digitação. O foco volta ao campo ao fechar.
+  Future<void> _pickDate() async {
+    final current = _parseDateValue(_controller.text) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: widget.label,
+      fieldLabelText: widget.label,
+      fieldHintText: 'dia/mês/ano',
+      cancelText: 'Cancelar',
+      confirmText: 'Confirmar data',
+    );
+    if (!mounted) return;
+    if (picked != null) {
+      final text = _formatDateValue(picked);
+      _controller.text = text;
+      _handleChanged(text);
+    }
+    _focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final TextInputType keyboardType;
@@ -1438,7 +1723,13 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     } else if (_isPhone) {
       keyboardType = TextInputType.phone;
       autofillHints = const <String>[AutofillHints.telephoneNumber];
-    } else if (widget.kind == 'number') {
+    } else if (_isDate) {
+      keyboardType = TextInputType.datetime;
+      autofillHints = null;
+    } else if (_isUrl) {
+      keyboardType = TextInputType.url;
+      autofillHints = const <String>[AutofillHints.url];
+    } else if (_isInteger || widget.kind == 'number') {
       keyboardType = TextInputType.number;
       autofillHints = null;
     } else if (widget.maxLines > 1) {
@@ -1559,6 +1850,26 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
                       ),
                     ],
                   )
+                : _isDate
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (widget.suffixIcon != null) widget.suffixIcon!,
+                      // Calendário como alternativa a digitar a data:
+                      // botão nomeado com o campo a que pertence.
+                      IconButton(
+                        tooltip: 'Escolher data no calendário: ${widget.label}',
+                        icon: const ExcludeSemantics(
+                          child: Icon(Icons.calendar_month_outlined),
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: widget.enabled ? _pickDate : null,
+                      ),
+                    ],
+                  )
                 : widget.suffixIcon,
             filled: true,
             fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
@@ -1576,6 +1887,527 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
                       ?.copyWith(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opção de seletor fechado: [value] é o que vai para o servidor,
+/// [label] é o que a pessoa lê/ouve.
+typedef _SelectOption = ({String value, String label});
+
+/// Lê `options` do RFW: lista de mapas value/label ou de textos.
+/// Campo a campo pelo caminho de chaves (leituras compostas disparam a
+/// asserção do RFW e derrubam a tela).
+List<_SelectOption> _selectOptionsFromSource(DataSource source) {
+  final options = <_SelectOption>[];
+  if (!source.isList(<Object>['options'])) return options;
+  for (var i = 0; i < source.length(<Object>['options']); i++) {
+    if (source.isMap(<Object>['options', i])) {
+      final value = source.v<String>(<Object>['options', i, 'value']) ?? '';
+      final label = source.v<String>(<Object>['options', i, 'label']) ?? value;
+      if (value.isNotEmpty) options.add((value: value, label: label));
+    } else {
+      final text = source.v<String>(<Object>['options', i]) ?? '';
+      if (text.isNotEmpty) options.add((value: text, label: text));
+    }
+  }
+  return options;
+}
+
+/// Casa um valor inicial com uma opção por value ou label, sem
+/// diferenciar maiúsculas: telas/rotas antigas mandavam o nome
+/// ("Professor", "Ativo", "html") onde hoje vai o código.
+String? _matchSelectOption(List<_SelectOption> options, String raw) {
+  final text = raw.trim().toLowerCase();
+  if (text.isEmpty) return null;
+  for (final option in options) {
+    if (option.value.toLowerCase() == text ||
+        option.label.toLowerCase() == text) {
+      return option.value;
+    }
+  }
+  return null;
+}
+
+/// Seletor fechado acessível: rótulo visível persistente com
+/// "(obrigatório)" em texto, flag isRequired, erro associado ao
+/// próprio campo (hint + validationResult) e registro no formulário
+/// para a página validar e focar o campo no submit — o mesmo
+/// contrato do campo de texto.
+class _AccessibleSelectField extends StatefulWidget {
+  const _AccessibleSelectField({
+    required this.label,
+    required this.hint,
+    required this.helperText,
+    required this.initialValue,
+    required this.options,
+    required this.required,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String? hint;
+  final String? helperText;
+  final String initialValue;
+  final List<_SelectOption> options;
+  final bool required;
+  final bool enabled;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<_AccessibleSelectField> createState() => _AccessibleSelectFieldState();
+}
+
+class _AccessibleSelectFieldState extends State<_AccessibleSelectField> {
+  final FocusNode _focusNode = FocusNode();
+  final GlobalKey<FormFieldState<String>> _fieldKey =
+      GlobalKey<FormFieldState<String>>();
+  AcessiliaFormRegistry? _registry;
+  late final AcessiliaFormFieldRegistration _registration;
+  String? _value;
+  bool _errorVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = _matchSelectOption(widget.options, widget.initialValue);
+    _registration = AcessiliaFormFieldRegistration(
+      label: widget.label,
+      focusNode: _focusNode,
+      validate: _validate,
+    );
+    _registration.showError = () {
+      if (mounted && !_errorVisible && _validate() != null) {
+        setState(() => _errorVisible = true);
+      }
+    };
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final registry = AcessiliaFormScope.maybeOf(context)?.registry;
+    if (registry != _registry) {
+      _registry?.unregister(_registration);
+      _registry = registry;
+      _registry?.register(_registration);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_AccessibleSelectField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _registration.label = widget.label;
+    // Valor que chega depois (edição pré-preenchida) entra no campo,
+    // sem atropelar uma escolha em andamento com o foco no campo.
+    if (widget.initialValue != oldWidget.initialValue && !_focusNode.hasFocus) {
+      final next = _matchSelectOption(widget.options, widget.initialValue);
+      if (next != _value) {
+        _value = next;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _fieldKey.currentState?.didChange(next);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _registry?.unregister(_registration);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  String? _validate() {
+    if (_value == null || _value!.isEmpty) {
+      return widget.required
+          ? 'Selecione uma opção para o campo ${widget.label}.'
+          : null;
+    }
+    if (_matchSelectOption(widget.options, _value!) == null) {
+      return 'Escolha uma opção válida para o campo ${widget.label}.';
+    }
+    return null;
+  }
+
+  String? _formValidator(String? value) {
+    final error = _validate();
+    if (error != null && !_errorVisible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_errorVisible) {
+          setState(() => _errorVisible = true);
+        }
+      });
+    }
+    return error;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final displayedError = _errorVisible ? _validate() : null;
+    final hasError = displayedError != null;
+    final noOptions = widget.options.isEmpty;
+    // MergeSemantics: sem ele, hint/isRequired/invalid ficavam num
+    // nó separado do botão do seletor e o erro não era associado
+    // ao campo que a pessoa foca.
+    return MergeSemantics(
+      child: Semantics(
+        isRequired: widget.required,
+        hint: hasError ? displayedError : null,
+        validationResult: hasError
+            ? ui.SemanticsValidationResult.invalid
+            : ui.SemanticsValidationResult.none,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: DropdownButtonFormField<String>(
+            key: _fieldKey,
+            initialValue: _value,
+            focusNode: _focusNode,
+            isExpanded: true,
+            // Seta decorativa: o botão do seletor já se anuncia pelo
+            // rótulo + valor; ícone solto seria nó sem nome.
+            icon: const ExcludeSemantics(child: Icon(Icons.arrow_drop_down)),
+            decoration: InputDecoration(
+              labelText: widget.required
+                  ? '${widget.label} (obrigatório)'
+                  : widget.label,
+              hintText: noOptions
+                  ? 'Nenhuma opção disponível'
+                  : (widget.hint ?? 'Selecione uma opção'),
+              helperText: widget.helperText,
+              helperMaxLines: 3,
+              border: const OutlineInputBorder(),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: scheme.primary, width: 3),
+              ),
+              filled: true,
+              fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            ),
+            items: <DropdownMenuItem<String>>[
+              for (final option in widget.options)
+                DropdownMenuItem<String>(
+                  value: option.value,
+                  child: Text(option.label),
+                ),
+            ],
+            onChanged: widget.enabled && !noOptions
+                ? (next) {
+                    setState(() {
+                      _value = next;
+                      _errorVisible = true;
+                    });
+                    widget.onChanged?.call(next ?? '');
+                  }
+                : null,
+            validator: _formValidator,
+            // Erro visual fora da semântica (como no campo de
+            // texto): o erro é anunciado uma vez, como hint do
+            // próprio campo, associado a ele.
+            errorBuilder: (context, errorText) => ExcludeSemantics(
+              child: Text(
+                errorText,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.error),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Seletor múltiplo fechado: uma caixa de seleção por opção, cada
+/// uma com nome e estado marcado próprios. O grupo tem rótulo
+/// visível e o resumo do que está marcado em texto.
+class _AccessibleMultiSelectField extends StatefulWidget {
+  const _AccessibleMultiSelectField({
+    required this.label,
+    required this.helperText,
+    required this.initialValue,
+    required this.options,
+    required this.required,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String? helperText;
+  final String initialValue;
+  final List<_SelectOption> options;
+  final bool required;
+  final bool enabled;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<_AccessibleMultiSelectField> createState() =>
+      _AccessibleMultiSelectFieldState();
+}
+
+class _AccessibleMultiSelectFieldState
+    extends State<_AccessibleMultiSelectField> {
+  List<FocusNode> _optionFocusNodes = <FocusNode>[];
+  int? _focusedOption;
+
+  /// Foco do GRUPO (fieldset): no submit com erro, o foco pousa
+  /// aqui e o leitor anuncia rótulo do grupo + obrigatório +
+  /// erro + inválido num nó só; o Tab seguinte é a primeira
+  /// caixa. Fora da ordem de Tab (skipTraversal): é destino do
+  /// erro e parada do leitor, não parada extra de teclado.
+  final FocusNode _groupFocusNode = FocusNode(debugLabel: 'grupo-multi');
+  bool _groupFocused = false;
+  AcessiliaFormRegistry? _registry;
+  late final AcessiliaFormFieldRegistration _registration;
+  late Set<String> _selected;
+  bool _errorVisible = false;
+
+  Set<String> _parseInitial(String raw) {
+    final selected = <String>{};
+    for (final token in raw.split(',')) {
+      final match = _matchSelectOption(widget.options, token);
+      if (match != null) selected.add(match);
+    }
+    return selected;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = _parseInitial(widget.initialValue);
+    _registration = AcessiliaFormFieldRegistration(
+      label: widget.label,
+      focusNode: _groupFocusNode,
+      validate: _validate,
+    );
+    // O grupo não é FormField: sem isto o erro obrigatório não
+    // aparecia no submit (só depois de marcar/desmarcar).
+    _registration.showError = () {
+      if (mounted && !_errorVisible && _validate() != null) {
+        setState(() => _errorVisible = true);
+      }
+    };
+    _groupFocusNode.addListener(_syncGroupFocused);
+    _optionFocusNodes = <FocusNode>[
+      for (var i = 0; i < widget.options.length; i++) FocusNode(),
+    ];
+    for (var i = 0; i < _optionFocusNodes.length; i++) {
+      final index = i;
+      _optionFocusNodes[i].addListener(() => _syncOptionFocused(index));
+    }
+  }
+
+  void _syncOptionFocused(int index) {
+    if (!mounted) return;
+    final focused = _optionFocusNodes[index].hasFocus ? index : null;
+    if (_focusedOption == focused) return;
+    // Só limpa se era esta caixa; outra já pode ter assumido.
+    if (focused == null && _focusedOption != index) return;
+    setState(() => _focusedOption = focused);
+  }
+
+  void _syncGroupFocused() {
+    if (!mounted || _groupFocused == _groupFocusNode.hasFocus) return;
+    setState(() => _groupFocused = _groupFocusNode.hasFocus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final registry = AcessiliaFormScope.maybeOf(context)?.registry;
+    if (registry != _registry) {
+      _registry?.unregister(_registration);
+      _registry = registry;
+      _registry?.register(_registration);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_AccessibleMultiSelectField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _registration.label = widget.label;
+    // Opções que chegam depois (dados da rota): nós de foco na
+    // mesma quantidade, sem descartar os existentes/focados.
+    while (_optionFocusNodes.length < widget.options.length) {
+      final index = _optionFocusNodes.length;
+      final node = FocusNode();
+      node.addListener(() => _syncOptionFocused(index));
+      _optionFocusNodes.add(node);
+    }
+    if (widget.initialValue != oldWidget.initialValue &&
+        !_optionFocusNodes.any((node) => node.hasFocus)) {
+      _selected = _parseInitial(widget.initialValue);
+    }
+  }
+
+  @override
+  void dispose() {
+    _registry?.unregister(_registration);
+    _groupFocusNode.removeListener(_syncGroupFocused);
+    _groupFocusNode.dispose();
+    for (final node in _optionFocusNodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _validate() {
+    if (widget.required && _selected.isEmpty) {
+      return 'Selecione pelo menos uma opção para o campo '
+          '${widget.label}.';
+    }
+    return null;
+  }
+
+  void _toggle(_SelectOption option, bool? checked) {
+    setState(() {
+      if (checked ?? false) {
+        _selected.add(option.value);
+      } else {
+        _selected.remove(option.value);
+      }
+      _errorVisible = true;
+    });
+    // Ordem das opções da tela, não a ordem em que foram marcadas.
+    final ordered = <String>[
+      for (final o in widget.options)
+        if (_selected.contains(o.value)) o.value,
+    ];
+    widget.onChanged?.call(ordered.join(', '));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final displayedError = _errorVisible ? _validate() : null;
+    final selectedLabels = <String>[
+      for (final option in widget.options)
+        if (_selected.contains(option.value)) option.label,
+    ];
+    return Semantics(
+      // Nó do grupo nomeado: é nele que required/invalid/erro
+      // moram, associados ao conjunto de caixas.
+      container: true,
+      label: widget.required ? '${widget.label} (obrigatório)' : widget.label,
+      isRequired: widget.required,
+      hint: displayedError,
+      validationResult: displayedError != null
+          ? ui.SemanticsValidationResult.invalid
+          : ui.SemanticsValidationResult.none,
+      // Grupo focável (fieldset): destino do foco no erro e
+      // parada do leitor com nome/estado; teclado pula (o Focus
+      // abaixo é skipTraversal) e vai direto às caixas.
+      focusable: true,
+      focused: _groupFocused,
+      onFocus: _groupFocusNode.requestFocus,
+      explicitChildNodes: true,
+      child: Focus(
+        focusNode: _groupFocusNode,
+        skipTraversal: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // Rótulo visível fora da semântica: o nó do grupo já
+            // anuncia o mesmo texto (com required/invalid/erro);
+            // os dois juntos seriam leitura duplicada.
+            ExcludeSemantics(
+              child: Text(
+                widget.required
+                    ? '${widget.label} (obrigatório)'
+                    : widget.label,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (widget.helperText != null) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(widget.helperText!),
+            ],
+            if (widget.options.isEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              const Text('Nenhuma opção disponível.'),
+            ],
+            for (var i = 0; i < widget.options.length; i++)
+              // Um nó por caixa (nome + marcado + toque), como no
+              // AccessibleSwitchTile: o CheckboxListTile sozinho
+              // deixa dois nós, o tile rotulado e a caixa sem nome.
+              Semantics(
+                container: true,
+                label: widget.options[i].label,
+                checked: _selected.contains(widget.options[i].value),
+                enabled: widget.enabled,
+                // Foco de teclado religado no nó da caixa (o tile
+                // interno é excluído): Tab pousa e o leitor anuncia
+                // nome + marcado, em vez de silêncio.
+                focusable: widget.enabled,
+                focused: widget.enabled ? _focusedOption == i : null,
+                onFocus: widget.enabled
+                    ? _optionFocusNodes[i].requestFocus
+                    : null,
+                onTap: widget.enabled
+                    ? () => _toggle(
+                        widget.options[i],
+                        !_selected.contains(widget.options[i].value),
+                      )
+                    : null,
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: CheckboxListTile(
+                      focusNode: _optionFocusNodes[i],
+                      title: Text(widget.options[i].label),
+                      value: _selected.contains(widget.options[i].value),
+                      onChanged: widget.enabled
+                          ? (checked) => _toggle(widget.options[i], checked)
+                          : null,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      dense: false,
+                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
+                        states,
+                      ) {
+                        if (states.contains(WidgetState.focused)) {
+                          return scheme.primary.withValues(alpha: 0.22);
+                        }
+                        return null;
+                      }),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 4),
+            // Resumo visual do que está marcado (não só as caixas).
+            // Fora da semântica: cada caixa já anuncia nome + estado
+            // marcado, e o resumo repetiria grupo e opções na
+            // leitura do leitor de tela.
+            ExcludeSemantics(
+              child: Text(
+                selectedLabels.isEmpty
+                    ? 'Nenhuma opção selecionada em ${widget.label}.'
+                    : 'Selecionado em ${widget.label}: '
+                          '${selectedLabels.join(', ')}.',
+              ),
+            ),
+            if (displayedError != null) ...<Widget>[
+              const SizedBox(height: 4),
+              ExcludeSemantics(
+                child: Text(
+                  displayedError,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.error),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1691,4 +2523,48 @@ bool _looksLikeEmail(String text) {
       at < text.length - 1 &&
       text.indexOf('.', at) > at + 1 &&
       !text.contains(' ');
+}
+
+/// Data digitada/exibida: dia/mês/ano (aceita também ISO, que é como
+/// algumas rotas mandam o valor inicial). Data inexistente
+/// (31/02/2026) é inválida: o DateTime cru rolaria para março.
+DateTime? _parseDateValue(String raw) {
+  final text = raw.trim();
+  final br = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
+  final iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(text);
+  final int day, month, year;
+  if (br != null) {
+    day = int.parse(br.group(1)!);
+    month = int.parse(br.group(2)!);
+    year = int.parse(br.group(3)!);
+  } else if (iso != null) {
+    year = int.parse(iso.group(1)!);
+    month = int.parse(iso.group(2)!);
+    day = int.parse(iso.group(3)!);
+  } else {
+    return null;
+  }
+  final date = DateTime(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    return null;
+  }
+  return date;
+}
+
+String _formatDateValue(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/'
+    '${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+/// Valor inicial de data para exibição: ISO vira dia/mês/ano; o que
+/// não é data fica como veio (a validação aponta o erro).
+String _displayDate(String raw) {
+  final parsed = _parseDateValue(raw);
+  return parsed == null ? raw : _formatDateValue(parsed);
+}
+
+bool _looksLikeUrl(String text) {
+  final uri = Uri.tryParse(text.trim());
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
 }
