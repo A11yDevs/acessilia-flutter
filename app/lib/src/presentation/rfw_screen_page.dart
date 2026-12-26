@@ -694,7 +694,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 );
                 return;
               }
-              if (picked == null || picked!.bytes == null) {
+              if (picked == null) {
                 setDialogState(
                   () => errorText = 'Selecione o arquivo do material.',
                 );
@@ -710,7 +710,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   subjectId: subjectId!,
                   category: category,
                   filename: picked!.name,
-                  bytes: picked!.bytes!,
+                  bytes: await picked!.readAsBytes(),
                   description: descriptionController.text,
                 );
                 if (dialogContext.mounted) {
@@ -788,19 +788,15 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       onPressed: sending
                           ? null
                           : () async {
-                              final result = await FilePicker.platform
-                                  .pickFiles(
+                              final result = await FilePicker.pickFile(
                                     type: FileType.custom,
                                     allowedExtensions: const [
                                       'pdf', 'docx', 'doc', 'pptx', 'ppt',
                                       'txt', 'png', 'jpg', 'jpeg',
                                     ],
-                                    withData: true,
                                   );
-                              if (result != null && result.files.isNotEmpty) {
-                                setDialogState(
-                                  () => picked = result.files.first,
-                                );
+                              if (result != null) {
+                                setDialogState(() => picked = result);
                                 _announce(
                                   'Arquivo selecionado: ${picked!.name}',
                                 );
