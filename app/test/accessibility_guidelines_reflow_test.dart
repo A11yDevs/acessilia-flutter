@@ -19,13 +19,18 @@ import 'support/sdui_test_harness.dart';
 ///   errorAnonymous/empty/listEmpty), mais erro de carga do cliente,
 ///   offline e diálogos (preferências e ajuda de teclado);
 /// - contraste de texto (textContrastGuideline, WCAG) na página
-///   completa de TODAS as telas (ready), nas principais em tema
-///   escuro e alto contraste (claro/escuro), nos diálogos e no
+///   completa de TODAS as telas (ready), em TODAS as 36 também em
+///   tema escuro e alto contraste (claro/escuro) — ETAPA E: era só
+///   nas principais e o item selecionado de accessibility_requests
+///   (primary sobre primaryContainer) escapava —, nos diálogos e no
 ///   erro/offline (o conteúdo de todas as variantes já é medido em
 ///   semantics_sdui_screens_test.dart);
 /// - reflow: viewport estreita 360x640 com texto a 200% sem overflow
 ///   em todas as telas (ready, errorAnonymous, empty e listEmpty) e
 ///   nos diálogos — a viewport alta 1200x5000 do harness mascara corte;
+/// - reflow ETAPA E: 320x568 com texto a 200% rolando até o fim nas
+///   36 telas (ready), e o status/trailing de accessibility_requests
+///   sem espremer o título do item;
 /// - cliente: título da AppBar sem ellipsis a 200%, diálogo de
 ///   preferências devolvendo o foco ao botão que abriu, preferências
 ///   pré-login também em details/form e "Sair da conta" na AppBar de
@@ -35,19 +40,6 @@ import 'support/sdui_test_harness.dart';
 ///   liveRegion. Um aviso = uma fala.
 ///
 /// Se algo reprovar, é a tela/cliente que corrige — não afrouxar.
-
-/// Telas principais para contraste/reflow de erro na página completa
-/// (todas as 36 já entram no H1 e no reflow ready).
-const List<String> _mainScreens = <String>[
-  'home',
-  'dashboard',
-  'login',
-  'materials',
-  'preferences',
-  'courses',
-  'notifications',
-  'admin_users',
-];
 
 /// O foco de teclado está no botão "Preferências de acessibilidade"
 /// (destino obrigatório ao fechar o diálogo de preferências).
@@ -193,35 +185,39 @@ void main() {
       });
     }
 
-    for (final screenId in _mainScreens) {
-      testWidgets('$screenId: escuro e alto contraste (claro/escuro)', (
-        WidgetTester tester,
-      ) async {
-        ensureSemantics(tester);
-        // Tema escuro também: contraste não pode depender do modo.
-        await pumpScreenPage(
-          tester,
-          screenId,
-          theme: acessiliaTestTheme(
-            brightness: Brightness.dark,
-            platform: TargetPlatform.linux,
-          ),
-        );
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        // Alto contraste ligado nas preferências: claro e escuro.
-        for (final brightness in Brightness.values) {
+    // ETAPA E: escuro e alto contraste nas 36 telas, não só nas
+    // principais — item selecionado/status fora das principais
+    // (accessibility_requests) reprovava sem ninguém medir.
+    for (final screen in screens) {
+      testWidgets(
+        '${screen.screenId}: escuro e alto contraste (claro/escuro)',
+        (WidgetTester tester) async {
+          ensureSemantics(tester);
+          // Tema escuro também: contraste não pode depender do modo.
           await pumpScreenPage(
             tester,
-            screenId,
+            screen.screenId,
             theme: acessiliaTestTheme(
-              brightness: brightness,
-              highContrast: true,
+              brightness: Brightness.dark,
               platform: TargetPlatform.linux,
             ),
           );
           await expectLater(tester, meetsGuideline(textContrastGuideline));
-        }
-      });
+          // Alto contraste ligado nas preferências: claro e escuro.
+          for (final brightness in Brightness.values) {
+            await pumpScreenPage(
+              tester,
+              screen.screenId,
+              theme: acessiliaTestTheme(
+                brightness: brightness,
+                highContrast: true,
+                platform: TargetPlatform.linux,
+              ),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+          }
+        },
+      );
     }
   });
 
@@ -305,6 +301,65 @@ void main() {
         });
       }
     }
+  });
+
+  group('reflow 320x568 com texto a 200% (ETAPA E)', () {
+    for (final screen in screens) {
+      testWidgets('${screen.screenId}/ready sem overflow rolando', (
+        WidgetTester tester,
+      ) async {
+        ensureSemantics(tester);
+        await pumpScreenPage(
+          tester,
+          screen.screenId,
+          viewportSize: const Size(320, 568),
+          textScale: 2.0,
+        );
+        await expectNoOverflowScrolling(
+          tester,
+          '${screen.screenId}/ready 320x568@200%',
+        );
+        _expectAppBarTitleNotCut(
+          tester,
+          '${screen.screenId}/ready 320x568@200%',
+        );
+        expectSingleH1(tester, '${screen.screenId}/ready 320x568@200%');
+      });
+    }
+
+    testWidgets('accessibility_requests: status não espreme o título', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      await pumpScreenPage(
+        tester,
+        'accessibility_requests',
+        viewportSize: const Size(320, 568),
+        textScale: 2.0,
+      );
+      // O trailing de status ("Solicitada") a 200% consumia o tile
+      // inteiro; agora desce para baixo do subtítulo e o título do
+      // item fica com a largura útil, sem overflow rolando até o fim
+      // (ações de status inclusas).
+      await tester.scrollUntilVisible(find.text('Solicitada'), 200);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final titleRect = tester.getRect(find.text('Apostila de Física Moderna'));
+      final subtitleRect = tester.getRect(
+        find.text('Solicitado em 05/03/2026'),
+      );
+      final statusRect = tester.getRect(find.text('Solicitada'));
+      expect(
+        titleRect.width,
+        greaterThan(180),
+        reason: 'título espremido pelo status: $titleRect',
+      );
+      expect(statusRect.top, greaterThanOrEqualTo(subtitleRect.bottom - 1));
+      await expectNoOverflowScrolling(
+        tester,
+        'accessibility_requests 320x568@200%',
+      );
+    });
   });
 
   group('anúncio não duplicado (canal + liveRegion)', () {

@@ -1983,52 +1983,74 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
                   )
                 : null,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (leading != null) ...<Widget>[
-                  ExcludeSemantics(child: leading),
-                  const SizedBox(width: 16),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      // Contêineres próprios em cada texto: o card
-                      // ancestral funde a semântica dos filhos num nó
-                      // só, e sem contêiner o cabeçalho anunciaria
-                      // título+subtítulo+trailing juntos.
-                      Semantics(
-                        container: true,
-                        header: true,
-                        headingLevel: headingLevel,
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      if (subtitle != null && subtitle.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Semantics(container: true, child: Text(subtitle)),
-                      ],
-                      if (trailing != null) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Semantics(container: true, child: trailing),
-                      ],
-                      if (selected) ...<Widget>[
-                        const SizedBox(height: 4),
-                        // Selecionado não é só cor/fundo: texto também.
-                        Semantics(
-                          container: true,
-                          child: const Text('Selecionado'),
-                        ),
-                      ],
-                    ],
-                  ),
+            // Selecionado: fundo primaryContainer pede texto/ícone em
+            // onPrimaryContainer. Sem isto o corpo herdava onSurface
+            // sobre esse fundo — em alto contraste escuro, branco
+            // sobre o contêiner claro (ilegível, guideline reprovava).
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                color: selected ? scheme.onPrimaryContainer : null,
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(
+                  color: selected ? scheme.onPrimaryContainer : null,
                 ),
-              ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (leading != null) ...<Widget>[
+                      ExcludeSemantics(child: leading),
+                      const SizedBox(width: 16),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          // Contêineres próprios em cada texto: o card
+                          // ancestral funde a semântica dos filhos num nó
+                          // só, e sem contêiner o cabeçalho anunciaria
+                          // título+subtítulo+trailing juntos.
+                          Semantics(
+                            container: true,
+                            header: true,
+                            headingLevel: headingLevel,
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    // titleMedium traz onSurface explícito:
+                                    // o merge acima não o sobrescreve.
+                                    color: selected
+                                        ? scheme.onPrimaryContainer
+                                        : null,
+                                  ),
+                            ),
+                          ),
+                          if (subtitle != null &&
+                              subtitle.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Semantics(container: true, child: Text(subtitle)),
+                          ],
+                          if (trailing != null) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Semantics(container: true, child: trailing),
+                          ],
+                          if (selected) ...<Widget>[
+                            const SizedBox(height: 4),
+                            // Selecionado não é só cor/fundo: texto também.
+                            Semantics(
+                              container: true,
+                              child: const Text('Selecionado'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -2052,54 +2074,93 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       // o ListTile interno fica fora da semântica e, sem religar, o
       // Tab pousava nele em silêncio para o leitor de tela.
       Widget buildTile(FocusNode? focusNode) {
-        Widget tile = ListTile(
-          focusNode: focusNode,
-          title: Text(title),
-          subtitle: subtitle != null ? Text(subtitle) : null,
-          // Leading é ícone decorativo nas telas do servidor (ex.:
-          // notificações): excluído para não entrar na árvore sem nome.
-          // Trailing NÃO é excluído: o servidor põe ali status/data
-          // reais (matrícula, solicitação, processamento, data da
-          // notificação) e o ListTile funde título+subtítulo+trailing
-          // num nó só — excluir fazia esse texto nunca ser falado.
-          // Ícone decorativo no trailing continua fora: Icon sem
-          // semanticLabel não cria nó; ícone rotulado funde o rótulo,
-          // que é o comportamento certo. Interativo no trailing não é
-          // suportado: fundiria no nó do item.
-          leading: leading == null ? null : ExcludeSemantics(child: leading),
-          trailing: trailing,
-          onTap: enabled ? onTap : null,
-          enabled: enabled,
-          selected: selected,
-          // Estado selecionado não é só cor: o ListTile anuncia "selected"
-          // via semântica e ganha fundo + contorno.
-          selectedTileColor: scheme.primaryContainer,
-          focusColor: scheme.primary.withValues(alpha: 0.18),
-          hoverColor: scheme.primary.withValues(alpha: 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: selected
-                ? BorderSide(color: scheme.primary, width: 2)
-                : BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 8,
-          ),
-          minLeadingWidth: 24,
-          minVerticalPadding: 12,
+        // Reflow (320px com texto a 200%): o trailing de status ao
+        // lado do título consumia o tile inteiro ("Trailing widget
+        // consumes the entire tile width") e espremia o título.
+        // Em largura estreita com texto ampliado o status desce para
+        // baixo do subtítulo — mesmo empilhamento da variante
+        // heading — e o título fica com a largura toda. A semântica
+        // não muda: continua fundido no nó único do item, na ordem
+        // título, subtítulo, status.
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final stackTrailing =
+                trailing != null &&
+                constraints.maxWidth.isFinite &&
+                constraints.maxWidth < 480 &&
+                textScale >= 1.3;
+            Widget tile = ListTile(
+              focusNode: focusNode,
+              title: Text(title),
+              subtitle: stackTrailing
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (subtitle != null && subtitle.isNotEmpty) ...[
+                          Text(subtitle),
+                          const SizedBox(height: 4),
+                        ],
+                        trailing,
+                      ],
+                    )
+                  : subtitle != null
+                  ? Text(subtitle)
+                  : null,
+              // Leading é ícone decorativo nas telas do servidor (ex.:
+              // notificações): excluído para não entrar na árvore sem nome.
+              // Trailing NÃO é excluído: o servidor põe ali status/data
+              // reais (matrícula, solicitação, processamento, data da
+              // notificação) e o ListTile funde título+subtítulo+trailing
+              // num nó só — excluir fazia esse texto nunca ser falado.
+              // Ícone decorativo no trailing continua fora: Icon sem
+              // semanticLabel não cria nó; ícone rotulado funde o rótulo,
+              // que é o comportamento certo. Interativo no trailing não é
+              // suportado: fundiria no nó do item.
+              leading: leading == null
+                  ? null
+                  : ExcludeSemantics(child: leading),
+              trailing: stackTrailing ? null : trailing,
+              onTap: enabled ? onTap : null,
+              enabled: enabled,
+              selected: selected,
+              // Estado selecionado não é só cor: o ListTile anuncia
+              // "selected" via semântica e ganha fundo + contorno. O
+              // texto/ícone sobre primaryContainer é
+              // onPrimaryContainer — o padrão do ListTile é primary,
+              // que reprova a guideline de contraste nesse fundo,
+              // sobretudo em alto contraste.
+              selectedColor: scheme.onPrimaryContainer,
+              selectedTileColor: scheme.primaryContainer,
+              focusColor: scheme.primary.withValues(alpha: 0.18),
+              hoverColor: scheme.primary.withValues(alpha: 0.08),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: selected
+                    ? BorderSide(color: scheme.primary, width: 2)
+                    : BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              minLeadingWidth: 24,
+              minVerticalPadding: 12,
+            );
+            tile = ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: tile,
+            );
+            if (onTap != null) {
+              tile = VisibleFocusOutline(
+                borderRadius: BorderRadius.circular(8),
+                child: tile,
+              );
+            }
+            return tile;
+          },
         );
-        tile = ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: tile,
-        );
-        if (onTap != null) {
-          tile = VisibleFocusOutline(
-            borderRadius: BorderRadius.circular(8),
-            child: tile,
-          );
-        }
-        return tile;
       }
 
       if (label != null && onTap != null) {
