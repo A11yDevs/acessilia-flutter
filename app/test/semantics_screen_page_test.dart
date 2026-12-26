@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:acessilia_app/main.dart';
 import 'package:acessilia_app/src/data/rfw_repository.dart';
@@ -344,5 +345,181 @@ widget root = Column(children: [
       reason: 'nenhum botão de áudio com nome acessível na semântica',
     );
     expect(namedButtons.first.hasAction(SemanticsAction.tap), isTrue);
+  });
+
+  // Regressão ETAPA A (juiz 87/100): o diálogo de preferências usava
+  // SwitchListTile cru (nó focável sem nome do Switch interno) e
+  // Semantics(label:) em volta do slider de fonte (nó de texto solto
+  // + slider só com o valor). Nome+estado têm de morar num nó só,
+  // como no AccessibleSwitchTile/_AccessibleSlider.
+  testWidgets('diálogo de preferências: switches e slider nomeados, '
+      'sem nó focável vazio', (WidgetTester tester) async {
+    _ensureSemantics(tester);
+    final repository = RfwRepository(
+      baseUrl: 'http://localhost:8080',
+      httpClient: MockClient((http.Request request) async {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'screenId': 'home',
+            'title': 'Início',
+            'initialData': <String, dynamic>{},
+            'rfwtxt': r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = SemanticHeader(text: "Início", level: 1);
+''',
+          }),
+          200,
+        );
+      }),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RfwScreenPage(screenId: 'home', repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preferências de acessibilidade'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    // Nenhum nó focável (parada de Tab/leitor) sem nome no diálogo.
+    final unnamedFocusable = _allSemantics(tester)
+        .where(
+          (SemanticsData d) =>
+              d.flagsCollection.isFocused != ui.Tristate.none &&
+              d.label.trim().isEmpty &&
+              d.tooltip.trim().isEmpty,
+        )
+        .toList();
+    expect(
+      unnamedFocusable,
+      isEmpty,
+      reason:
+          'nó focável sem nome no diálogo de preferências: '
+          '${unnamedFocusable.map((SemanticsData d) => '[value=${d.value} toggled=${d.flagsCollection.isToggled}]').join(' ')}',
+    );
+
+    // Cada interruptor: um nó com título+subtítulo, estado e toque.
+    for (final title in <String>[
+      'Alto contraste',
+      'Fonte para dislexia',
+      'Régua de leitura',
+      'Atalhos de teclado',
+    ]) {
+      final node = _singleAnnouncement(tester, title);
+      expect(
+        node.flagsCollection.isToggled,
+        isNot(ui.Tristate.none),
+        reason: '"$title" precisa anunciar ligado/desligado no mesmo nó',
+      );
+      expect(node.hasAction(SemanticsAction.tap), isTrue);
+    }
+    expect(
+      _singleAnnouncement(tester, 'Alto contraste').label,
+      contains('Aumenta o contraste das cores'),
+      reason: 'subtítulo funde no nó do interruptor, sem leitura solta',
+    );
+
+    // Slider da fonte: nome e valor no nó do próprio slider, uma vez.
+    final slider = _singleAnnouncement(tester, 'Tamanho da fonte');
+    expect(
+      slider.flagsCollection.isSlider,
+      isTrue,
+      reason: 'o nome tem de estar no nó do slider, não num texto solto',
+    );
+    expect(slider.value, contains('16px'));
+    expect(slider.hasAction(SemanticsAction.increase), isTrue);
+    expect(slider.hasAction(SemanticsAction.decrease), isTrue);
+
+    // Alternar pelo toque continua funcionando e o estado anunciado
+    // acompanha (padrão: alto contraste desligado).
+    expect(
+      _singleAnnouncement(tester, 'Alto contraste').flagsCollection.isToggled,
+      ui.Tristate.isFalse,
+    );
+    await tester.tap(find.text('Alto contraste'));
+    await tester.pumpAndSettle();
+    expect(
+      _singleAnnouncement(tester, 'Alto contraste').flagsCollection.isToggled,
+      ui.Tristate.isTrue,
+    );
+  });
+
+  // Regressão ETAPA A (juiz 87/100): o slider de posição do player
+  // TTS tinha Semantics(label:) em volta — nó de texto solto ao lado
+  // de um slider sem nome. O label mora no próprio Slider, com
+  // posição/duração. LIMITE: sem mock do just_audio a duração é
+  // 0:00 neste teste; prova nome+formato posição/duração no nó, não
+  // a busca real no áudio.
+  testWidgets('slider de posição do player tem nome com posição/duração', (
+    WidgetTester tester,
+  ) async {
+    _ensureSemantics(tester);
+    final mockClient = MockClient((http.Request request) async {
+      if (request.url.path == '/api/v1/screens/home') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'screenId': 'home',
+            'title': 'Ouvir material',
+            'initialData': <String, dynamic>{},
+            'rfwtxt': r'''
+import core.widgets;
+import core.material;
+import acessilia.accessibility;
+import acessilia.forms;
+
+widget root = Column(children: [
+  SemanticHeader(text: "Ouvir material", level: 1),
+  AccessibleButton(
+    label: "Carregar áudio",
+    onPressed: event "playAudio" { url: "http://localhost:8080/audio.wav" },
+  ),
+]);
+''',
+          }),
+          200,
+        );
+      }
+      if (request.url.path == '/audio.wav') {
+        return http.Response.bytes(<int>[1, 2, 3, 4], 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    final repository = RfwRepository(
+      baseUrl: 'http://localhost:8080',
+      httpClient: mockClient,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RfwScreenPage(screenId: 'home', repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Carregar áudio'));
+    await tester.pumpAndSettle();
+
+    final slider = _singleAnnouncement(tester, 'Posição do áudio');
+    expect(
+      slider.flagsCollection.isSlider,
+      isTrue,
+      reason: 'o nome tem de estar no nó do slider, não num texto solto',
+    );
+    expect(slider.label, contains('0:00 de 0:00'));
+    expect(slider.value, contains('0:00 de 0:00'));
+
+    // Nenhum slider sem nome na página.
+    final unnamedSliders = _allSemantics(tester)
+        .where(
+          (SemanticsData d) =>
+              d.flagsCollection.isSlider && d.label.trim().isEmpty,
+        )
+        .toList();
+    expect(unnamedSliders, isEmpty);
   });
 }

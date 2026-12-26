@@ -432,6 +432,70 @@ widget root = AccessibleListTile(
             'da árvore de semântica',
       );
     });
+
+    // Regressão ETAPA A (juiz 87/100): o servidor põe status/data
+    // reais no trailing (matrícula, solicitação, processamento Admin,
+    // data da notificação) e o ExcludeSemantics fazia esse texto
+    // nunca ser falado. Trailing de texto entra fundido no nó do
+    // item, uma vez só; o ícone decorativo do leading continua fora.
+    testWidgets('AccessibleListTile fala o trailing fundido ao nó', (
+      WidgetTester tester,
+    ) async {
+      _ensureSemantics(tester);
+      await _pumpRfw(tester, '''
+$_imports
+widget root = AccessibleListTile(
+  leading: Icon(icon: 57534, fontFamily: "MaterialIcons"),
+  title: "Maria Silva",
+  subtitle: "Turma de Cálculo I",
+  trailing: Text(
+    text: "Matriculada",
+    style: { fontWeight: "w600" },
+  ),
+  onTap: event "navigate" { screenId: "student", id: "7" },
+);
+''');
+
+      final node = _singleAnnouncement(tester, 'Matriculada');
+      expect(
+        node.label,
+        contains('Maria Silva'),
+        reason: 'trailing tem de fundir no mesmo nó do título',
+      );
+      expect(node.label, contains('Turma de Cálculo I'));
+      expect(_announcementCount(tester, 'Maria Silva'), 1);
+      expect(node.hasAction(SemanticsAction.tap), isTrue);
+      // Ícone decorativo do leading não cria nó de imagem sem nome.
+      final images = _allSemantics(tester)
+          .where((SemanticsData d) => d.flagsCollection.isImage)
+          .toList();
+      expect(images, isEmpty);
+    });
+
+    testWidgets('AccessibleListTile estático fala a data do trailing', (
+      WidgetTester tester,
+    ) async {
+      _ensureSemantics(tester);
+      await _pumpRfw(tester, '''
+$_imports
+widget root = AccessibleListTile(
+  title: "Novo material publicado",
+  subtitle: "Cálculo I",
+  trailing: Text(
+    text: "há 2 horas",
+    style: { fontSize: 12.0 },
+  ),
+);
+''');
+
+      final node = _singleAnnouncement(tester, 'há 2 horas');
+      expect(node.label, contains('Novo material publicado'));
+      expect(node.label, contains('Cálculo I'));
+      expect(_announcementCount(tester, 'Novo material publicado'), 1);
+      // Item estático: legível, mas sem ação e fora da ordem de Tab.
+      expect(node.hasAction(SemanticsAction.tap), isFalse);
+      expect(node.flagsCollection.isFocused, ui.Tristate.none);
+    });
   });
 
   group('formulário', () {

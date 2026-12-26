@@ -2210,24 +2210,43 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
               required ValueChanged<bool> onChanged,
               bool autofocus = false,
             }) {
-              return SwitchListTile(
-                autofocus: autofocus,
-                title: Text(title),
-                subtitle: Text(subtitle),
-                value: value,
-                onChanged: onChanged,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 8,
-                ),
-                overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-                  if (states.contains(WidgetState.focused)) {
-                    return scheme.primary.withValues(alpha: 0.22);
-                  }
-                  return null;
-                }),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+              // Mesmo padrão do AccessibleSwitchTile: UM nó semântico
+              // com título, subtítulo, estado ligado/desligado e ação
+              // de toque. O SwitchListTile cru deixava um segundo nó
+              // focável sem nome (o Switch interno, que não funde).
+              // Foco de teclado e Enter/Espaço continuam no tile.
+              return Semantics(
+                container: true,
+                label: '$title\n$subtitle',
+                toggled: value,
+                enabled: true,
+                onTap: () => onChanged(!value),
+                child: ExcludeSemantics(
+                  child: VisibleFocusOutline(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SwitchListTile(
+                      autofocus: autofocus,
+                      title: Text(title),
+                      subtitle: Text(subtitle),
+                      value: value,
+                      onChanged: onChanged,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
+                        states,
+                      ) {
+                        if (states.contains(WidgetState.focused)) {
+                          return scheme.primary.withValues(alpha: 0.22);
+                        }
+                        return null;
+                      }),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
                 ),
               );
             }
@@ -2299,22 +2318,24 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                             ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
-                    Semantics(
-                      label: 'Tamanho da fonte',
-                      // Contorno de foco forte igual ao dos botões.
-                      child: VisibleFocusOutline(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Slider(
-                          value: prefs.fontSize,
-                          min: 12,
-                          max: 28,
-                          divisions: 16,
-                          label: '${prefs.fontSize.round()}px',
-                          semanticFormatterCallback: (value) =>
-                              '${value.round()}px',
-                          onChanged: (value) =>
-                              update(prefs.copyWith(fontSize: value)),
-                        ),
+                    // Nome no próprio Slider (padrão _AccessibleSlider):
+                    // Semantics(label:) em volta criava um nó de texto
+                    // solto ao lado de um slider só com o valor, sem
+                    // nome. "Nome: valor" no label + valor formatado no
+                    // semanticFormatterCallback anunciam nome, papel de
+                    // slider e valor num nó só.
+                    VisibleFocusOutline(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Slider(
+                        value: prefs.fontSize,
+                        min: 12,
+                        max: 28,
+                        divisions: 16,
+                        label: 'Tamanho da fonte: ${prefs.fontSize.round()}px',
+                        semanticFormatterCallback: (value) =>
+                            '${value.round()}px',
+                        onChanged: (value) =>
+                            update(prefs.copyWith(fontSize: value)),
                       ),
                     ),
                   ],
@@ -2647,37 +2668,43 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                           '${_formatAudioTime(total)}',
                         ),
                       ),
-                      Semantics(
-                        label: 'Posição do áudio',
-                        // Contorno de foco forte igual ao dos botões.
-                        child: VisibleFocusOutline(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Slider(
-                            value: valueSeconds,
-                            min: 0,
-                            max: maxSeconds <= 0 ? 1 : maxSeconds,
-                            semanticFormatterCallback: (value) {
-                              final at = Duration(
-                                milliseconds: (value * 1000).round(),
-                              );
-                              return '${_formatAudioTime(at)} de '
-                                  '${_formatAudioTime(total)}';
-                            },
-                            onChanged: maxSeconds <= 0
-                                ? null
-                                : (value) =>
-                                      setState(() => _seekDragSeconds = value),
-                            onChangeEnd: maxSeconds <= 0
-                                ? null
-                                : (value) {
-                                    setState(() => _seekDragSeconds = null);
-                                    _seekAudio(
-                                      Duration(
-                                        milliseconds: (value * 1000).round(),
-                                      ),
-                                    );
-                                  },
-                          ),
+                      // Nome no próprio Slider (padrão
+                      // _AccessibleSlider): Semantics(label:) em volta
+                      // criava um nó de texto solto ao lado de um
+                      // slider sem nome. O label carrega posição (a do
+                      // arrasto, quando arrastando) e duração; o valor
+                      // formatado repete "posição de duração".
+                      VisibleFocusOutline(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Slider(
+                          value: valueSeconds,
+                          min: 0,
+                          max: maxSeconds <= 0 ? 1 : maxSeconds,
+                          label:
+                              'Posição do áudio: '
+                              '${_formatAudioTime(Duration(milliseconds: (valueSeconds * 1000).round()))} '
+                              'de ${_formatAudioTime(total)}',
+                          semanticFormatterCallback: (value) {
+                            final at = Duration(
+                              milliseconds: (value * 1000).round(),
+                            );
+                            return '${_formatAudioTime(at)} de '
+                                '${_formatAudioTime(total)}';
+                          },
+                          onChanged: maxSeconds <= 0
+                              ? null
+                              : (value) =>
+                                    setState(() => _seekDragSeconds = value),
+                          onChangeEnd: maxSeconds <= 0
+                              ? null
+                              : (value) {
+                                  setState(() => _seekDragSeconds = null);
+                                  _seekAudio(
+                                    Duration(
+                                      milliseconds: (value * 1000).round(),
+                                    ),
+                                  );
+                                },
                         ),
                       ),
                     ],

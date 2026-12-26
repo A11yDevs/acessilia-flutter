@@ -587,8 +587,11 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       );
     },
     // Item de lista. O próprio ListTile já é focável/acionável quando tem
-    // onTap e já anuncia título+subtítulo: não envolver em Semantics com o
-    // mesmo texto. Rótulo/dica explícitos só substituem quando informados.
+    // onTap e já anuncia título+subtítulo+trailing fundidos num nó só:
+    // não envolver em Semantics com o mesmo texto. Rótulo/dica explícitos
+    // só substituem quando informados (com rótulo, o texto interno —
+    // trailing incluso — sai da árvore: quem manda rótulo inclui nele o
+    // status/data).
     'AccessibleListTile': (BuildContext context, DataSource source) {
       final title = source.v<String>(<Object>['title']) ?? '';
       final subtitle = source.v<String>(<Object>['subtitle']);
@@ -604,11 +607,18 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       Widget tile = ListTile(
         title: Text(title),
         subtitle: subtitle != null ? Text(subtitle) : null,
-        // Ícones laterais são decorativos: quem nomeia o item é o
-        // título/subtítulo. Sem excluir, um Icon cru da tela remota
-        // (ex.: notificações) entra na árvore sem nome.
+        // Leading é ícone decorativo nas telas do servidor (ex.:
+        // notificações): excluído para não entrar na árvore sem nome.
+        // Trailing NÃO é excluído: o servidor põe ali status/data
+        // reais (matrícula, solicitação, processamento, data da
+        // notificação) e o ListTile funde título+subtítulo+trailing
+        // num nó só — excluir fazia esse texto nunca ser falado.
+        // Ícone decorativo no trailing continua fora: Icon sem
+        // semanticLabel não cria nó; ícone rotulado funde o rótulo,
+        // que é o comportamento certo. Interativo no trailing não é
+        // suportado: fundiria no nó do item.
         leading: leading == null ? null : ExcludeSemantics(child: leading),
-        trailing: trailing == null ? null : ExcludeSemantics(child: trailing),
+        trailing: trailing,
         onTap: enabled ? onTap : null,
         enabled: enabled,
         selected: selected,
