@@ -771,11 +771,11 @@ Router createSduiRouter({
     ];
   }
 
-  Map<String, Object> screenData(
+  Future<Map<String, Object>> screenData(
     Request request,
     String screenId,
     Map<String, String> query,
-  ) {
+  ) async {
     final identity = AcessiliaContext.identityOf(request);
     try {
       switch (screenId) {
@@ -945,7 +945,21 @@ Router createSduiRouter({
           }
           final material = check.material!;
           if (screenId == 'tts_player') {
-            final chunks = createTtsChunksFromHtml(material.description ?? '');
+            // O texto ouvido é o conteúdo processado (OCR) do
+            // material, nunca a descrição: ela é metadado de
+            // catálogo e lê-la como se fosse o material engana o
+            // aluno. Sem versão processada legível, erro honesto
+            // abaixo — sem fallback para a descrição. O escopo já
+            // foi conferido pelo checkScope acima, antes de
+            // qualquer leitura do documento processado.
+            final processedVersion = processedDocumentService
+                .findProcessedVersionOrNull(material.id);
+            final enhanced = processedVersion == null
+                ? null
+                : await processedDocumentService.loadProcessedHtmlEnhanced(
+                    processedVersion,
+                  );
+            final chunks = createTtsChunksFromHtml(enhanced ?? '');
             final text = chunks.map((c) => c['text'] as String).join('\n');
             if (text.trim().isEmpty) {
               return screenError(
@@ -1816,12 +1830,15 @@ Router createSduiRouter({
     }
   }
 
-  router.get('/api/v1/screens/<screenId>', (Request request, String screenId) {
+  router.get('/api/v1/screens/<screenId>', (
+    Request request,
+    String screenId,
+  ) async {
     final query = request.url.queryParameters;
     final screen = ScreenBuilders.buildScreen(
       screenId,
       queryParams: query,
-      data: screenData(request, screenId, query),
+      data: await screenData(request, screenId, query),
     );
 
     if (screen == null) {
