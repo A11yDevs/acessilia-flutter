@@ -286,7 +286,7 @@ jobs:
           Section: education
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity, xdg-user-dirs, xdg-utils
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity, xdg-user-dirs, xdg-utils, xdg-desktop-portal-gtk
           Installed-Size: ${INSTALLED_SIZE}
           Maintainer: A11yDevs
           Homepage: https://github.com/A11yDevs/acessilia-flutter
@@ -306,6 +306,9 @@ jobs:
           # eles, download pela interface quebrava em máquina limpa.
           case "$DEPENDS" in *xdg-user-dirs*) ;; *) echo "Depends sem xdg-user-dirs: $DEPENDS"; exit 1;; esac
           case "$DEPENDS" in *xdg-utils*) ;; *) echo "Depends sem xdg-utils: $DEPENDS"; exit 1;; esac
+          # file_picker Linux usa XDG Desktop Portal (D-Bus): backend gtk
+          # puxa o frontend; zenity fica como fallback sem portal.
+          case "$DEPENDS" in *xdg-desktop-portal-gtk*) ;; *) echo "Depends sem portal: $DEPENDS"; exit 1;; esac
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:

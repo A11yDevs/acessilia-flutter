@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/api_service.dart';
 import '../data/file_download.dart';
+import '../data/file_pick.dart';
 import 'accessibility_preferences.dart';
 import '../data/rfw_repository.dart';
 import '../rfw/acessilia_local_widgets.dart';
@@ -693,8 +693,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     final descriptionController = TextEditingController();
     int? subjectId = subjects.first['id'] as int?;
     var category = 'OUTRO';
-    PlatformFile? picked;
+    PickedUploadFile? picked;
     var sending = false;
+    var picking = false;
     String? errorText;
     const categories = <String, String>{
       'SLIDE': 'Slides',
@@ -811,28 +812,39 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton(
-                        onPressed: sending
+                        onPressed: sending || picking
                             ? null
                             : () async {
-                                final result = await FilePicker.pickFile(
-                                  type: FileType.custom,
-                                  allowedExtensions: const [
-                                    'pdf',
-                                    'docx',
-                                    'doc',
-                                    'pptx',
-                                    'ppt',
-                                    'txt',
-                                    'png',
-                                    'jpg',
-                                    'jpeg',
-                                  ],
-                                );
-                                if (result != null) {
-                                  setDialogState(() => picked = result);
-                                  _announce(
-                                    'Arquivo selecionado: ${picked!.name}',
-                                  );
+                                setDialogState(() {
+                                  picking = true;
+                                  errorText = null;
+                                });
+                                try {
+                                  final result = await pickUploadFile();
+                                  if (result != null &&
+                                      dialogContext.mounted) {
+                                    setDialogState(() {
+                                      picked = result;
+                                      errorText = null;
+                                    });
+                                    _announce(
+                                      'Arquivo selecionado: ${result.name}',
+                                    );
+                                  }
+                                } on StateError catch (error) {
+                                  // Erro visível e anunciado pela
+                                  // região viva do diálogo, uma vez.
+                                  // errorText foi limpo antes, então
+                                  // repetir a falha reanuncia.
+                                  if (dialogContext.mounted) {
+                                    setDialogState(
+                                      () => errorText = error.message,
+                                    );
+                                  }
+                                } finally {
+                                  if (dialogContext.mounted) {
+                                    setDialogState(() => picking = false);
+                                  }
                                 }
                               },
                         child: Text(
@@ -863,7 +875,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                     child: const Text('Cancelar'),
                   ),
                   ElevatedButton(
-                    onPressed: sending ? null : send,
+                    onPressed: sending || picking ? null : send,
                     child: const Text('Enviar material'),
                   ),
                 ],
