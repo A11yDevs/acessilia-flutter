@@ -9,6 +9,7 @@ import 'package:rfw/rfw.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/api_service.dart';
+import '../data/audio_source_uri.dart';
 import '../data/file_download.dart';
 import '../data/file_pick.dart';
 import 'accessibility_preferences.dart';
@@ -87,6 +88,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// Bytes já carregados no player: pausar/retomar NÃO recarrega a
   /// fonte (era isso que reiniciava a leitura do começo).
   Uint8List? _loadedAudioBytes;
+
+  /// URI temporária da fonte carregada, para descartar o arquivo
+  /// ao trocar de áudio, sair da tela ou da conta.
+  Uri? _loadedAudioUri;
   bool _isPlaying = false;
 
   /// Trava contra toques repetidos nos controles de áudio enquanto
@@ -197,7 +202,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     HardwareKeyboard.instance.removeHandler(_hardwareKeyHandler);
     _contentFocusNode.removeListener(_onContentFocusChanged);
     _playerStateSubscription?.cancel();
-    unawaited(_audioPlayer.dispose().catchError((_) {}));
+    unawaited(
+      _audioPlayer
+          .dispose()
+          .catchError((_) {})
+          .whenComplete(() => deleteAudioSourceUri(_loadedAudioUri)),
+    );
     _runtime.dispose();
     _focusNode.dispose();
     _contentFocusNode.dispose();
@@ -1127,6 +1137,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _formValues.clear();
     _lastAudioBytes = null;
     _loadedAudioBytes = null;
+    unawaited(deleteAudioSourceUri(_loadedAudioUri));
+    _loadedAudioUri = null;
     _audioError = null;
     if (!mounted) return;
     _announce('Você saiu da sua conta.');
@@ -2564,10 +2576,20 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       }
       return true;
     }
-    final uri = Uri.dataFromBytes(bytes, mimeType: 'audio/wav');
-    await _audioPlayer.setAudioSource(AudioSource.uri(uri));
-    await _audioPlayer.setSpeed(_playbackSpeed);
+    // Data URI quebra no media_kit/libmpv (Linux/Windows): vira
+    // caminho de arquivo inexistente. O helper grava temporário.
+    final uri = await audioSourceUriForWavBytes(bytes);
+    try {
+      await _audioPlayer.setAudioSource(AudioSource.uri(uri));
+      await _audioPlayer.setSpeed(_playbackSpeed);
+    } catch (_) {
+      await deleteAudioSourceUri(uri);
+      rethrow;
+    }
+    final previousUri = _loadedAudioUri;
     _loadedAudioBytes = bytes;
+    _loadedAudioUri = uri;
+    if (previousUri != uri) unawaited(deleteAudioSourceUri(previousUri));
     return true;
   }
 
