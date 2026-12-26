@@ -1,11 +1,5 @@
 services:
-  # TRANSIÇÃO (uploads persistentes, passo 1 de 2): o serviço está
-  # temporariamente renomeado para o auto-deploy antigo falhar no build
-  # ("no such service: sdui-server") e NÃO recriar o container antes da
-  # migração dos uploads que vivem na camada gravável dele. O passo 2
-  # restaura o nome sdui-server; quem executa aí já é o auto-deploy novo,
-  # que migra os uploads para ./server/uploads antes do up.
-  sdui-server-migracao-uploads:
+  sdui-server:
     build:
       context: ./server
       dockerfile: Dockerfile
