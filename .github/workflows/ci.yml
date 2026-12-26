@@ -344,7 +344,7 @@ jobs:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag_name }}
           name: "Acessilia v${{ needs.version.outputs.full_version }}"
