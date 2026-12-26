@@ -12,10 +12,10 @@ class ReviewService {
     required ReviewRepository reviews,
     required AuditRepository audit,
     required StreamController<String>? sseController,
-  })  : _users = users,
-        _reviews = reviews,
-        _audit = audit,
-        _sse = sseController;
+  }) : _users = users,
+       _reviews = reviews,
+       _audit = audit,
+       _sse = sseController;
 
   final UserRepository _users;
   final ReviewRepository _reviews;
@@ -50,10 +50,7 @@ class ReviewService {
       action: 'REVIEW_STARTED',
       resource: 'review',
       resourceId: review.id.toString(),
-      details: {
-        'materialVersionId': materialVersionId,
-        'notes': notes,
-      },
+      details: {'materialVersionId': materialVersionId, 'notes': notes},
     );
 
     _broadcastSse('review.started', {
@@ -74,6 +71,24 @@ class ReviewService {
     required String notes,
     int? actorId,
   }) {
+    // Avaliar não basta para decidir: aprovar/reprovar exige
+    // `revisoes.aprovar` (solicitar correção fica em `revisoes.avaliar`).
+    // A rota já responde 403 antes; aqui é a segunda trava para
+    // quem chamar o serviço direto.
+    if (actorId != null) {
+      final actor = _users.findById(actorId);
+      if (actor == null || !actor.isActive) {
+        throw ArgumentError('Usuário não encontrado ou inativo');
+      }
+      if (!actor.can('revisoes.avaliar')) {
+        throw ArgumentError('Usuário não tem permissão para concluir revisão');
+      }
+      final decides =
+          status == ReviewStatus.aprovado || status == ReviewStatus.reprovado;
+      if (decides && !actor.can('revisoes.aprovar')) {
+        throw ArgumentError('Sem permissão para aprovar ou reprovar materiais');
+      }
+    }
     final review = _reviews.concludeReview(
       reviewId: reviewId,
       status: status,
@@ -81,13 +96,18 @@ class ReviewService {
       actorId: actorId,
     );
 
+    // Status efetivo, não o pedido: concluir versão superada por
+    // reprocessamento encerra como SUPERADA mesmo se pediram
+    // aprovar/reprovar/correção — auditoria e SSE registram o que
+    // de fato aconteceu (e o pedido, quando difere).
     _audit.add(
       userId: actorId,
       action: 'REVIEW_CONCLUDED',
       resource: 'review',
       resourceId: reviewId.toString(),
       details: {
-        'status': status.value,
+        'status': review.status.value,
+        if (review.status != status) 'requestedStatus': status.value,
         'notes': notes,
         'materialVersionId': review.materialVersionId,
       },
@@ -95,7 +115,7 @@ class ReviewService {
 
     _broadcastSse('review.concluded', {
       'reviewId': reviewId,
-      'status': status.value,
+      'status': review.status.value,
       'materialVersionId': review.materialVersionId,
     });
 
@@ -115,7 +135,9 @@ class ReviewService {
       throw ArgumentError('Revisão não encontrada');
     }
     if (review.status != ReviewStatus.emAndamento) {
-      throw StateError('Comentários só podem ser adicionados a revisões em andamento');
+      throw StateError(
+        'Comentários só podem ser adicionados a revisões em andamento',
+      );
     }
 
     _reviews.addComment(
@@ -131,12 +153,13 @@ class ReviewService {
       action: 'REVIEW_COMMENT_ADDED',
       resource: 'review_comment',
       resourceId: reviewId.toString(),
-      details: {
-        'pageOrSection': pageOrSection,
-        'severity': severity,
-      },
+      details: {'pageOrSection': pageOrSection, 'severity': severity},
     );
   }
+
+  /// Fila do revisor: materiais PROCESSADO aguardando revisão.
+  List<ReviewQueueItem> listQueue({int limit = 200}) =>
+      _reviews.listQueue(limit: limit);
 
   List<Review> listReviews({
     String? status,

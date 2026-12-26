@@ -38,6 +38,8 @@ abstract class AppApiEndpoints {
   // Certificate, review and notification endpoints
   static const certificates = '/api/v1/certificates';
   static const reviews = '/api/v1/reviews';
+  static const reviewsQueue = '/api/v1/reviews/fila';
+  static const reviewsStart = '/api/v1/reviews/iniciar';
   static const notifications = '/api/v1/notifications';
 }
 
@@ -60,13 +62,13 @@ class AuthResult {
   final String? message;
 
   factory AuthResult.fromJson(Map<String, dynamic> json) => AuthResult(
-        ok: json['ok'] as bool? ?? false,
-        userId: json['userId'] as String? ?? '',
-        email: json['email'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-        userName: json['userName'] as String?,
-        message: json['message'] as String?,
-      );
+    ok: json['ok'] as bool? ?? false,
+    userId: json['userId'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    userName: json['userName'] as String?,
+    message: json['message'] as String?,
+  );
 }
 
 /// Dados do usuário autenticado.
@@ -84,11 +86,11 @@ class UserMe {
   final String role;
 
   factory UserMe.fromJson(Map<String, dynamic> json) => UserMe(
-        userId: json['userId'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        email: json['email'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-      );
+    userId: json['userId'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+  );
 }
 
 /// Preferências de acessibilidade como trafegam na API
@@ -118,7 +120,8 @@ class ApiAccessibilityPreferences {
 
   factory ApiAccessibilityPreferences.fromJson(Map<String, dynamic> json) =>
       ApiAccessibilityPreferences(
-        contrastMode: json['contrastMode'] as String? ??
+        contrastMode:
+            json['contrastMode'] as String? ??
             (json['highContrast'] == true ? 'high' : 'normal'),
         fontSize: (json['fontSize'] as num?)?.toInt() ?? 16,
         dyslexiaFont: json['dyslexiaFont'] as bool? ?? false,
@@ -154,27 +157,112 @@ class MaterialItem {
   final String? htmlContent;
 
   factory MaterialItem.fromJson(Map<String, dynamic> json) => MaterialItem(
-        id: (json['id'] as num?)?.toInt() ?? 0,
-        title: json['title'] as String? ?? '',
-        description: json['description'] as String? ?? '',
-        status: json['status'] as String? ?? '',
-        htmlContent: json['htmlContent'] as String?,
-      );
+    id: (json['id'] as num?)?.toInt() ?? 0,
+    title: json['title'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    status: json['status'] as String? ?? '',
+    htmlContent: json['htmlContent'] as String?,
+  );
 }
 
 /// Chunk de TTS para um material.
 class TtsChunk {
-  const TtsChunk({
-    required this.index,
-    required this.text,
-  });
+  const TtsChunk({required this.index, required this.text});
 
   final int index;
   final String text;
 
   factory TtsChunk.fromJson(Map<String, dynamic> json) => TtsChunk(
-        index: (json['index'] as num?)?.toInt() ?? 0,
-        text: json['text'] as String? ?? '',
+    index: (json['index'] as num?)?.toInt() ?? 0,
+    text: json['text'] as String? ?? '',
+  );
+}
+
+/// Decisão ao concluir uma revisão (códigos da API).
+enum ReviewConclusionStatus {
+  aprovado('APROVADO'),
+  reprovado('REPROVADO'),
+  correcaoSolicitada('CORRECAO_SOLICITADA'),
+  // Encerrar revisão superada por reprocessamento (sem publicar
+  // nem reprovar, sem justificativa obrigatória).
+  superada('SUPERADA');
+
+  const ReviewConclusionStatus(this.code);
+  final String code;
+}
+
+/// Revisão humana de um material, como trafega na API.
+class ReviewItem {
+  const ReviewItem({
+    required this.id,
+    required this.materialVersionId,
+    this.materialId,
+    required this.reviewerUserId,
+    required this.status,
+    this.generalNotes,
+    this.materialTitle,
+    this.reviewerName,
+    this.createdAt,
+    this.finishedAt,
+    this.message,
+  });
+
+  final int id;
+  final int materialVersionId;
+  final int? materialId;
+  final int reviewerUserId;
+  final String status;
+  final String? generalNotes;
+  final String? materialTitle;
+  final String? reviewerName;
+  final DateTime? createdAt;
+  final DateTime? finishedAt;
+
+  /// Mensagem humana do servidor ao iniciar/concluir (anúncio).
+  final String? message;
+
+  factory ReviewItem.fromJson(Map<String, dynamic> json, {String? message}) =>
+      ReviewItem(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        materialVersionId: (json['materialVersionId'] as num?)?.toInt() ?? 0,
+        materialId: (json['materialId'] as num?)?.toInt(),
+        reviewerUserId: (json['reviewerUserId'] as num?)?.toInt() ?? 0,
+        status: json['status'] as String? ?? '',
+        generalNotes: json['generalNotes'] as String?,
+        materialTitle: json['materialTitle'] as String?,
+        reviewerName: json['reviewerName'] as String?,
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+        finishedAt: DateTime.tryParse(json['finishedAt'] as String? ?? ''),
+        message: message,
+      );
+}
+
+/// Material PROCESSADO na fila do revisor.
+class ReviewQueueItem {
+  const ReviewQueueItem({
+    required this.materialId,
+    required this.materialVersionId,
+    required this.title,
+    required this.status,
+    this.subjectName,
+    this.teacherName,
+  });
+
+  final int materialId;
+  final int materialVersionId;
+  final String title;
+  final String status;
+  final String? subjectName;
+  final String? teacherName;
+
+  factory ReviewQueueItem.fromJson(Map<String, dynamic> json) =>
+      ReviewQueueItem(
+        materialId: (json['materialId'] as num?)?.toInt() ?? 0,
+        materialVersionId: (json['materialVersionId'] as num?)?.toInt() ?? 0,
+        title: json['title'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        subjectName: json['subjectName'] as String?,
+        teacherName: json['teacherName'] as String?,
       );
 }
 
@@ -196,13 +284,13 @@ class TtsChunksResponse {
       TtsChunksResponse(
         materialId: (json['materialId'] as num?)?.toInt() ?? 0,
         totalChunks: (json['totalChunks'] as num?)?.toInt() ?? 0,
-        chunks: (json['chunks'] as List?)
-            ?.map((e) => TtsChunk.fromJson(e as Map<String, dynamic>))
-            .toList() ??
+        chunks:
+            (json['chunks'] as List?)
+                ?.map((e) => TtsChunk.fromJson(e as Map<String, dynamic>))
+                .toList() ??
             const <TtsChunk>[],
-        voices: (json['voices'] as List?)
-            ?.whereType<String>()
-            .toList() ??
+        voices:
+            (json['voices'] as List?)?.whereType<String>().toList() ??
             const <String>[],
       );
 }
@@ -224,9 +312,9 @@ class ApiService {
     String? baseUrl,
     http.Client? httpClient,
     Future<SharedPreferences> Function()? prefsProvider,
-  })  : baseUrl = baseUrl ?? _defaultBaseUrl(),
-        _httpClient = httpClient ?? http.Client(),
-        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
+  }) : baseUrl = baseUrl ?? _defaultBaseUrl(),
+       _httpClient = httpClient ?? http.Client(),
+       _prefsProvider = prefsProvider ?? SharedPreferences.getInstance;
 
   /// Chave do token de sessão no SharedPreferences. Compartilhada com
   /// o RfwRepository, que precisa mandar o mesmo Bearer ao buscar
@@ -288,10 +376,8 @@ class ApiService {
 
   /// Disciplinas para as quais o usuário pode enviar material.
   Future<List<Map<String, dynamic>>> uploadSubjects() async {
-    final uri =
-        Uri.parse('$baseUrl${AppApiEndpoints.materialUploadSubjects}');
-    final response =
-        await _httpClient.get(uri, headers: await _authHeaders());
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.materialUploadSubjects}');
+    final response = await _httpClient.get(uri, headers: await _authHeaders());
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
       throw Exception(data['message'] ?? 'Erro ao carregar disciplinas');
@@ -316,7 +402,8 @@ class ApiService {
       ..fields['subjectId'] = subjectId.toString()
       ..fields['category'] = category
       ..files.add(
-          http.MultipartFile.fromBytes('file', bytes, filename: filename));
+        http.MultipartFile.fromBytes('file', bytes, filename: filename),
+      );
     if (description != null && description.trim().isNotEmpty) {
       request.fields['description'] = description.trim();
     }
@@ -326,8 +413,8 @@ class ApiService {
     if (streamed.statusCode != 201) {
       var message = 'Erro ao enviar material';
       try {
-        message = (jsonDecode(body) as Map<String, dynamic>)['message']
-                as String? ??
+        message =
+            (jsonDecode(body) as Map<String, dynamic>)['message'] as String? ??
             message;
       } catch (_) {}
       throw Exception(message);
@@ -362,8 +449,10 @@ class ApiService {
     }
 
     final error = _extractError(response.body);
-    throw ApiException(error ?? 'Falha no login (${response.statusCode})',
-        response.statusCode);
+    throw ApiException(
+      error ?? 'Falha no login (${response.statusCode})',
+      response.statusCode,
+    );
   }
 
   /// Encerra a sessão do usuário (POST /api/v1/auth/logout).
@@ -387,9 +476,8 @@ class ApiService {
 
   /// Retorna os dados do usuário autenticado (GET /auth/me).
   Future<UserMe> getMe(String userId) async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.authMe}').replace(
-      queryParameters: <String, String>{'userId': userId},
-    );
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.authMe}')
+        .replace(queryParameters: <String, String>{'userId': userId});
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -402,7 +490,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível obter dados do usuário (${response.statusCode})',
+      error ??
+          'Não foi possível obter dados do usuário (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -412,9 +501,8 @@ class ApiService {
     String userId, {
     String? token,
   }) async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.usuariosPreferencias}').replace(
-      queryParameters: <String, String>{'userId': userId},
-    );
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.usuariosPreferencias}')
+        .replace(queryParameters: <String, String>{'userId': userId});
     final headers = await _authHeaders();
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
@@ -448,11 +536,7 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
     final response = await _httpClient
-        .post(
-          uri,
-          headers: headers,
-          body: jsonEncode(prefs.toJson()),
-        )
+        .post(uri, headers: headers, body: jsonEncode(prefs.toJson()))
         .timeout(const Duration(seconds: 10));
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -467,8 +551,7 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ??
-          'Não foi possível salvar preferências (${response.statusCode})',
+      error ?? 'Não foi possível salvar preferências (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -485,8 +568,8 @@ class ApiService {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['materials'] as List?;
       return list
-          ?.map((e) => MaterialItem.fromJson(e as Map<String, dynamic>))
-          .toList() ??
+              ?.map((e) => MaterialItem.fromJson(e as Map<String, dynamic>))
+              .toList() ??
           const <MaterialItem>[];
     }
 
@@ -542,7 +625,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar chunks de TTS (${response.statusCode})',
+      error ??
+          'Não foi possível carregar chunks de TTS (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -651,7 +735,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar documento processado (${response.statusCode})',
+      error ??
+          'Não foi possível carregar documento processado (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -691,13 +776,15 @@ class ApiService {
     String voice = 'pt_BR-cadu-medium',
     double rate = 1.0,
   }) async {
-    final uri = Uri.parse(
-      '$baseUrl${AppApiEndpoints.materiais}/$materialId/tts/audio',
-    ).replace(queryParameters: <String, String>{
-      if (text != null && text.isNotEmpty) 'text': text,
-      'voice': voice,
-      'rate': rate.toString(),
-    });
+    final uri =
+        Uri.parse('$baseUrl${AppApiEndpoints.materiais}/$materialId/tts/audio')
+            .replace(
+              queryParameters: <String, String>{
+                if (text != null && text.isNotEmpty) 'text': text,
+                'voice': voice,
+                'rate': rate.toString(),
+              },
+            );
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -709,7 +796,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível sintetizar áudio do material (${response.statusCode})',
+      error ??
+          'Não foi possível sintetizar áudio do material (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -725,9 +813,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['courses'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -744,9 +830,9 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getSubjects({
     required String courseId,
   }) async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.academicCourses.replaceAll('/courses', '/subjects')}').replace(
-      queryParameters: <String, String>{'courseId': courseId},
-    );
+    final uri = Uri.parse(
+      '$baseUrl${AppApiEndpoints.academicCourses.replaceAll('/courses', '/subjects')}',
+    ).replace(queryParameters: <String, String>{'courseId': courseId});
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -755,9 +841,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['subjects'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -789,9 +873,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['classes'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -808,9 +890,8 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getEnrollments({
     required String userId,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/v1/academic/enrollments').replace(
-      queryParameters: <String, String>{'userId': userId},
-    );
+    final uri = Uri.parse('$baseUrl/api/v1/academic/enrollments')
+        .replace(queryParameters: <String, String>{'userId': userId});
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -819,9 +900,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['enrollments'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -863,7 +942,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi criar solicitação de acessibilidade (${response.statusCode})',
+      error ??
+          'Não foi criar solicitação de acessibilidade (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -881,15 +961,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['accessibilityRequests'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar solicitações (${response.statusCode})',
+      error ??
+          'Não foi possível carregar solicitações (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -986,7 +1065,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível atualizar configuração (${response.statusCode})',
+      error ??
+          'Não foi possível atualizar configuração (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1004,15 +1084,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['institutions'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar instituições (${response.statusCode})',
+      error ??
+          'Não foi possível carregar instituições (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1037,9 +1116,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['campuses'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -1056,11 +1133,12 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getAdminDepartments({
     String? campusId,
   }) async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminDepartments}').replace(
-      queryParameters: {
-        if (campusId != null && campusId.isNotEmpty) 'campusId': campusId,
-      },
-    );
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminDepartments}')
+        .replace(
+          queryParameters: {
+            if (campusId != null && campusId.isNotEmpty) 'campusId': campusId,
+          },
+        );
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -1069,15 +1147,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['departments'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar departamentos (${response.statusCode})',
+      error ??
+          'Não foi possível carregar departamentos (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1088,13 +1165,13 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getAdminAcademicPeriods({
     String? institutionId,
   }) async {
-    final uri =
-        Uri.parse('$baseUrl${AppApiEndpoints.adminAcademicPeriods}').replace(
-      queryParameters: {
-        if (institutionId != null && institutionId.isNotEmpty)
-          'institutionId': institutionId,
-      },
-    );
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminAcademicPeriods}')
+        .replace(
+          queryParameters: {
+            if (institutionId != null && institutionId.isNotEmpty)
+              'institutionId': institutionId,
+          },
+        );
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -1103,9 +1180,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['academicPeriods'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -1130,9 +1205,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['roles'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -1149,11 +1222,12 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getAdminPermissions({
     String? module,
   }) async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminPermissions}').replace(
-      queryParameters: {
-        if (module != null && module.isNotEmpty) 'module': module,
-      },
-    );
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.adminPermissions}')
+        .replace(
+          queryParameters: {
+            if (module != null && module.isNotEmpty) 'module': module,
+          },
+        );
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -1162,9 +1236,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['permissions'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -1188,9 +1260,7 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['users'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
@@ -1207,10 +1277,9 @@ class ApiService {
   Future<List<Map<String, dynamic>>> getAdminUserRoles({
     required String targetUserId,
   }) async {
-    final uri =
-        Uri.parse('$baseUrl${AppApiEndpoints.adminUserRoles}').replace(
-      queryParameters: <String, String>{'targetUserId': targetUserId},
-    );
+    final uri = Uri.parse(
+      '$baseUrl${AppApiEndpoints.adminUserRoles}',
+    ).replace(queryParameters: <String, String>{'targetUserId': targetUserId});
     final headers = await _authHeaders();
     final response = await _httpClient
         .get(uri, headers: headers)
@@ -1219,15 +1288,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['roles'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar roles do usuário (${response.statusCode})',
+      error ??
+          'Não foi possível carregar roles do usuário (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1253,15 +1321,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['logs'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar logs de auditoria (${response.statusCode})',
+      error ??
+          'Não foi possível carregar logs de auditoria (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1279,15 +1346,14 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['jobs'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar jobs de processamento (${response.statusCode})',
+      error ??
+          'Não foi possível carregar jobs de processamento (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1305,41 +1371,140 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final list = data['certificates'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
+      return list?.map((e) => e as Map<String, dynamic>).toList() ??
           const <Map<String, dynamic>>[];
     }
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar certificados (${response.statusCode})',
+      error ??
+          'Não foi possível carregar certificados (${response.statusCode})',
       response.statusCode,
     );
   }
 
-  /// Lista as avaliações.
+  /// Lista as revisões (histórico/em andamento).
   ///
   /// GET /api/v1/reviews
-  Future<List<Map<String, dynamic>>> getReviews() async {
-    final uri = Uri.parse('$baseUrl${AppApiEndpoints.reviews}');
-    final headers = await _authHeaders();
-    final response = await _httpClient
-        .get(uri, headers: headers)
-        .timeout(const Duration(seconds: 10));
+  Future<List<ReviewItem>> getReviews() async {
+    final data = await _getJson(
+      AppApiEndpoints.reviews,
+      'Não foi possível carregar as revisões',
+    );
+    final list = data['reviews'] as List?;
+    return list
+            ?.whereType<Map<String, dynamic>>()
+            .map(ReviewItem.fromJson)
+            .toList() ??
+        const <ReviewItem>[];
+  }
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final list = data['reviews'] as List?;
-      return list
-          ?.map((e) => e as Map<String, dynamic>)
-          .toList() ??
-          const <Map<String, dynamic>>[];
+  /// Fila do revisor: materiais PROCESSADO aguardando revisão.
+  ///
+  /// GET /api/v1/reviews/fila (exige revisoes.avaliar)
+  Future<List<ReviewQueueItem>> getReviewQueue() async {
+    final data = await _getJson(
+      AppApiEndpoints.reviewsQueue,
+      'Não foi possível carregar a fila de revisão',
+    );
+    final list = data['queue'] as List?;
+    return list
+            ?.whereType<Map<String, dynamic>>()
+            .map(ReviewQueueItem.fromJson)
+            .toList() ??
+        const <ReviewQueueItem>[];
+  }
+
+  /// Inicia a revisão da versão processada; o material passa a
+  /// EM_REVISAO no servidor.
+  ///
+  /// POST /api/v1/reviews/iniciar (exige revisoes.avaliar)
+  Future<ReviewItem> startReview({required int materialVersionId}) async {
+    if (materialVersionId <= 0) {
+      throw ArgumentError.value(
+        materialVersionId,
+        'materialVersionId',
+        'Versão do material inválida',
+      );
     }
+    return _postReview(AppApiEndpoints.reviewsStart, <String, dynamic>{
+      'materialVersionId': materialVersionId,
+    }, 'Não foi possível iniciar a revisão');
+  }
 
-    final error = _extractError(response.body);
+  /// Conclui a revisão aprovando, reprovando ou solicitando
+  /// correção, sempre com justificativa; ou encerra como
+  /// superada (reprocessamento durante a revisão), sem
+  /// justificativa obrigatória. Aprovar/reprovar exige
+  /// revisoes.aprovar no servidor.
+  ///
+  /// POST `/api/v1/reviews/<id>/concluir`
+  Future<ReviewItem> concludeReview({
+    required int reviewId,
+    required ReviewConclusionStatus status,
+    required String notes,
+  }) async {
+    if (reviewId <= 0) {
+      throw ArgumentError.value(reviewId, 'reviewId', 'Revisão inválida');
+    }
+    if (notes.trim().isEmpty && status != ReviewConclusionStatus.superada) {
+      throw ArgumentError.value(
+        notes,
+        'notes',
+        'Justificativa é obrigatória para aprovar, reprovar ou '
+            'solicitar correção',
+      );
+    }
+    return _postReview(
+      '${AppApiEndpoints.reviews}/$reviewId/concluir',
+      <String, dynamic>{'status': status.code, 'notes': notes.trim()},
+      'Não foi possível concluir a revisão',
+    );
+  }
+
+  Future<Map<String, dynamic>> _getJson(
+    String endpoint,
+    String errorPrefix,
+  ) async {
+    final uri = Uri.parse('$baseUrl$endpoint');
+    final response = await _httpClient
+        .get(uri, headers: await _authHeaders())
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      return const <String, dynamic>{};
+    }
     throw ApiException(
-      error ?? 'Não foi possível carregar avaliações (${response.statusCode})',
+      _extractError(response.body) ?? '$errorPrefix (${response.statusCode})',
+      response.statusCode,
+    );
+  }
+
+  Future<ReviewItem> _postReview(
+    String endpoint,
+    Map<String, dynamic> body,
+    String errorPrefix,
+  ) async {
+    final uri = Uri.parse('$baseUrl$endpoint');
+    final response = await _httpClient
+        .post(uri, headers: await _authHeaders(), body: jsonEncode(body))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final review = decoded['review'];
+        if (review is Map<String, dynamic>) {
+          return ReviewItem.fromJson(
+            review,
+            message: decoded['message'] as String?,
+          );
+        }
+      }
+      throw ApiException('$errorPrefix: resposta inesperada do servidor');
+    }
+    throw ApiException(
+      _extractError(response.body) ?? '$errorPrefix (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1361,9 +1526,7 @@ class ApiService {
       }
       if (data is Map<String, dynamic>) {
         final list = data['notifications'] as List?;
-        return list
-            ?.map((e) => e as Map<String, dynamic>)
-            .toList() ??
+        return list?.map((e) => e as Map<String, dynamic>).toList() ??
             const <Map<String, dynamic>>[];
       }
       return const <Map<String, dynamic>>[];
@@ -1371,7 +1534,8 @@ class ApiService {
 
     final error = _extractError(response.body);
     throw ApiException(
-      error ?? 'Não foi possível carregar notificações (${response.statusCode})',
+      error ??
+          'Não foi possível carregar notificações (${response.statusCode})',
       response.statusCode,
     );
   }
@@ -1395,8 +1559,7 @@ class ApiService {
         final error = decoded['error'];
         if (error is String &&
             error.trim().isNotEmpty &&
-            !RegExp(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
-                .hasMatch(error.trim())) {
+            !RegExp(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$').hasMatch(error.trim())) {
           return error;
         }
       }
@@ -1470,18 +1633,15 @@ class BackupResult {
   final String? backupId;
 
   factory BackupResult.fromJson(Map<String, dynamic> json) => BackupResult(
-        success: json['success'] as bool? ?? false,
-        message: json['message'] as String? ?? '',
-        backupId: json['backupId'] as String?,
-      );
+    success: json['success'] as bool? ?? false,
+    message: json['message'] as String? ?? '',
+    backupId: json['backupId'] as String?,
+  );
 }
 
 /// Resultado da atualização de configuração do sistema.
 class SystemConfigResult {
-  const SystemConfigResult({
-    required this.success,
-    required this.config,
-  });
+  const SystemConfigResult({required this.success, required this.config});
 
   final bool success;
   final Map<String, dynamic> config;

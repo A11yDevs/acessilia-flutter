@@ -102,7 +102,9 @@ void main() {
   Map<String, Object> revisoraCtx() => ctx(
     'ana.revisora@acessilia.ufg.br',
     'REVISOR',
-    const ['revisoes.avaliar', 'materiais.visualizar'],
+    // Como o papel REVISOR do seed: avaliar + aprovar (etapa 3
+    // exige revisoes.aprovar para aprovar/reprovar).
+    const ['revisoes.avaliar', 'revisoes.aprovar', 'materiais.visualizar'],
   );
 
   /// Aluno sem matrícula na turma demo.
@@ -212,13 +214,15 @@ void main() {
   }
 
   /// Simula o Core terminando: versão PROCESSADO_BOT + PROCESSADO.
-  void markProcessed(int materialId) {
+  /// Devolve a versão do bot: é ela (a processada mais recente) que
+  /// entra em revisão, nunca a ORIGINAL do upload.
+  int markProcessed(int materialId) {
     final html = File('${tmp.path}/processado-$materialId.html')
       ..writeAsStringSync(
         '<html lang="pt-BR"><body><h1>Aula OCR</h1>'
         '<p>Texto processado acessível.</p></body></html>',
       );
-    materials.createVersion(
+    final botVersion = materials.createVersion(
       materialId: materialId,
       storageKey: 'processed/$materialId.html',
       storagePath: html.path,
@@ -230,6 +234,7 @@ void main() {
       uploadedByUserId: profId(),
     );
     materials.update(materialId, currentStatus: 'PROCESSADO');
+    return botVersion.id;
   }
 
   int addClass(int forSubjectId, String code) {
@@ -254,14 +259,13 @@ void main() {
       final body = await uploadOk();
       final material = body['material'] as Map<String, dynamic>;
       final materialId = material['id'] as int;
-      final versionId = (body['version'] as Map)['id'] as int;
       expect(
         material['classId'],
         demoClassId(),
         reason: 'turma única do professor na disciplina',
       );
 
-      markProcessed(materialId);
+      final botVersionId = markProcessed(materialId);
 
       // Processado mas ainda não publicado: aluno não acessa em
       // nenhuma rota (versions/diff alinhados ao detalhe), professor sim.
@@ -288,7 +292,7 @@ void main() {
         200,
       );
 
-      await concludeReview(versionId, 'APROVADO');
+      await concludeReview(botVersionId, 'APROVADO');
       expect(materials.findById(materialId)!.currentStatus, 'PUBLICADO');
 
       final detail = await get(alunoCtx(), '/api/v1/materials/$materialId');
@@ -331,8 +335,7 @@ void main() {
   test('aluno não matriculado não acessa nem publicado', () async {
     final body = await uploadOk();
     final materialId = (body['material'] as Map)['id'] as int;
-    markProcessed(materialId);
-    await concludeReview((body['version'] as Map)['id'] as int, 'APROVADO');
+    await concludeReview(markProcessed(materialId), 'APROVADO');
     expect(materials.findById(materialId)!.currentStatus, 'PUBLICADO');
 
     final outsider = otherStudent();
@@ -353,8 +356,7 @@ void main() {
         .toIso8601String();
     final body = await uploadOk(publishAt: future);
     final materialId = (body['material'] as Map)['id'] as int;
-    markProcessed(materialId);
-    await concludeReview((body['version'] as Map)['id'] as int, 'APROVADO');
+    await concludeReview(markProcessed(materialId), 'APROVADO');
     expect(materials.findById(materialId)!.currentStatus, 'PUBLICADO');
 
     for (final path in [
@@ -387,8 +389,7 @@ void main() {
   test('revisão reprovada não publica', () async {
     final body = await uploadOk();
     final materialId = (body['material'] as Map)['id'] as int;
-    markProcessed(materialId);
-    await concludeReview((body['version'] as Map)['id'] as int, 'REPROVADO');
+    await concludeReview(markProcessed(materialId), 'REPROVADO');
     expect(materials.findById(materialId)!.currentStatus, 'REPROVADO');
     expect(
       (await get(alunoCtx(), '/api/v1/materials/$materialId')).statusCode,
@@ -477,15 +478,17 @@ void main() {
         title: 'Legado em revisão',
         category: 'OUTRO',
       );
+      // Legado é o material sem turma; a revisão, como sempre, é
+      // sobre a versão PROCESSADO_BOT mais recente.
       final version = materials.createVersion(
         materialId: legacy.id,
-        storageKey: 'materials/legado.pdf',
-        storagePath: '${tmp.path}/legado.pdf',
-        originalFilename: 'legado.pdf',
-        mimeType: 'application/pdf',
+        storageKey: 'processed/legado.html',
+        storagePath: '${tmp.path}/legado.html',
+        originalFilename: 'legado.html',
+        mimeType: 'text/html',
         fileSizeBytes: 4,
         sha256Hash: 'z',
-        versionType: 'ORIGINAL',
+        versionType: 'PROCESSADO_BOT',
         uploadedByUserId: profId(),
       );
       materials.update(legacy.id, currentStatus: 'PROCESSADO');

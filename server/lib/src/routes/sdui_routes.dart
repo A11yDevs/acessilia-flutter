@@ -237,7 +237,8 @@ Router createSduiRouter({
   final effectiveWebhookToken = _configuredToken(
     webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN'],
   );
-  final coreUrl = coreBaseUrl ??
+  final coreUrl =
+      coreBaseUrl ??
       Platform.environment['BOT_ACESS_API_URL'] ??
       'https://www.acessilia3.inf.ufg.br';
 
@@ -246,8 +247,8 @@ Router createSduiRouter({
     baseUrl: coreUrl,
     apiKey: Platform.environment['BOT_ACESS_API_KEY'],
     // Banco em memória = testes: nunca chamar o Core real.
-    testMode: (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '')
-                .toLowerCase() ==
+    testMode:
+        (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() ==
             'true' ||
         (db.path == ':memory:' && coreBaseUrl == null),
   );
@@ -257,8 +258,7 @@ Router createSduiRouter({
     pollIntervalSeconds: 10,
   );
   if (enableCorePoller &&
-      (Platform.environment['BOT_ACESS_DISABLE_POLLER'] ?? '')
-              .toLowerCase() !=
+      (Platform.environment['BOT_ACESS_DISABLE_POLLER'] ?? '').toLowerCase() !=
           'true') {
     botAcessService.startBackgroundPoller();
   }
@@ -439,10 +439,7 @@ Router createSduiRouter({
         'driver': 'sqlite',
         'path': db.path,
       },
-      'core': {
-        'status': 'configured',
-        'url': coreUrl,
-      },
+      'core': {'status': 'configured', 'url': coreUrl},
       'timestamp': DateTime.now().toUtc().toIso8601String(),
     });
   }
@@ -543,8 +540,7 @@ Router createSduiRouter({
       for (final target in targets.entries)
         if (target.key != r.status)
           <String, Object>{
-            'label':
-                'Marcar solicitação de $title como ${target.value}',
+            'label': 'Marcar solicitação de $title como ${target.value}',
             'endpoint':
                 '/api/v1/solicitacoes/status?id=${r.id}&status=${target.key}',
           },
@@ -599,6 +595,7 @@ Router createSduiRouter({
       'APROVADO': 'Aprovado',
       'REPROVADO': 'Reprovado',
       'CORRECAO_SOLICITADA': 'Correção solicitada',
+      'SUPERADA': 'Superada',
       'PUBLICADO': 'Publicado',
       'RASCUNHO': 'Rascunho',
       'MATRICULADO': 'Matriculado',
@@ -610,6 +607,8 @@ Router createSduiRouter({
       'SOLICITADA': 'Solicitada',
       'EM_ATENDIMENTO': 'Em atendimento',
       'EM_REVISAO': 'Em revisão',
+      'PROCESSADO': 'Processado',
+      'AGUARDANDO_REVISAO': 'Aguardando revisão',
       'CONCLUIDA': 'Concluída',
       'CANCELADA': 'Cancelada',
       'ATENDIDA': 'Atendida',
@@ -788,8 +787,7 @@ Router createSduiRouter({
             return <String, Object>{
               'authState': 'anonymous',
               'heading': 'Bem-vindo à Acessília',
-              'subheading':
-                  'Transformando documentos. Gerando acessibilidade.',
+              'subheading': 'Transformando documentos. Gerando acessibilidade.',
             };
           }
           return <String, Object>{
@@ -919,13 +917,13 @@ Router createSduiRouter({
           );
           data['canUploadState'] =
               (identity?.user.can('materiais.enviar') ?? false)
-                  ? 'ready'
-                  : 'none';
+              ? 'ready'
+              : 'none';
           // Botão "Solicitar acessibilidade" só para quem pode criar.
           data['canRequestState'] =
               (identity?.user.can('solicitacoes.criar') ?? false)
-                  ? 'ready'
-                  : 'none';
+              ? 'ready'
+              : 'none';
           return data;
         case 'material_detail':
         case 'tts_player':
@@ -1083,18 +1081,173 @@ Router createSduiRouter({
         case 'reviews':
           final denied = deniedUnless(request, ['revisoes.visualizar']);
           if (denied != null) return denied;
-          return listData(
-            reviews.list(limit: 200).map((r) {
-              final title = r.reviewerName ?? 'Revisor ${r.reviewerUserId}';
-              return <String, Object>{
-                'id': r.id.toString(),
-                'title': title,
-                'statusLabel': statusLabelPt(r.status.value),
-                'comment': r.generalNotes ?? r.materialTitle ?? '',
-                'createdLabel': 'Avaliação de ${dateLabel(r.createdAt)}',
-              };
-            }).toList(),
+          final user = identity!.user;
+          final canEvaluate = user.can('revisoes.avaliar');
+          final canApprove = user.can('revisoes.aprovar');
+          // Fila só para quem avalia: materiais PROCESSADO com
+          // botão pré-composto (query estrita validada no cliente).
+          final queueItems = !canEvaluate
+              ? const <Map<String, Object>>[]
+              : reviews.listQueue(limit: 200).map((q) {
+                  // Status no subtítulo, não em trailing: texto
+                  // longo no trailing estoura o tile a 200%.
+                  final subtitle = <String>[
+                    'Aguardando revisão',
+                    if (q.subjectName != null) q.subjectName!,
+                    if (q.teacherName != null) 'Professor: ${q.teacherName}',
+                    'Processado em ${dateLabel(q.updatedAt)}',
+                  ].join(' - ');
+                  return <String, Object>{
+                    'id': q.materialId.toString(),
+                    'title': q.title,
+                    'subtitle': subtitle,
+                    'statusLabel': 'Aguardando revisão',
+                    'startLabel': 'Iniciar revisão de ${q.title}',
+                    'startEndpoint':
+                        '/api/v1/reviews/iniciar'
+                        '?materialVersionId=${q.materialVersionId}',
+                  };
+                }).toList();
+          // Em andamento: concluir com justificativa. Correção para
+          // quem avalia a própria revisão; aprovar/reprovar só com
+          // revisoes.aprovar (o servidor exige de novo no POST).
+          // Revisão de versão superada por reprocessamento não
+          // oferece conclusão normal: só o aviso e encerrar como
+          // superada (sem publicar/reprovar; a versão nova volta
+          // à fila). O servidor impõe o mesmo no POST.
+          final activeReviews = reviews.list(
+            status: 'EM_ANDAMENTO',
+            limit: 200,
           );
+          final activeItems = activeReviews.map((r) {
+            final title = r.materialTitle ?? 'Material em revisão';
+            final own = r.reviewerUserId == user.id;
+            // decisionLabel alimenta a confirmação no cliente
+            // (material + decisão + justificativa antes de
+            // concluir); o endpoint segue sendo o alvo validado.
+            Map<String, Object> action(
+              String label,
+              String status,
+              String decisionLabel,
+            ) => <String, Object>{
+              'label': '$label $title',
+              'decisionLabel': decisionLabel,
+              'endpoint':
+                  '/api/v1/reviews/concluir'
+                  '?reviewId=${r.id}&status=$status',
+            };
+            return <String, Object>{
+              'id': r.id.toString(),
+              'title': title,
+              'subtitle':
+                  '${r.superseded ? 'Versão superada por reprocessamento' : 'Em revisão'}'
+                  ' - Revisor: '
+                  '${r.reviewerName ?? r.reviewerUserId} - '
+                  'iniciada em ${dateLabel(r.createdAt)}',
+              'statusLabel': r.superseded ? 'Revisão superada' : 'Em revisão',
+              'supersededNotice': r.superseded
+                  ? 'Atenção: este material foi reprocessado '
+                        'durante a revisão e a versão revisada '
+                        'foi superada. Aprovar, reprovar ou '
+                        'solicitar correção nesta versão não '
+                        'publica nem reprova o material. Encerre '
+                        'esta revisão como superada para a '
+                        'versão nova voltar à fila e ser '
+                        'revisada.'
+                  : '',
+              'supersededNoticeState': r.superseded ? 'ready' : 'none',
+              'concludeActions': r.superseded
+                  ? <Map<String, Object>>[
+                      if (canEvaluate && (own || canApprove))
+                        action(
+                          'Encerrar revisão superada de',
+                          'SUPERADA',
+                          'encerrar como superada a revisão de',
+                        ),
+                    ]
+                  : <Map<String, Object>>[
+                      if (canEvaluate && canApprove)
+                        action('Aprovar', 'APROVADO', 'aprovar e publicar'),
+                      if (canEvaluate && canApprove)
+                        action('Reprovar', 'REPROVADO', 'reprovar'),
+                      if (canEvaluate && (own || canApprove))
+                        action(
+                          'Solicitar correção de',
+                          'CORRECAO_SOLICITADA',
+                          'solicitar correção de',
+                        ),
+                    ],
+            };
+          }).toList();
+          // Histórico: concluídas (ativas já aparecem acima).
+          final historyItems = reviews
+              .list(limit: 200)
+              .where((r) => r.status != ReviewStatus.emAndamento)
+              .map((r) {
+                final title = r.materialTitle ?? 'Material revisado';
+                return <String, Object>{
+                  'id': r.id.toString(),
+                  'title': title,
+                  'statusLabel': statusLabelPt(r.status.value),
+                  'comment': r.generalNotes ?? '',
+                  'createdLabel':
+                      'Revisão de ${r.reviewerName ?? 'revisor'} em '
+                      '${dateLabel(r.finishedAt ?? r.createdAt)}',
+                };
+              })
+              .toList();
+          final hasAny =
+              queueItems.isNotEmpty ||
+              activeItems.isNotEmpty ||
+              historyItems.isNotEmpty;
+          // Campo de justificativa só quando alguma revisão NÃO
+          // superada tem conclusão normal PARA ESTE usuário:
+          // visualizador (e avaliador sem ação nas revisões dos
+          // outros) não vê campo que não pode usar, e encerrar
+          // revisão superada dispensa justificativa.
+          final canConclude = activeReviews.any(
+            (r) =>
+                !r.superseded &&
+                canEvaluate &&
+                (canApprove || r.reviewerUserId == user.id),
+          );
+          final hasAnyAction = activeItems.any(
+            (item) => (item['concludeActions']! as List<Object?>).isNotEmpty,
+          );
+          // Sem nenhuma ação, texto honesto em vez de campo morto.
+          // Visualizador já recebe o aviso de somente leitura no
+          // lugar da fila; aqui é o avaliador cuja revisão em
+          // andamento é de outro revisor.
+          final concludeNotice =
+              canEvaluate && activeItems.isNotEmpty && !hasAnyAction
+              ? 'As revisões em andamento são de outro revisor e você '
+                    'não tem permissão para aprovar ou reprovar, por '
+                    'isso não há conclusão disponível para você.'
+              : '';
+          return <String, Object>{
+            'state': hasAny ? 'ready' : 'empty',
+            'queueState': queueItems.isEmpty ? 'empty' : 'ready',
+            'queueItems': queueItems,
+            'activeState': activeItems.isEmpty ? 'empty' : 'ready',
+            'activeItems': activeItems,
+            'historyState': historyItems.isEmpty ? 'empty' : 'ready',
+            'items': historyItems,
+            'canEvaluateState': canEvaluate ? 'ready' : 'none',
+            'canConcludeState': canConclude ? 'ready' : 'none',
+            'concludeNotice': concludeNotice,
+            'concludeNoticeState': concludeNotice.isEmpty ? 'none' : 'ready',
+            // Vazio honesto: para quem só visualiza, a fila está
+            // oculta por permissão — dizer "não há materiais
+            // aguardando" seria falso se a fila tiver itens.
+            'emptyMessage': canEvaluate
+                ? 'Não há materiais aguardando revisão nem revisões '
+                      'registradas.'
+                : 'Não há revisões em andamento nem concluídas para '
+                      'visualizar. A fila de materiais aguardando '
+                      'revisão só aparece para quem tem permissão '
+                      'para avaliar.',
+            'form': <String, Object>{'reviewNotes': ''},
+          };
         case 'certificates':
           if (identity == null) return loginRequiredError();
           if (!admin.hasPermission(identity.user.id, 'certificate_access')) {
@@ -1167,8 +1320,7 @@ Router createSduiRouter({
               ? null
               : materials.findById(selectedMaterialId);
           final materialOptions =
-              user.can('solicitacoes.criar') &&
-                      user.can('materiais.visualizar')
+              user.can('solicitacoes.criar') && user.can('materiais.visualizar')
               ? materials.list(limit: 50).map((m) {
                   final selected = m.id == selectedMaterial?.id;
                   return <String, Object>{
@@ -1189,9 +1341,7 @@ Router createSduiRouter({
             'items': items,
             // Formulário só para quem pode criar; fila/botões de
             // status só para quem pode gerenciar.
-            'canCreateState': user.can('solicitacoes.criar')
-                ? 'ready'
-                : 'none',
+            'canCreateState': user.can('solicitacoes.criar') ? 'ready' : 'none',
             'canManageState': canManage ? 'ready' : 'none',
             'heading': canManage
                 ? 'Fila de solicitações de acessibilidade'
@@ -3981,11 +4131,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'Sem permissão para enviar materiais',
       });
     }
-    final bypass = identity.user.isAdmin ||
+    final bypass =
+        identity.user.isAdmin ||
         identity.user.roles.contains('GESTOR_ACESSIBILIDADE');
     final rows = bypass
         ? db.db.select(
-            "SELECT id, code, name FROM subjects WHERE status = 'ACTIVE' ORDER BY name")
+            "SELECT id, code, name FROM subjects WHERE status = 'ACTIVE' ORDER BY name",
+          )
         : db.db.select(
             'SELECT DISTINCT s.id, s.code, s.name FROM subjects s '
             'JOIN classes c ON c.subject_id = s.id '
@@ -4569,24 +4721,30 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'Corpo inválido',
       });
     }
-    final materialVersionId = int.tryParse(
-      data['materialVersionId']?.toString() ?? '',
-    );
-    final notes = data['notes'] as String?;
-    if (materialVersionId == null) {
+    final materialVersionId = _intValue(data, 'materialVersionId');
+    final notes = _stringValue(data, 'notes');
+    if (materialVersionId == null || materialVersionId <= 0) {
       return _jsonResponse(400, {
         'success': false,
         'error': 'invalid_params',
-        'message': 'materialVersionId é obrigatório',
+        'message': 'Informe o material da fila para iniciar a revisão.',
       });
     }
     try {
+      // Versão inexistente é ArgumentError no repositório -> 400,
+      // nunca o 500 da FK. Iniciar põe o material EM_REVISAO.
       final review = reviewService.startReview(
         materialVersionId: materialVersionId,
         reviewerUserId: identity.user.id,
         notes: notes,
       );
-      return _jsonResponse(201, {'success': true, 'review': review.toJson()});
+      return _jsonResponse(201, {
+        'success': true,
+        'message':
+            'Revisão iniciada de ${review.materialTitle ?? 'material'}. '
+            'O material está em revisão.',
+        'review': review.toJson(),
+      });
     } on ArgumentError catch (e) {
       return _jsonResponse(400, {
         'success': false,
@@ -4599,13 +4757,39 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'conflict',
         'message': e.message,
       });
-    } catch (e) {
+    } catch (_) {
       return _jsonResponse(500, {
         'success': false,
         'error': 'internal_error',
-        'message': 'Erro ao iniciar revisão: $e',
+        'message':
+            'Não foi possível iniciar a revisão agora. '
+            'Tente novamente em instantes.',
       });
     }
+  });
+
+  // GET /api/v1/reviews/fila - Materiais PROCESSADO aguardando revisão
+  router.get('/api/v1/reviews/fila', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('revisoes.avaliar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para ver a fila de revisão',
+      });
+    }
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+    return _jsonResponse(200, {
+      'success': true,
+      'queue': reviewService
+          .listQueue(limit: limit.clamp(1, 200))
+          .map((q) => q.toJson())
+          .toList(),
+    });
   });
 
   // POST /api/v1/reviews/<id>/concluir - Conclude a review
@@ -4640,32 +4824,75 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'Corpo inválido',
       });
     }
-    final statusStr = data['status'] as String?;
-    final notes = data['notes'] as String?;
-    if (statusStr == null || notes == null) {
-      return _jsonResponse(400, {
-        'success': false,
-        'error': 'invalid_params',
-        'message': 'status e notes são obrigatórios',
-      });
-    }
-    final status = ReviewStatus.fromString(statusStr);
-    if (status == null) {
+    final statusStr = _stringValue(data, 'status');
+    // A tela chama o campo de justificativa; API aceita notes.
+    final notes =
+        _stringValue(data, 'notes') ?? _stringValue(data, 'reviewNotes');
+    final status = statusStr == null
+        ? null
+        : ReviewStatus.fromString(statusStr);
+    if (status == null || status == ReviewStatus.emAndamento) {
       return _jsonResponse(400, {
         'success': false,
         'error': 'invalid_status',
         'message':
-            'Status inválido. Use: EM_ANDAMENTO, APROVADO, REPROVADO, CORRECAO_SOLICITADA',
+            'Conclusão inválida. Aprove, reprove, solicite correção '
+            'ou encerre a revisão superada.',
+      });
+    }
+    // Encerrar como superada não decide o conteúdo e dispensa
+    // justificativa; as decisões continuam exigindo.
+    if (status != ReviewStatus.superada &&
+        (notes == null || notes.trim().isEmpty)) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message':
+            'Informe a justificativa para aprovar, reprovar ou '
+            'solicitar correção.',
+      });
+    }
+    // Decidir (aprovar/reprovar) exige revisoes.aprovar além de
+    // avaliar; solicitar correção continua só com avaliar.
+    final decides =
+        status == ReviewStatus.aprovado || status == ReviewStatus.reprovado;
+    if (decides && !identity.user.can('revisoes.aprovar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para aprovar ou reprovar materiais',
       });
     }
     try {
       final review = reviewService.concludeReview(
         reviewId: reviewId,
         status: status,
-        notes: notes,
+        notes: (notes ?? '').trim(),
         actorId: identity.user.id,
       );
-      return _jsonResponse(200, {'success': true, 'review': review.toJson()});
+      // Mensagem pelo status EFETIVO: concluir versão superada
+      // (mesmo pedindo aprovar/reprovar/correção) encerra como
+      // superada, sem publicar nem reprovar, e a versão nova
+      // volta à fila como processada.
+      final message = review.status == ReviewStatus.superada
+          ? 'Revisão encerrada como superada: '
+                '${review.materialTitle ?? 'material'} foi '
+                'reprocessado durante a revisão, não foi publicado '
+                'nem reprovado e a versão nova aguarda revisão na '
+                'fila.'
+          : 'Revisão concluída: '
+                '${review.materialTitle ?? 'material'} '
+                '${switch (review.status) {
+                  ReviewStatus.aprovado => 'aprovado e publicado',
+                  ReviewStatus.reprovado => 'reprovado',
+                  ReviewStatus.correcaoSolicitada => 'com correção solicitada',
+                  _ => 'em revisão',
+                }}.';
+      return _jsonResponse(200, {
+        'success': true,
+        'message': message,
+        'review': review.toJson(),
+      });
     } on ArgumentError catch (e) {
       return _jsonResponse(400, {
         'success': false,
@@ -4678,11 +4905,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'conflict',
         'message': e.message,
       });
-    } catch (e) {
+    } catch (_) {
       return _jsonResponse(500, {
         'success': false,
         'error': 'internal_error',
-        'message': 'Erro ao concluir revisão: $e',
+        'message':
+            'Não foi possível concluir a revisão agora. '
+            'Tente novamente em instantes.',
       });
     }
   });
@@ -4947,8 +5176,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       return _jsonResponse(400, {
         'success': false,
         'error': 'invalid_params',
-        'message':
-            'Status inválido. Use: ${requestStatuses.join(', ')}',
+        'message': 'Status inválido. Use: ${requestStatuses.join(', ')}',
       });
     }
     try {
@@ -4971,10 +5199,11 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     });
   }
 
-  router.post('/api/v1/solicitacoes/<id>/status', (
-    Request request,
-    String id,
-  ) => updateRequestStatusHandler(request, pathId: id));
+  router.post(
+    '/api/v1/solicitacoes/<id>/status',
+    (Request request, String id) =>
+        updateRequestStatusHandler(request, pathId: id),
+  );
   router.post(
     '/api/v1/solicitacoes/status',
     (Request request) => updateRequestStatusHandler(request),
@@ -6366,7 +6595,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
-    final coreUrl = Platform.environment['BOT_ACESS_API_URL'] ??
+    final coreUrl =
+        Platform.environment['BOT_ACESS_API_URL'] ??
         'https://www.acessilia3.inf.ufg.br';
     final coreApiKey = Platform.environment['BOT_ACESS_API_KEY'];
     final health = await monitoring.getFullHealthStatus(

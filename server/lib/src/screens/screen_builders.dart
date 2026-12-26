@@ -1349,16 +1349,32 @@ widget contentState = ListView(
   static RfwScreenPayload _buildReviewsScreen(Map<String, Object> data) {
     return RfwScreenPayload(
       screenId: 'reviews',
-      title: 'Avaliações',
+      title: 'Revisões',
       initialData: _merge(<String, Object>{
         'state': 'empty',
         'errorMessage': '',
         'errorAction': 'retry',
+        'queueState': 'empty',
+        'queueItems': <Map<String, Object>>[],
+        'activeState': 'empty',
+        'activeItems': <Map<String, Object>>[],
+        'historyState': 'empty',
         'items': <Map<String, Object>>[],
+        'canEvaluateState': 'none',
+        'canConcludeState': 'none',
+        'concludeNotice': '',
+        'concludeNoticeState': 'none',
+        // Padrão honesto para quem só visualiza (canEvaluateState
+        // none): a fila está oculta por permissão, não vazia.
+        'emptyMessage':
+            'Não há revisões em andamento nem concluídas para '
+            'visualizar. A fila de materiais aguardando revisão só '
+            'aparece para quem tem permissão para avaliar.',
+        'form': <String, Object>{'reviewNotes': ''},
       }, data),
       rfwtxt:
           '''
-$_imports
+$_importsForms
 widget root = switch data.state {
   "error": errorState(),
   "empty": emptyState(),
@@ -1366,14 +1382,147 @@ widget root = switch data.state {
   default: contentState(),
 };
 
-${_errorState('Erro ao carregar avaliações')}
-${_emptyState('Nenhuma avaliação', 'Você ainda não tem avaliações disponíveis.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+${_errorState('Erro ao carregar revisões')}
+widget emptyState = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "Nenhuma revisão", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: data.emptyMessage),
+    SizedBox(height: 24.0),
+    OutlinedButton(
+      onPressed: event "navigate" { screenId: "dashboard" },
+      child: Text(text: "Voltar ao Painel"),
+    ),
+  ],
+);
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
-    SemanticHeader(text: "Avaliações recebidas", level: 2),
+    switch data.canEvaluateState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Materiais aguardando revisão", level: 2),
+          SizedBox(height: 8.0),
+          Text(text: "Materiais já processados, prontos para o revisor iniciar a revisão."),
+          SizedBox(height: 16.0),
+          switch data.queueState {
+            "empty": Text(text: "Nenhum material processado aguardando revisão no momento."),
+            default: Column(
+              crossAxisAlignment: "start",
+              children: [
+                ...for item in data.queueItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  AccessibleListTile(
+                    title: item.title,
+                    subtitle: item.subtitle,
+                  ),
+                  SizedBox(height: 12.0),
+                  ElevatedButton(
+                    onPressed: event "submit" { endpoint: item.startEndpoint },
+                    child: Text(text: item.startLabel),
+                  ),
+                ],
+              ),
+            ),
+          ),
+            ],
+          ),
+          },
+        ],
+      ),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(text: "Revisões", level: 2),
+          SizedBox(height: 8.0),
+          Text(text: "Você está no modo somente leitura: pode acompanhar as revisões em andamento e concluídas, mas a fila de materiais aguardando revisão, iniciar e concluir revisões exigem permissão para avaliar."),
+        ],
+      ),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Revisões em andamento", level: 2),
     SizedBox(height: 16.0),
+    switch data.activeState {
+      "empty": Text(text: "Nenhuma revisão em andamento."),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
+          switch data.canConcludeState {
+            "ready": Column(
+              crossAxisAlignment: "start",
+              children: [
+                AccessibleTextField(
+                  label: "Justificativa da conclusão",
+                  required: true,
+                  hint: "Obrigatória para aprovar, reprovar ou solicitar correção. Ex.: descrições conferidas e texto acessível.",
+                  maxLines: 3,
+                  initialValue: data.form.reviewNotes,
+                  onChanged: event "fieldChanged" { key: "reviewNotes" },
+                ),
+                SizedBox(height: 16.0),
+              ],
+            ),
+            default: switch data.concludeNoticeState {
+              "ready": Column(
+                crossAxisAlignment: "start",
+                children: [
+                  Text(text: data.concludeNotice),
+                  SizedBox(height: 16.0),
+                ],
+              ),
+              default: SizedBox(height: 0.0),
+            },
+          },
+          ...for item in data.activeItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  AccessibleListTile(
+                    title: item.title,
+                    subtitle: item.subtitle,
+                  ),
+                  switch item.supersededNoticeState {
+                    "ready": Padding(
+                      padding: [0.0, 12.0, 0.0, 0.0],
+                      child: Text(text: item.supersededNotice),
+                    ),
+                    default: SizedBox(height: 0.0),
+                  },
+                  ...for action in item.concludeActions: Padding(
+                    padding: [0.0, 12.0, 0.0, 0.0],
+                    child: ElevatedButton(
+                      onPressed: event "submit" {
+                        endpoint: action.endpoint,
+                        materialTitle: item.title,
+                        decisionLabel: action.decisionLabel
+                      },
+                      child: Text(text: action.label),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Revisões concluídas", level: 2),
+    SizedBox(height: 16.0),
+    switch data.historyState {
+      "empty": Text(text: "Nenhuma revisão concluída ainda."),
+      default: Column(
+        crossAxisAlignment: "start",
+        children: [
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 16.0],
       child: AccessibleCard(
@@ -1406,6 +1555,9 @@ widget contentState = ListView(
         ),
       ),
     ),
+        ],
+      ),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "back" {},

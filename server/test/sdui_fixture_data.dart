@@ -111,6 +111,7 @@ Map<String, Object> _form() => <String, Object>{
   'type': 'Leitor de tela',
   'materialId': '42',
   'message': 'Gostei muito da experiência com o aplicativo.',
+  'reviewNotes': 'Descrições das figuras conferidas uma a uma.',
   'highContrast': true,
   'dyslexiaFont': false,
   'readingRuler': true,
@@ -237,22 +238,24 @@ List<Map<String, Object>> _itemsFor(String screenId) {
         },
       ];
     case 'reviews':
+      // Histórico (concluídas), como a rota compõe: título do
+      // material, decisão, justificativa e revisor/data.
       return <Map<String, Object>>[
         <String, Object>{
           'id': '31',
-          'title': 'Fernanda Oliveira',
-          'statusLabel': 'Aprovada',
+          'title': 'Geometria Analítica',
+          'statusLabel': 'Aprovado',
           'comment': 'Material bem estruturado e com boa descrição.',
-          'createdLabel': 'Avaliação de 01/03/2026',
-          'label': 'Avaliação de Fernanda Oliveira, status APROVADA',
+          'createdLabel': 'Revisão de Fernanda Oliveira em 01/03/2026',
+          'label': 'Geometria Analítica, status APROVADO',
         },
         <String, Object>{
           'id': '32',
-          'title': 'Rafael Almeida',
-          'statusLabel': 'Rejeitada',
+          'title': 'Física Experimental',
+          'statusLabel': 'Correção solicitada',
           'comment': 'Faltam descrições nas figuras do capítulo dois.',
-          'createdLabel': 'Avaliação de 02/03/2026',
-          'label': 'Avaliação de Rafael Almeida, status REJEITADA',
+          'createdLabel': 'Revisão de Rafael Almeida em 02/03/2026',
+          'label': 'Física Experimental, status CORRECAO_SOLICITADA',
         },
       ];
     case 'certificates':
@@ -664,6 +667,78 @@ Map<String, Object> _dataFor(String screenId, String variant) {
   if (screenId == 'admin_users') {
     data['createUserState'] = 'ready';
   }
+  if (screenId == 'reviews') {
+    // Fila PROCESSADO + em andamento com ações de conclusão, como
+    // a rota compõe para quem avalia e aprova.
+    data.addAll(<String, Object>{
+      'queueState': 'ready',
+      'queueItems': <Map<String, Object>>[
+        <String, Object>{
+          'id': '51',
+          'title': 'Cálculo Diferencial e Integral',
+          'subtitle':
+              'Aguardando revisão - Disciplina de Matemática - '
+              'Professor: Carlos Eduardo Lima - '
+              'Processado em 03/03/2026',
+          'statusLabel': 'Aguardando revisão',
+          'startLabel': 'Iniciar revisão de Cálculo Diferencial e Integral',
+          'startEndpoint': '/api/v1/reviews/iniciar?materialVersionId=61',
+        },
+        <String, Object>{
+          'id': '52',
+          'title': 'História do Brasil Colonial',
+          'subtitle':
+              'Aguardando revisão - Disciplina de História - '
+              'Professor: Ana Beatriz Souza - '
+              'Processado em 04/03/2026',
+          'statusLabel': 'Aguardando revisão',
+          'startLabel': 'Iniciar revisão de História do Brasil Colonial',
+          'startEndpoint': '/api/v1/reviews/iniciar?materialVersionId=62',
+        },
+      ],
+      'activeState': 'ready',
+      'activeItems': <Map<String, Object>>[
+        <String, Object>{
+          'id': '71',
+          'title': 'Algoritmos e Estruturas de Dados',
+          'subtitle':
+              'Em revisão - Revisor: Ana Beatriz Souza - '
+              'iniciada em 05/03/2026',
+          'statusLabel': 'Em revisão',
+          'supersededNotice': '',
+          'supersededNoticeState': 'none',
+          'concludeActions': <Map<String, Object>>[
+            <String, Object>{
+              'label': 'Aprovar Algoritmos e Estruturas de Dados',
+              'decisionLabel': 'aprovar e publicar',
+              'endpoint':
+                  '/api/v1/reviews/concluir?reviewId=71&status=APROVADO',
+            },
+            <String, Object>{
+              'label': 'Reprovar Algoritmos e Estruturas de Dados',
+              'decisionLabel': 'reprovar',
+              'endpoint':
+                  '/api/v1/reviews/concluir?reviewId=71&status=REPROVADO',
+            },
+            <String, Object>{
+              'label': 'Solicitar correção de Algoritmos e Estruturas de Dados',
+              'decisionLabel': 'solicitar correção de',
+              'endpoint':
+                  '/api/v1/reviews/concluir?reviewId=71'
+                  '&status=CORRECAO_SOLICITADA',
+            },
+          ],
+        },
+      ],
+      'historyState': 'ready',
+      'canEvaluateState': 'ready',
+      'canConcludeState': 'ready',
+      'concludeNotice': '',
+      'concludeNoticeState': 'none',
+      'emptyMessage':
+          'Não há materiais aguardando revisão nem revisões registradas.',
+    });
+  }
   if (screenId == 'accessibility_requests') {
     // Material pré-selecionado + opções de escolha.
     data.addAll(<String, Object>{
@@ -703,6 +778,14 @@ Map<String, Object> _dataFor(String screenId, String variant) {
     case 'empty':
       data['state'] = 'empty';
       data['items'] = const <Map<String, Object>>[];
+      if (screenId == 'reviews') {
+        data['queueState'] = 'empty';
+        data['queueItems'] = const <Map<String, Object>>[];
+        data['activeState'] = 'empty';
+        data['activeItems'] = const <Map<String, Object>>[];
+        data['canConcludeState'] = 'none';
+        data['historyState'] = 'empty';
+      }
     case 'listEmpty':
       data['listState'] = 'empty';
       data['items'] = const <Map<String, Object>>[];

@@ -755,109 +755,118 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             return PopScope(
               canPop: !sending,
               child: AlertDialog(
-              title: const Text('Enviar material'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: titleController,
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Título do material',
+                title: const Text('Enviar material'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: titleController,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Título do material',
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<int>(
-                      initialValue: subjectId,
-                      decoration: const InputDecoration(
-                        labelText: 'Disciplina',
-                      ),
-                      items: [
-                        for (final subject in subjects)
-                          DropdownMenuItem<int>(
-                            value: subject['id'] as int,
-                            child: Text(
-                              '${subject['code']} - ${subject['name']}',
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<int>(
+                        initialValue: subjectId,
+                        decoration: const InputDecoration(
+                          labelText: 'Disciplina',
+                        ),
+                        items: [
+                          for (final subject in subjects)
+                            DropdownMenuItem<int>(
+                              value: subject['id'] as int,
+                              child: Text(
+                                '${subject['code']} - ${subject['name']}',
+                              ),
                             ),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setDialogState(() => subjectId = value),
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: category,
-                      decoration: const InputDecoration(labelText: 'Categoria'),
-                      items: [
-                        for (final entry in categories.entries)
-                          DropdownMenuItem<String>(
-                            value: entry.key,
-                            child: Text(entry.value),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setDialogState(() => category = value ?? 'OUTRO'),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: descriptionController,
-                      decoration: const InputDecoration(
-                        labelText: 'Descrição (opcional)',
+                        ],
+                        onChanged: (value) =>
+                            setDialogState(() => subjectId = value),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: sending
-                          ? null
-                          : () async {
-                              final result = await FilePicker.pickFile(
-                                    type: FileType.custom,
-                                    allowedExtensions: const [
-                                      'pdf', 'docx', 'doc', 'pptx', 'ppt',
-                                      'txt', 'png', 'jpg', 'jpeg',
-                                    ],
-                                  );
-                              if (result != null) {
-                                setDialogState(() => picked = result);
-                                _announce(
-                                  'Arquivo selecionado: ${picked!.name}',
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: category,
+                        decoration: const InputDecoration(
+                          labelText: 'Categoria',
+                        ),
+                        items: [
+                          for (final entry in categories.entries)
+                            DropdownMenuItem<String>(
+                              value: entry.key,
+                              child: Text(entry.value),
+                            ),
+                        ],
+                        onChanged: (value) =>
+                            setDialogState(() => category = value ?? 'OUTRO'),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: descriptionController,
+                        decoration: const InputDecoration(
+                          labelText: 'Descrição (opcional)',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton(
+                        onPressed: sending
+                            ? null
+                            : () async {
+                                final result = await FilePicker.pickFile(
+                                  type: FileType.custom,
+                                  allowedExtensions: const [
+                                    'pdf',
+                                    'docx',
+                                    'doc',
+                                    'pptx',
+                                    'ppt',
+                                    'txt',
+                                    'png',
+                                    'jpg',
+                                    'jpeg',
+                                  ],
                                 );
-                              }
-                            },
-                      child: Text(
-                        picked == null
-                            ? 'Selecionar arquivo'
-                            : 'Arquivo: ${picked!.name}',
+                                if (result != null) {
+                                  setDialogState(() => picked = result);
+                                  _announce(
+                                    'Arquivo selecionado: ${picked!.name}',
+                                  );
+                                }
+                              },
+                        child: Text(
+                          picked == null
+                              ? 'Selecionar arquivo'
+                              : 'Arquivo: ${picked!.name}',
+                        ),
                       ),
-                    ),
-                    if (errorText != null) ...[
-                      const SizedBox(height: 16),
-                      Semantics(liveRegion: true, child: Text(errorText!)),
+                      if (errorText != null) ...[
+                        const SizedBox(height: 16),
+                        Semantics(liveRegion: true, child: Text(errorText!)),
+                      ],
+                      if (sending) ...[
+                        const SizedBox(height: 16),
+                        Semantics(
+                          liveRegion: true,
+                          child: const Text('Enviando material. Aguarde.'),
+                        ),
+                      ],
                     ],
-                    if (sending) ...[
-                      const SizedBox(height: 16),
-                      Semantics(
-                        liveRegion: true,
-                        child: const Text('Enviando material. Aguarde.'),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: sending
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancelar'),
-                ),
-                ElevatedButton(
-                  onPressed: sending ? null : send,
-                  child: const Text('Enviar material'),
-                ),
-              ],
+                actions: [
+                  TextButton(
+                    onPressed: sending
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Cancelar'),
+                  ),
+                  ElevatedButton(
+                    onPressed: sending ? null : send,
+                    child: const Text('Enviar material'),
+                  ),
+                ],
               ),
             );
           },
@@ -1159,15 +1168,69 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       if (!confirmed || !mounted) return;
     }
     // Nenhum envio sai com campo inválido: erro no campo, anúncio do
-    // resumo e foco no primeiro campo com erro. Exceção: botões de
-    // status da fila não são o formulário da tela (quem gerencia e
-    // cria veria o formulário vazio bloquear a mudança de status).
+    // resumo e foco no primeiro campo com erro. Exceções: botões de
+    // status da fila e iniciar revisão não são o formulário da tela
+    // (a justificativa vazia da conclusão não pode bloquear iniciar
+    // outra revisão). Concluir valida: justificativa é obrigatória.
     final isRequestStatus =
         Uri.tryParse(endpoint)?.path == '/api/v1/solicitacoes/status';
-    if (!isRequestStatus && !_validateFormBeforeSubmit()) return;
+    ReviewSubmitAction? reviewAction;
+    try {
+      reviewAction = RfwRepository.tryParseReviewEndpoint(endpoint);
+    } on ArgumentError {
+      _showMessage(
+        'Este envio não é permitido pelo aplicativo.',
+        assertive: true,
+        focusContent: true,
+      );
+      return;
+    }
+    // Encerrar revisão superada também ignora o formulário: não
+    // decide o conteúdo e a justificativa (de outra revisão em
+    // andamento, se houver campo na tela) não pode bloquear nem
+    // acompanhar o encerramento.
+    final closesSuperseded =
+        reviewAction is ConcludeReviewAction &&
+        reviewAction.conclusion == ReviewConclusion.superada;
+    final bypassesForm =
+        isRequestStatus ||
+        reviewAction is StartReviewAction ||
+        closesSuperseded;
+    if (!bypassesForm && !_validateFormBeforeSubmit()) return;
+    // Concluir revisão é decisão com efeito imediato (publica,
+    // reprova ou devolve para correção) e o campo de justificativa
+    // é único para todas as revisões em andamento: confirmar
+    // nomeando material, decisão e justificativa antes de enviar,
+    // para a justificativa não ir para o material errado.
+    if (reviewAction is ConcludeReviewAction) {
+      final notes = closesSuperseded
+          ? ''
+          : ((_formValues['reviewNotes'] as String?) ?? '').trim();
+      if (notes.isEmpty && !closesSuperseded) {
+        _showMessage(
+          'Informe a justificativa para aprovar, reprovar ou '
+          'solicitar correção.',
+          assertive: true,
+          focusContent: true,
+        );
+        return;
+      }
+      final confirmed = await _confirmReviewConclusion(
+        action: reviewAction,
+        materialTitle: arguments?['materialTitle'] as String?,
+        decisionLabel: arguments?['decisionLabel'] as String?,
+        notes: notes,
+      );
+      if (!confirmed || !mounted) return;
+    }
     _setSubmitting(true);
 
     final api = widget.apiService;
+    if (api != null && reviewAction != null) {
+      await _submitReview(api, reviewAction);
+      _setSubmitting(false);
+      return;
+    }
 
     // Rotas com resposta tipada são tratadas pelo ApiService.
     if (api != null) {
@@ -1258,8 +1321,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
     try {
       final message = await widget.repository.submitForm(endpoint, _formValues);
-      if (isRequestStatus && mounted) {
-        // Fila recarregada já com o novo status antes do anúncio.
+      if ((isRequestStatus || reviewAction != null) && mounted) {
+        // Fila recarregada já com o novo estado antes do anúncio.
         await _loadScreen(isRefresh: true);
       }
       if (mounted) {
@@ -1309,6 +1372,130 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       ),
     );
     return confirmed ?? false;
+  }
+
+  /// Confirmação da conclusão de revisão: nomeia material, decisão
+  /// e justificativa, explica o efeito e abre com Cancelar focado
+  /// (Enter acidental não conclui). Título/decisão vêm dos
+  /// argumentos do botão da tela; sem eles (tela em cache antiga),
+  /// a decisão sai do endpoint já validado.
+  Future<bool> _confirmReviewConclusion({
+    required ConcludeReviewAction action,
+    required String? materialTitle,
+    required String? decisionLabel,
+    required String notes,
+  }) async {
+    final superseded = action.conclusion == ReviewConclusion.superada;
+    final decision = (decisionLabel == null || decisionLabel.trim().isEmpty)
+        ? switch (action.conclusion) {
+            ReviewConclusion.aprovado => 'aprovar e publicar',
+            ReviewConclusion.reprovado => 'reprovar',
+            ReviewConclusion.correcaoSolicitada => 'solicitar correção de',
+            ReviewConclusion.superada => 'encerrar como superada a revisão de',
+          }
+        : decisionLabel.trim();
+    final material = (materialTitle == null || materialTitle.trim().isEmpty)
+        ? 'este material'
+        : '"${materialTitle.trim()}"';
+    final consequence = switch (action.conclusion) {
+      ReviewConclusion.aprovado => 'O material será publicado.',
+      ReviewConclusion.reprovado =>
+        'O material ficará reprovado e não será publicado.',
+      ReviewConclusion.correcaoSolicitada =>
+        'O material voltará para correção e não será publicado.',
+      ReviewConclusion.superada =>
+        'O material foi reprocessado durante a revisão: ele não '
+            'será publicado nem reprovado e a versão nova voltará '
+            'à fila, como processada, para ser revisada.',
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Semantics(
+          header: true,
+          headingLevel: 2,
+          child: Text(
+            superseded ? 'Encerrar revisão superada?' : 'Concluir revisão?',
+          ),
+        ),
+        content: Text(
+          'Você vai $decision $material.\n\n'
+          '${superseded ? '' : 'Justificativa: "$notes"\n\n'}'
+          '$consequence'
+          '${superseded ? '' : ' Confira se a justificativa é deste material antes de confirmar.'}',
+        ),
+        actions: <Widget>[
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              superseded ? 'Encerrar revisão superada' : 'Confirmar conclusão',
+            ),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  /// Iniciar/concluir revisão pelo cliente tipado. O alvo/decisão
+  /// vêm da ação já validada contra a allowlist estrita; do
+  /// formulário só sai a justificativa. Depois, a tela recarrega
+  /// (fila -> em andamento -> histórico) antes do anúncio.
+  Future<void> _submitReview(ApiService api, ReviewSubmitAction action) async {
+    try {
+      final review = switch (action) {
+        StartReviewAction(:final materialVersionId) => await api.startReview(
+          materialVersionId: materialVersionId,
+        ),
+        ConcludeReviewAction(:final reviewId, :final conclusion) =>
+          await api.concludeReview(
+            reviewId: reviewId,
+            status: switch (conclusion) {
+              ReviewConclusion.aprovado => ReviewConclusionStatus.aprovado,
+              ReviewConclusion.reprovado => ReviewConclusionStatus.reprovado,
+              ReviewConclusion.correcaoSolicitada =>
+                ReviewConclusionStatus.correcaoSolicitada,
+              ReviewConclusion.superada => ReviewConclusionStatus.superada,
+            },
+            notes: conclusion == ReviewConclusion.superada
+                ? ''
+                : ((_formValues['reviewNotes'] as String?) ?? '').trim(),
+          ),
+      };
+      if (mounted) {
+        await _loadScreen(isRefresh: true);
+      }
+      if (mounted) {
+        _showMessage(
+          review.message ??
+              (action is StartReviewAction
+                  ? 'Revisão iniciada. O material está em revisão.'
+                  : 'Revisão concluída.'),
+          focusContent: true,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _showMessage(
+          error is ArgumentError
+              ? 'Informe a justificativa para aprovar, reprovar ou '
+                    'solicitar correção.'
+              : _friendlyError(
+                  error,
+                  action is StartReviewAction
+                      ? 'iniciar a revisão'
+                      : 'concluir a revisão',
+                ),
+          assertive: true,
+          focusContent: true,
+        );
+      }
+    }
   }
 
   Future<void> _submitPreferences(ApiService api) async {

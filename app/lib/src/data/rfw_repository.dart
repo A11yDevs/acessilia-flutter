@@ -80,6 +80,45 @@ class RfwSubmitException implements Exception {
   String toString() => message;
 }
 
+/// Conclusão de revisão que a tela pode pedir (códigos da API).
+enum ReviewConclusion {
+  aprovado('APROVADO'),
+  reprovado('REPROVADO'),
+  correcaoSolicitada('CORRECAO_SOLICITADA'),
+  // Encerrar revisão de versão superada por reprocessamento: não
+  // publica nem reprova, dispensa justificativa e a versão nova
+  // volta à fila. O servidor só aceita se estiver superada mesmo.
+  superada('SUPERADA');
+
+  const ReviewConclusion(this.code);
+  final String code;
+
+  static ReviewConclusion? fromCode(String code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
+/// Ação de revisão pré-composta pela tela, já validada: iniciar
+/// (versão da fila) ou concluir (revisão + decisão). O alvo vem só
+/// da query estrita do endpoint, nunca dos valores do formulário.
+sealed class ReviewSubmitAction {
+  const ReviewSubmitAction();
+}
+
+class StartReviewAction extends ReviewSubmitAction {
+  const StartReviewAction(this.materialVersionId);
+  final int materialVersionId;
+}
+
+class ConcludeReviewAction extends ReviewSubmitAction {
+  const ConcludeReviewAction(this.reviewId, this.conclusion);
+  final int reviewId;
+  final ReviewConclusion conclusion;
+}
+
 /// Fetches RFW templates from the backend with [SharedPreferences] cache
 /// and offline fallback.
 class RfwRepository {
@@ -103,6 +142,10 @@ class RfwRepository {
     // query estrita (?id=<n>&status=<código>), validada em
     // _resolveSubmitRoute como remover função.
     '/api/v1/solicitacoes/status',
+    // Revisão: iniciar/concluir pré-compostos pela tela com query
+    // estrita, validados em tryParseReviewEndpoint.
+    '/api/v1/reviews/iniciar',
+    '/api/v1/reviews/concluir',
     '/api/v1/admin/backups',
     '/api/v1/admin/system-config',
     // Formulários administrativos (criar = POST, editar = PUT /<id>).
@@ -232,7 +275,7 @@ class RfwRepository {
     String endpoint,
     Map<String, Object> payload,
   ) async {
-    final route = _resolveSubmitRoute(endpoint);
+    final route = _resolveSubmitRoute(endpoint, payload);
     final uri = Uri.parse('$baseUrl${route.path}');
     final headers = <String, String>{
       'content-type': 'application/json; charset=utf-8',
@@ -373,14 +416,56 @@ class RfwRepository {
 
   /// Valida o endpoint vindo da tela e resolve método + caminho.
   ///
+  /// Valida um endpoint de revisão vindo da tela e devolve a ação
+  /// tipada, ou `null` se não for endpoint de revisão. Endpoint de
+  /// revisão malformado (query faltando, a mais, id inválido ou
+  /// decisão fora da lista) lança [ArgumentError]: a tela é conteúdo
+  /// remoto e não aponta o cliente para onde quiser.
+  static ReviewSubmitAction? tryParseReviewEndpoint(String endpoint) {
+    final parsed = Uri.tryParse(endpoint);
+    if (parsed == null) return null;
+    final isStart = parsed.path == '/api/v1/reviews/iniciar';
+    final isConclude = parsed.path == '/api/v1/reviews/concluir';
+    if (!isStart && !isConclude) return null;
+    ArgumentError reject() =>
+        ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
+    if (parsed.hasScheme || parsed.hasAuthority || parsed.hasFragment) {
+      throw reject();
+    }
+    if (isStart) {
+      final versionId = int.tryParse(
+        parsed.queryParameters['materialVersionId'] ?? '',
+      );
+      if (parsed.queryParameters.length != 1 ||
+          versionId == null ||
+          versionId <= 0) {
+        throw reject();
+      }
+      return StartReviewAction(versionId);
+    }
+    final reviewId = int.tryParse(parsed.queryParameters['reviewId'] ?? '');
+    final conclusion = ReviewConclusion.fromCode(
+      parsed.queryParameters['status'] ?? '',
+    );
+    if (parsed.queryParameters.length != 2 ||
+        reviewId == null ||
+        reviewId <= 0 ||
+        conclusion == null) {
+      throw reject();
+    }
+    return ConcludeReviewAction(reviewId, conclusion);
+  }
+
   /// Só caminhos da allowlist, sem esquema/host/fragmento, e as
   /// únicas queries aceitas são `?id=<número>` nos formulários admin
   /// (edição via PUT), `?targetUserId=<número>&roleCode=<código>`
-  /// ao remover uma função e `?id=<número>&status=<código>` nos
-  /// botões de status da fila — exatamente esses parâmetros, sem
-  /// nada a mais que a tela possa contrabandear.
+  /// ao remover uma função, `?id=<número>&status=<código>` nos
+  /// botões de status da fila e as de revisão
+  /// (`?materialVersionId=<número>` / `?reviewId=<número>&status=<decisão>`)
+  /// — exatamente esses parâmetros, sem nada a mais que a tela
+  /// possa contrabandear.
   ({String path, bool isEdit, Map<String, Object>? payloadOverride})
-  _resolveSubmitRoute(String endpoint) {
+  _resolveSubmitRoute(String endpoint, Map<String, Object> payload) {
     final parsed = Uri.tryParse(endpoint);
     if (parsed == null ||
         parsed.hasScheme ||
@@ -388,6 +473,30 @@ class RfwRepository {
         parsed.hasFragment ||
         !allowedSubmitEndpoints.contains(parsed.path)) {
       throw ArgumentError.value(endpoint, 'endpoint', 'Endpoint não permitido');
+    }
+    final reviewAction = tryParseReviewEndpoint(endpoint);
+    if (reviewAction != null) {
+      return switch (reviewAction) {
+        StartReviewAction(:final materialVersionId) => (
+          path: '/api/v1/reviews/iniciar',
+          isEdit: false,
+          // Corpo é exatamente a versão da query: o formulário não
+          // troca o material que entra em revisão.
+          payloadOverride: <String, Object>{
+            'materialVersionId': materialVersionId,
+          },
+        ),
+        ConcludeReviewAction(:final reviewId, :final conclusion) => (
+          // A rota real leva o id no caminho; do formulário só sai
+          // a justificativa (obrigatória), nunca alvo/decisão.
+          path: '/api/v1/reviews/$reviewId/concluir',
+          isEdit: false,
+          payloadOverride: <String, Object>{
+            'status': conclusion.code,
+            'notes': _reviewNotes(payload, conclusion),
+          },
+        ),
+      };
     }
     if (parsed.queryParameters.isEmpty) {
       // Remover função/status sem alvo não faz sentido: a tela
@@ -472,6 +581,26 @@ class RfwRepository {
       isEdit: true,
       payloadOverride: null,
     );
+  }
+
+  /// Justificativa da conclusão, do campo da tela. Vazia não sai do
+  /// cliente: aprovar/reprovar/correção sem justificativa é recusado
+  /// aqui com a mesma mensagem que o servidor daria.
+  String _reviewNotes(
+    Map<String, Object> payload,
+    ReviewConclusion conclusion,
+  ) {
+    final raw = payload['reviewNotes'] ?? payload['notes'];
+    final notes = raw is String ? raw.trim() : '';
+    // Encerrar como superada não decide o conteúdo: sem
+    // justificativa obrigatória.
+    if (notes.isEmpty && conclusion != ReviewConclusion.superada) {
+      throw const RfwSubmitException(
+        'Informe a justificativa para aprovar, reprovar ou '
+        'solicitar correção.',
+      );
+    }
+    return notes;
   }
 
   /// Ajustes de contrato tela -> API antes de enviar.
