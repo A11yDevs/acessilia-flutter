@@ -170,7 +170,6 @@ widget root = Column(children: [
   ) async {
     ensureSemantics(tester);
     useTallViewport(tester);
-    final announcements = captureAnnouncements(tester);
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(platform: TargetPlatform.linux, useMaterial3: true),
