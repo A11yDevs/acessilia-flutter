@@ -193,12 +193,12 @@ widget root = Column(children: [
       1,
       reason: 'erro do campo E-mail deveria estar associado a ele, uma vez',
     );
+    // Resumo visível na tela (SnackBar com região viva), não só
+    // anúncio invisível: quem vê a tela percebe a validação.
     expect(
-      announcements.any((String a) => a.toLowerCase().contains('erro')),
-      isTrue,
-      reason:
-          'resumo do erro deveria ser anunciado (SemanticsService); '
-          'anúncios capturados: $announcements',
+      find.textContaining('campos com erro'),
+      findsOneWidget,
+      reason: 'resumo da validação deveria estar visível',
     );
     expect(
       _focusedFieldLabel(tester),

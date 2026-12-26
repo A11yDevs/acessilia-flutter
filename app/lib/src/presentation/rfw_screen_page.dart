@@ -157,6 +157,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         setState(() => _isPlaying = playing);
       }
     });
+    // Atalhos globais: sem elemento focado (home inicial, após
+    // diálogo), a tecla não propagava até o Focus da página e
+    // Alt+H/F1/F5 morriam. Handler global com guarda de rota.
+    HardwareKeyboard.instance.addHandler(_hardwareKeyHandler);
+    _contentFocusNode.addListener(_onContentFocusChanged);
     unawaited(_refreshSession());
     _loadScreen();
   }
@@ -189,6 +194,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_hardwareKeyHandler);
+    _contentFocusNode.removeListener(_onContentFocusChanged);
     _playerStateSubscription?.cancel();
     unawaited(_audioPlayer.dispose().catchError((_) {}));
     _runtime.dispose();
@@ -201,6 +208,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     _preferencesButtonFocusNode.dispose();
     _forgotPasswordFocusNode.dispose();
     super.dispose();
+  }
+
+  bool _hardwareKeyHandler(KeyEvent event) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+    return _handleKeyEvent(_focusNode, event) == KeyEventResult.handled;
+  }
+
+  void _onContentFocusChanged() {
+    // Borda só com o contêiner como foco primário (skip link):
+    // hasFocus também é true com descendente focado e desenhava
+    // a borda na tela inteira durante o Tab no conteúdo.
+    final primary = _contentFocusNode.hasPrimaryFocus;
+    if (mounted && primary != _contentFocused) {
+      setState(() => _contentFocused = primary);
+    }
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -755,130 +777,137 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
             return PopScope(
               canPop: !sending,
-              child: AlertDialog(
-                title: const Text('Enviar material'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextField(
-                        controller: titleController,
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Título do material',
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape): () {
+                    if (!sending) Navigator.of(dialogContext).pop();
+                  },
+                },
+                child: AlertDialog(
+                  title: const Text('Enviar material'),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: titleController,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Título do material',
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<int>(
-                        initialValue: subjectId,
-                        decoration: const InputDecoration(
-                          labelText: 'Disciplina',
-                        ),
-                        items: [
-                          for (final subject in subjects)
-                            DropdownMenuItem<int>(
-                              value: subject['id'] as int,
-                              child: Text(
-                                '${subject['code']} - ${subject['name']}',
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<int>(
+                          initialValue: subjectId,
+                          decoration: const InputDecoration(
+                            labelText: 'Disciplina',
+                          ),
+                          items: [
+                            for (final subject in subjects)
+                              DropdownMenuItem<int>(
+                                value: subject['id'] as int,
+                                child: Text(
+                                  '${subject['code']} - ${subject['name']}',
+                                ),
                               ),
-                            ),
-                        ],
-                        onChanged: (value) =>
-                            setDialogState(() => subjectId = value),
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        initialValue: category,
-                        decoration: const InputDecoration(
-                          labelText: 'Categoria',
+                          ],
+                          onChanged: (value) =>
+                              setDialogState(() => subjectId = value),
                         ),
-                        items: [
-                          for (final entry in categories.entries)
-                            DropdownMenuItem<String>(
-                              value: entry.key,
-                              child: Text(entry.value),
-                            ),
-                        ],
-                        onChanged: (value) =>
-                            setDialogState(() => category = value ?? 'OUTRO'),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: descriptionController,
-                        decoration: const InputDecoration(
-                          labelText: 'Descrição (opcional)',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      OutlinedButton(
-                        onPressed: sending || picking
-                            ? null
-                            : () async {
-                                setDialogState(() {
-                                  picking = true;
-                                  errorText = null;
-                                });
-                                try {
-                                  final result = await pickUploadFile();
-                                  if (result != null &&
-                                      dialogContext.mounted) {
-                                    setDialogState(() {
-                                      picked = result;
-                                      errorText = null;
-                                    });
-                                    _announce(
-                                      'Arquivo selecionado: ${result.name}',
-                                    );
-                                  }
-                                } on StateError catch (error) {
-                                  // Erro visível e anunciado pela
-                                  // região viva do diálogo, uma vez.
-                                  // errorText foi limpo antes, então
-                                  // repetir a falha reanuncia.
-                                  if (dialogContext.mounted) {
-                                    setDialogState(
-                                      () => errorText = error.message,
-                                    );
-                                  }
-                                } finally {
-                                  if (dialogContext.mounted) {
-                                    setDialogState(() => picking = false);
-                                  }
-                                }
-                              },
-                        child: Text(
-                          picked == null
-                              ? 'Selecionar arquivo'
-                              : 'Arquivo: ${picked!.name}',
-                        ),
-                      ),
-                      if (errorText != null) ...[
                         const SizedBox(height: 16),
-                        Semantics(liveRegion: true, child: Text(errorText!)),
-                      ],
-                      if (sending) ...[
-                        const SizedBox(height: 16),
-                        Semantics(
-                          liveRegion: true,
-                          child: const Text('Enviando material. Aguarde.'),
+                        DropdownButtonFormField<String>(
+                          initialValue: category,
+                          decoration: const InputDecoration(
+                            labelText: 'Categoria',
+                          ),
+                          items: [
+                            for (final entry in categories.entries)
+                              DropdownMenuItem<String>(
+                                value: entry.key,
+                                child: Text(entry.value),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setDialogState(() => category = value ?? 'OUTRO'),
                         ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: descriptionController,
+                          decoration: const InputDecoration(
+                            labelText: 'Descrição (opcional)',
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton(
+                          onPressed: sending || picking
+                              ? null
+                              : () async {
+                                  setDialogState(() {
+                                    picking = true;
+                                    errorText = null;
+                                  });
+                                  try {
+                                    final result = await pickUploadFile();
+                                    if (result != null &&
+                                        dialogContext.mounted) {
+                                      setDialogState(() {
+                                        picked = result;
+                                        errorText = null;
+                                      });
+                                      _announce(
+                                        'Arquivo selecionado: ${result.name}',
+                                      );
+                                    }
+                                  } on StateError catch (error) {
+                                    // Erro visível e anunciado pela
+                                    // região viva do diálogo, uma vez.
+                                    // errorText foi limpo antes, então
+                                    // repetir a falha reanuncia.
+                                    if (dialogContext.mounted) {
+                                      setDialogState(
+                                        () => errorText = error.message,
+                                      );
+                                    }
+                                  } finally {
+                                    if (dialogContext.mounted) {
+                                      setDialogState(() => picking = false);
+                                    }
+                                  }
+                                },
+                          child: Text(
+                            picked == null
+                                ? 'Selecionar arquivo'
+                                : 'Arquivo: ${picked!.name}',
+                          ),
+                        ),
+                        if (errorText != null) ...[
+                          const SizedBox(height: 16),
+                          Semantics(liveRegion: true, child: Text(errorText!)),
+                        ],
+                        if (sending) ...[
+                          const SizedBox(height: 16),
+                          Semantics(
+                            liveRegion: true,
+                            child: const Text('Enviando material. Aguarde.'),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: sending
+                          ? null
+                          : () => Navigator.of(dialogContext).pop(),
+                      child: const Text('Cancelar'),
+                    ),
+                    ElevatedButton(
+                      onPressed: sending || picking ? null : send,
+                      child: const Text('Enviar material'),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: sending
-                        ? null
-                        : () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Cancelar'),
-                  ),
-                  ElevatedButton(
-                    onPressed: sending || picking ? null : send,
-                    child: const Text('Enviar material'),
-                  ),
-                ],
               ),
             );
           },
@@ -1130,11 +1159,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     // Mostra os erros junto de cada campo.
     formState?.validate();
     final first = invalid.first;
+    // Resumo visível (SnackBar) sem repetir o erro do campo, que
+    // já está associado a ele: repetir anunciaria duas vezes.
     final summary = invalid.length == 1
-        ? 'Há 1 campo com erro. ${first.field.label}: ${first.error}'
+        ? 'Há 1 campo com erro. Corrija o campo ${first.field.label}.'
         : 'Há ${invalid.length} campos com erro. '
-              'Primeiro: ${first.field.label}: ${first.error}';
-    _announce(summary, assertive: true);
+              'Comece pelo campo ${first.field.label}.';
+    _showMessage(summary, assertive: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) first.field.focusNode.requestFocus();
     });
@@ -1772,7 +1803,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       focusNode: _focusNode,
       canRequestFocus: false,
       skipTraversal: true,
-      onKeyEvent: _handleKeyEvent,
+      // Atalhos via HardwareKeyboard global (initState): aqui
+      // duplicaria o tratamento da mesma tecla.
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(
           secondary: ReadingOrderTraversalPolicy(),
@@ -2284,8 +2316,6 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             // ou ao trocar de tela; o próximo Tab vai ao primeiro
             // elemento interativo do conteúdo.
             skipTraversal: true,
-            onFocusChange: (focused) =>
-                setState(() => _contentFocused = focused),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: _contentFocused
@@ -2556,12 +2586,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       if (!await _ensureAudioLoaded()) return;
       // play() só completa ao pausar/terminar: não aguardar, senão a
       // trava ficaria fechada durante toda a reprodução.
-      unawaited(_audioPlayer.play().catchError((Object error) {
-        if (mounted) {
-          setState(() => _isPlaying = false);
-          _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
-        }
-      }));
+      unawaited(
+        _audioPlayer.play().catchError((Object error) {
+          if (mounted) {
+            setState(() => _isPlaying = false);
+            _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
+          }
+        }),
+      );
       if (mounted) setState(() => _isPlaying = true);
     } catch (error) {
       if (mounted) {
