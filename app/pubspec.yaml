@@ -33,7 +33,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   rfw: ^2.0.0
-  http: ^1.2.2
+  http: ^1.7.0
   shared_preferences: ^2.3.3
   just_audio: ^0.9.38
   # just_audio nao tem implementacao Linux/Windows: sem backend,
