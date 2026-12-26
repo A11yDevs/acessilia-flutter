@@ -324,22 +324,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Web artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: release/
@@ -365,12 +365,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download server coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: server-coverage
           path: server/coverage/
       - name: Download app coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: app-coverage
           path: app/coverage/
