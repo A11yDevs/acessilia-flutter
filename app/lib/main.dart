@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/data/api_service.dart';
@@ -11,6 +12,14 @@ import 'src/presentation/rfw_screen_page.dart';
 // Build version: 2026-12-13-windows-build
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Backend de audio Linux/Windows (media_kit/libmpv) para o
+  // just_audio; nas demais plataformas nao registra nada.
+  try {
+    JustAudioMediaKit.ensureInitialized();
+  } catch (_) {
+    // Sem libmpv utilizável: o app abre e só o TTS fica sem
+    // reprodução (erro tratado na tela), nunca o app inteiro.
+  }
   // Sessão salva abre direto no painel: abrir sempre na home de
   // boas-vindas anônima fazia quem já tinha entrado parecer
   // deslogado (texto de boas-vindas + "Entrar na sua conta").

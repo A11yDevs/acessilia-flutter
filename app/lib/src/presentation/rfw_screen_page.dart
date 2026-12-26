@@ -190,7 +190,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   @override
   void dispose() {
     _playerStateSubscription?.cancel();
-    _audioPlayer.dispose();
+    unawaited(_audioPlayer.dispose().catchError((_) {}));
     _runtime.dispose();
     _focusNode.dispose();
     _contentFocusNode.dispose();
@@ -926,7 +926,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return;
       }
       setState(() {
-        unawaited(_audioPlayer.pause());
+        unawaited(_audioPlayer.pause().catchError((_) {}));
         _lastAudioBytes = result.audioBytes;
         _loadedAudioBytes = null;
         _isPlaying = false;
@@ -971,7 +971,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         return;
       }
       setState(() {
-        unawaited(_audioPlayer.pause());
+        unawaited(_audioPlayer.pause().catchError((_) {}));
         _lastAudioBytes = bytes;
         _loadedAudioBytes = null;
         _isPlaying = false;
@@ -2556,7 +2556,12 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       if (!await _ensureAudioLoaded()) return;
       // play() só completa ao pausar/terminar: não aguardar, senão a
       // trava ficaria fechada durante toda a reprodução.
-      unawaited(_audioPlayer.play());
+      unawaited(_audioPlayer.play().catchError((Object error) {
+        if (mounted) {
+          setState(() => _isPlaying = false);
+          _setAudioError(_friendlyError(error, 'reproduzir o áudio'));
+        }
+      }));
       if (mounted) setState(() => _isPlaying = true);
     } catch (error) {
       if (mounted) {
