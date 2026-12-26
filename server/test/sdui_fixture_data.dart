@@ -766,7 +766,7 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'canCreateState': 'ready',
       'canManageState': 'ready',
       'heading': 'Fila de solicitações de acessibilidade',
-      'emptyLabel': 'Nenhuma solicitação na fila no momento.',
+      'emptyLabel': 'A fila está vazia no momento.',
     });
   }
   switch (variant) {

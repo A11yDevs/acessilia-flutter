@@ -104,6 +104,92 @@ class _VisibleFocusOutlineState extends State<VisibleFocusOutline> {
   }
 }
 
+/// Controle acionável com nome próprio (botão-cabeçalho, item de
+/// lista rotulado): UM nó semântico com nome, papel de botão, ação de
+/// toque e, quando pedido, cabeçalho (`headingLevel`), com o
+/// controle interno fora da semântica para o título não ser
+/// anunciado duas vezes. Excluir o controle interno, porém, desliga
+/// o foco semântico dele: sem religar, o Tab pousava no controle e o
+/// leitor de tela ficava silencioso (o nó nomeado nunca ganhava
+/// `isFocused`). Aqui o nó de foco de teclado é do wrapper e
+/// alimenta o `focused`/`focusable` do nó nomeado; no sentido
+/// inverso, a ação semântica de foco (`onFocus`, leitor de tela
+/// pousando no nó) pede o foco de teclado ao controle, para
+/// Enter/Espaço agirem no mesmo elemento que o leitor anunciou.
+class _FocusLinkedControl extends StatefulWidget {
+  const _FocusLinkedControl({
+    required this.label,
+    required this.hint,
+    required this.headingLevel,
+    required this.enabled,
+    required this.liveRegion,
+    required this.selected,
+    required this.onTap,
+    required this.buildControl,
+  });
+
+  final String label;
+  final String? hint;
+
+  /// Nível de cabeçalho do nó, ou null se ele não é cabeçalho.
+  final int? headingLevel;
+  final bool enabled;
+  final bool liveRegion;
+
+  /// Estado selecionado (item de lista), ou null se não se aplica.
+  final bool? selected;
+  final VoidCallback? onTap;
+  final Widget Function(FocusNode focusNode) buildControl;
+
+  @override
+  State<_FocusLinkedControl> createState() => _FocusLinkedControlState();
+}
+
+class _FocusLinkedControlState extends State<_FocusLinkedControl> {
+  final FocusNode _focusNode = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_syncFocused);
+  }
+
+  void _syncFocused() {
+    if (!mounted || _focused == _focusNode.hasFocus) return;
+    setState(() => _focused = _focusNode.hasFocus);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_syncFocused);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      header: widget.headingLevel != null,
+      headingLevel: widget.headingLevel,
+      button: true,
+      label: widget.label,
+      hint: widget.hint,
+      liveRegion: widget.liveRegion,
+      enabled: widget.enabled,
+      selected: widget.selected,
+      // Desabilitado não é parada de Tab nem de leitor: sem
+      // focusable/focused, como o controle interno desabilitado.
+      focusable: widget.enabled,
+      focused: widget.enabled ? _focused : null,
+      onTap: widget.onTap,
+      onFocus: widget.enabled ? _focusNode.requestFocus : null,
+      child: ExcludeSemantics(child: widget.buildControl(_focusNode)),
+    );
+  }
+}
+
 /// Número RFW (int ou double) no caminho [key]; null se ausente ou de
 /// outro tipo. `v<T>` só aceita int|double|bool|String E o tipo precisa
 /// bater com o valor enviado: um `16` (int) lido com `v<double>` volta
@@ -485,6 +571,10 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       }
       // Com rótulo próprio, o filho sai da semântica para não duplicar a
       // leitura; sem rótulo, os filhos continuam legíveis normalmente.
+      // Cabeçalho sem rótulo ganha contêiner próprio e funde o texto
+      // do filho nele: sem contêiner, o cabeçalho fundia no nó do
+      // card ancestral e anunciava o card inteiro como título.
+      final mergeChildIntoHeader = label == null && isHeader;
       return Semantics(
         label: label,
         hint: hint,
@@ -492,8 +582,8 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         headingLevel: isHeader ? level : null,
         button: isButton,
         liveRegion: liveRegion,
-        container: label != null,
-        explicitChildNodes: label == null,
+        container: label != null || mergeChildIntoHeader,
+        explicitChildNodes: label == null && !mergeChildIntoHeader,
         child: label != null ? ExcludeSemantics(child: child) : child,
       );
     },
@@ -512,8 +602,12 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         5 => textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         _ => textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
       };
-      // O Text já fornece o rótulo; só marcamos que é cabeçalho e o nível.
+      // O Text fornece o rótulo, fundido neste contêiner: sem
+      // `container: true`, um cabeçalho dentro de um card fundia no
+      // nó do card e o leitor anunciava o card inteiro (título,
+      // status, comentário) como se fosse o título.
       return Semantics(
+        container: true,
         header: true,
         headingLevel: level,
         child: Text(text, style: style),
@@ -592,6 +686,17 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
     // só substituem quando informados (com rótulo, o texto interno —
     // trailing incluso — sai da árvore: quem manda rótulo inclui nele o
     // status/data).
+    //
+    // `headingLevel` (listas longas, até 200 itens: materiais, fila de
+    // revisão, notificações, jobs): o título do item vira cabeçalho
+    // navegável daquele nível (a tela manda 3, abaixo do H2 da seção),
+    // para o leitor de tela pular de item em item pela navegação por
+    // cabeçalhos em vez de ler a lista inteira em sequência. Num item
+    // estático o título é um nó de cabeçalho próprio e subtítulo/
+    // trailing são nós de texto seguintes (sem fundir tudo no
+    // cabeçalho e sem repetir o título). Num item acionável o nó
+    // fundido do ListTile acumula cabeçalho+botão: separar o título
+    // esconderia a ação ou duplicaria a leitura.
     'AccessibleListTile': (BuildContext context, DataSource source) {
       final title = source.v<String>(<Object>['title']) ?? '';
       final subtitle = source.v<String>(<Object>['subtitle']);
@@ -602,59 +707,185 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
       final label = source.v<String>(<Object>['label']);
       final hint = source.v<String>(<Object>['hint']);
       final selected = source.v<bool>(<Object>['selected']) ?? false;
+      final headingLevel = (source.v<int>(<Object>['headingLevel']) ?? 0).clamp(
+        0,
+        6,
+      );
       final scheme = Theme.of(context).colorScheme;
 
-      Widget tile = ListTile(
-        title: Text(title),
-        subtitle: subtitle != null ? Text(subtitle) : null,
-        // Leading é ícone decorativo nas telas do servidor (ex.:
-        // notificações): excluído para não entrar na árvore sem nome.
-        // Trailing NÃO é excluído: o servidor põe ali status/data
-        // reais (matrícula, solicitação, processamento, data da
-        // notificação) e o ListTile funde título+subtítulo+trailing
-        // num nó só — excluir fazia esse texto nunca ser falado.
-        // Ícone decorativo no trailing continua fora: Icon sem
-        // semanticLabel não cria nó; ícone rotulado funde o rótulo,
-        // que é o comportamento certo. Interativo no trailing não é
-        // suportado: fundiria no nó do item.
-        leading: leading == null ? null : ExcludeSemantics(child: leading),
-        trailing: trailing,
-        onTap: enabled ? onTap : null,
-        enabled: enabled,
-        selected: selected,
-        // Estado selecionado não é só cor: o ListTile anuncia "selected"
-        // via semântica e ganha fundo + contorno.
-        selectedTileColor: scheme.primaryContainer,
-        focusColor: scheme.primary.withValues(alpha: 0.18),
-        hoverColor: scheme.primary.withValues(alpha: 0.08),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: selected
-              ? BorderSide(color: scheme.primary, width: 2)
-              : BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        minLeadingWidth: 24,
-        minVerticalPadding: 12,
-      );
-      tile = ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: tile,
-      );
-      if (onTap != null) {
-        tile = VisibleFocusOutline(
-          borderRadius: BorderRadius.circular(8),
-          child: tile,
+      if (headingLevel > 0 && onTap == null) {
+        // Item estático com título-cabeçalho: layout próprio porque o
+        // ListTile funde título+subtítulo+trailing num nó só (o
+        // cabeçalho anunciaria o item inteiro). Visual equivalente:
+        // título em destaque, subtítulo e trailing abaixo, leading
+        // decorativo fora da semântica, alvo/altura mínima de 48px.
+        final content = ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Container(
+            decoration: selected
+                ? BoxDecoration(
+                    color: scheme.primaryContainer,
+                    border: Border.all(color: scheme.primary, width: 2),
+                    borderRadius: BorderRadius.circular(8),
+                  )
+                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (leading != null) ...<Widget>[
+                  ExcludeSemantics(child: leading),
+                  const SizedBox(width: 16),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      // Contêineres próprios em cada texto: o card
+                      // ancestral funde a semântica dos filhos num nó
+                      // só, e sem contêiner o cabeçalho anunciaria
+                      // título+subtítulo+trailing juntos.
+                      Semantics(
+                        container: true,
+                        header: true,
+                        headingLevel: headingLevel,
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (subtitle != null && subtitle.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Semantics(container: true, child: Text(subtitle)),
+                      ],
+                      if (trailing != null) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Semantics(container: true, child: trailing),
+                      ],
+                      if (selected) ...<Widget>[
+                        const SizedBox(height: 4),
+                        // Selecionado não é só cor/fundo: texto também.
+                        Semantics(
+                          container: true,
+                          child: const Text('Selecionado'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (label == null && hint == null) return content;
+        return Semantics(
+          container: label != null,
+          label: label,
+          hint: hint,
+          // Com rótulo próprio ele É o cabeçalho (o conteúdo interno
+          // sai da árvore, como no tile comum); sem rótulo, só a dica
+          // acompanha e os filhos continuam legíveis.
+          header: label != null,
+          headingLevel: label != null ? headingLevel : null,
+          explicitChildNodes: label == null,
+          child: label != null ? ExcludeSemantics(child: content) : content,
         );
       }
-      if (label == null && hint == null) return tile;
+
+      // O foco de teclado é parâmetro porque, no item rotulado, quem
+      // o recebe é o wrapper semântico nomeado (_FocusLinkedControl):
+      // o ListTile interno fica fora da semântica e, sem religar, o
+      // Tab pousava nele em silêncio para o leitor de tela.
+      Widget buildTile(FocusNode? focusNode) {
+        Widget tile = ListTile(
+          focusNode: focusNode,
+          title: Text(title),
+          subtitle: subtitle != null ? Text(subtitle) : null,
+          // Leading é ícone decorativo nas telas do servidor (ex.:
+          // notificações): excluído para não entrar na árvore sem nome.
+          // Trailing NÃO é excluído: o servidor põe ali status/data
+          // reais (matrícula, solicitação, processamento, data da
+          // notificação) e o ListTile funde título+subtítulo+trailing
+          // num nó só — excluir fazia esse texto nunca ser falado.
+          // Ícone decorativo no trailing continua fora: Icon sem
+          // semanticLabel não cria nó; ícone rotulado funde o rótulo,
+          // que é o comportamento certo. Interativo no trailing não é
+          // suportado: fundiria no nó do item.
+          leading: leading == null ? null : ExcludeSemantics(child: leading),
+          trailing: trailing,
+          onTap: enabled ? onTap : null,
+          enabled: enabled,
+          selected: selected,
+          // Estado selecionado não é só cor: o ListTile anuncia "selected"
+          // via semântica e ganha fundo + contorno.
+          selectedTileColor: scheme.primaryContainer,
+          focusColor: scheme.primary.withValues(alpha: 0.18),
+          hoverColor: scheme.primary.withValues(alpha: 0.08),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: selected
+                ? BorderSide(color: scheme.primary, width: 2)
+                : BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
+          minLeadingWidth: 24,
+          minVerticalPadding: 12,
+        );
+        tile = ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: tile,
+        );
+        if (onTap != null) {
+          tile = VisibleFocusOutline(
+            borderRadius: BorderRadius.circular(8),
+            child: tile,
+          );
+        }
+        return tile;
+      }
+
+      if (label != null && onTap != null) {
+        // Item acionável com rótulo próprio (com ou sem
+        // headingLevel): UM nó nomeado (botão, e cabeçalho quando
+        // headingLevel > 0) com o foco de teclado do ListTile
+        // interno religado nele — ver _FocusLinkedControl. Antes o
+        // Semantics rotulado excluía o tile e o Tab pousava no tile
+        // sem o nó nomeado ganhar isFocused: silêncio no leitor.
+        return _FocusLinkedControl(
+          label: label,
+          hint: hint,
+          headingLevel: headingLevel > 0 ? headingLevel : null,
+          enabled: enabled,
+          liveRegion: false,
+          selected: selected,
+          onTap: enabled ? onTap : null,
+          buildControl: buildTile,
+        );
+      }
+      final tile = buildTile(null);
+      if (label == null && hint == null) {
+        // Item acionável com headingLevel: o Semantics de cabeçalho
+        // funde no nó único do ListTile (título+subtítulo+trailing,
+        // botão e cabeçalho num nó só, sem leitura duplicada).
+        if (headingLevel == 0) return tile;
+        return Semantics(header: true, headingLevel: headingLevel, child: tile);
+      }
       return Semantics(
         label: label,
         hint: hint,
-        button: label != null && onTap != null,
-        onTap: label != null && enabled ? onTap : null,
+        header: headingLevel > 0 && label != null,
+        headingLevel: headingLevel > 0 && label != null ? headingLevel : null,
         explicitChildNodes: label == null,
-        child: label != null ? ExcludeSemantics(child: tile) : tile,
+        child: label != null
+            ? ExcludeSemantics(child: tile)
+            : headingLevel > 0
+            ? Semantics(header: true, headingLevel: headingLevel, child: tile)
+            : tile,
       );
     },
     // Texto estático: legível pela semântica, nunca parada de Tab. Rótulo
@@ -862,6 +1093,11 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
     },
     // Botão: mantém o rótulo visível e anunciado durante o carregamento
     // (spinner + texto, nunca só spinner), com foco visível forte.
+    // `headingLevel` opcional: o botão que é o título do card numa
+    // lista longa (ex.: "Abrir <material>") vira também cabeçalho
+    // navegável daquele nível — um nó só, cabeçalho+botão, título
+    // anunciado uma vez (padrão <h3><button> da web). Sem rótulo
+    // textual o nível é ignorado: cabeçalho sem nome não navega.
     'AccessibleButton': (BuildContext context, DataSource source) {
       final label = source.v<String>(<Object>['label']) ?? '';
       final hint = source.v<String>(<Object>['hint']);
@@ -871,6 +1107,10 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       final variant = source.v<String>(<Object>['variant']) ?? 'elevated';
       final icon = source.optionalChild(<Object>['icon']);
       final isLoading = source.v<bool>(<Object>['isLoading']) ?? false;
+      final headingLevel = (source.v<int>(<Object>['headingLevel']) ?? 0).clamp(
+        0,
+        6,
+      );
 
       final Widget buttonChild = Row(
         mainAxisSize: MainAxisSize.min,
@@ -890,18 +1130,22 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
             const SizedBox(width: 8),
           ],
           // O rótulo nunca some: em loading ele continua visível/anunciado.
-          if (child != null && label.isEmpty) child else Text(label),
+          // Flexible: rótulo longo ("Abrir <título do material>") quebra
+          // linha a 200% de fonte em tela estreita, sem overflow da Row.
+          Flexible(child: child != null && label.isEmpty ? child : Text(label)),
         ],
       );
 
       final VoidCallback? action = enabled && !isLoading ? onPressed : null;
-      final Widget button = switch (variant) {
+      Widget buildButton(FocusNode? focusNode) => switch (variant) {
         'outlined' => OutlinedButton(
+          focusNode: focusNode,
           onPressed: action,
           style: accessibleButtonStyle(context),
           child: buttonChild,
         ),
         'text' => TextButton(
+          focusNode: focusNode,
           onPressed: action,
           style: accessibleButtonStyle(
             context,
@@ -910,12 +1154,30 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
           child: buttonChild,
         ),
         _ => ElevatedButton(
+          focusNode: focusNode,
           onPressed: action,
           style: accessibleButtonStyle(context),
           child: buttonChild,
         ),
       };
 
+      if (headingLevel > 0 && label.isNotEmpty) {
+        // UM nó semântico nomeado (cabeçalho+botão) com o foco de
+        // teclado do botão interno religado nele: ver
+        // _FocusLinkedControl. Sem religar, o Tab pousava no botão
+        // excluído da semântica e o leitor ficava silencioso.
+        return _FocusLinkedControl(
+          label: label,
+          hint: isLoading ? 'Carregando, aguarde' : hint,
+          headingLevel: headingLevel,
+          enabled: action != null,
+          liveRegion: isLoading,
+          selected: null,
+          onTap: action,
+          buildControl: buildButton,
+        );
+      }
+      final Widget button = buildButton(null);
       // O botão já anuncia o próprio rótulo; só acrescentamos dica/estado de
       // carregamento quando existem, sem duplicar o nome.
       if (hint == null && !isLoading) return button;

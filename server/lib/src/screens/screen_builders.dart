@@ -48,6 +48,19 @@ class RfwScreenPayload {
 ///   screen reader's button list. The item title then appears ONLY
 ///   in its button, never also as a card heading/text, so it is not
 ///   read twice.
+/// * Long lists (up to 200 items): on materials, the review queue
+///   (plus review history), notifications and processing jobs
+///   each item title is a level-3 heading (`headingLevel: 3` on the
+///   item button/tile, or a `SemanticHeader` level 3), under the
+///   section H2, so screen-reader heading navigation jumps item to
+///   item. The title still appears once: the heading IS the item
+///   button/tile title, never an extra copy of it. There is no
+///   search or pagination yet — that needs a server query contract
+///   (filter/page params in `screenData()` plus a search field in
+///   the template) per screen; heading navigation plus the item
+///   count announced on load are the current mitigation. Reviews in
+///   progress are the exception: their conclude buttons already name
+///   the material, so a title heading would read it twice.
 class ScreenBuilders {
   static RfwScreenPayload? buildScreen(
     String screenId, {
@@ -856,7 +869,7 @@ widget contentState = ListView(
       }, data),
       rfwtxt:
           '''
-$_imports
+$_importsForms
 widget root = switch data.state {
   "error": errorState(),
   "empty": emptyState(),
@@ -910,12 +923,13 @@ widget contentState = ListView(
         child: Column(
           crossAxisAlignment: "start",
           children: [
-            ElevatedButton(
+            AccessibleButton(
+              label: item.openLabel,
+              headingLevel: 3,
               onPressed: event "navigate" {
                 screenId: "material_detail",
                 id: item.id
               },
-              child: Text(text: item.openLabel),
             ),
             SizedBox(height: 8.0),
             Text(text: item.description),
@@ -1427,15 +1441,13 @@ widget contentState = ListView(
               child: Column(
                 crossAxisAlignment: "start",
                 children: [
-                  AccessibleListTile(
-                    title: item.title,
-                    subtitle: item.subtitle,
-                  ),
-                  SizedBox(height: 12.0),
-                  ElevatedButton(
+                  AccessibleButton(
+                    label: item.startLabel,
+                    headingLevel: 3,
                     onPressed: event "submit" { endpoint: item.startEndpoint },
-                    child: Text(text: item.startLabel),
                   ),
+                  SizedBox(height: 8.0),
+                  Text(text: item.subtitle),
                 ],
               ),
             ),
@@ -1537,20 +1549,11 @@ widget contentState = ListView(
         child: Column(
           crossAxisAlignment: "start",
           children: [
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 4.0,
-              crossAxisAlignment: "center",
-              children: [
-                Text(
-                  text: item.title,
-                  style: { fontWeight: "w600" },
-                ),
-                Text(
-                  text: item.statusLabel,
-                  style: { fontWeight: "w600" },
-                ),
-              ],
+            SemanticHeader(text: item.title, level: 3),
+            SizedBox(height: 4.0),
+            Text(
+              text: item.statusLabel,
+              style: { fontWeight: "w600" },
             ),
             SizedBox(height: 8.0),
             Text(text: item.comment),
@@ -1912,6 +1915,7 @@ widget contentState = ListView(
           ),
           title: item.title,
           subtitle: item.message,
+          headingLevel: 3,
           trailing: Text(
             text: item.createdLabel,
             style: { fontSize: 12.0 },
@@ -2623,6 +2627,7 @@ widget contentState = ListView(
         child: AccessibleListTile(
           title: item.title,
           subtitle: item.subtitle,
+          headingLevel: 3,
           trailing: Text(
             text: item.statusLabel,
             style: { fontWeight: "w600" },
@@ -3494,7 +3499,7 @@ widget contentState = ListView(
         crossAxisAlignment: "start",
         children: [
           SemanticHeader(
-            text: "Funções do usuário",
+            text: "Atribuição de funções",
             level: 3,
           ),
           SizedBox(height: 16.0),

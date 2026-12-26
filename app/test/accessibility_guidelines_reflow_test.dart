@@ -362,8 +362,8 @@ widget root = Column(children: [
       // falam duas vezes: aqui a soma tem de ser exatamente uma.
       expectSpokenOnce(tester, announcements, 'Recebido!', 'sucesso do envio');
 
-      // Deixa o SnackBar expirar para não vazar timer do teste.
-      await tester.pump(const Duration(seconds: 7));
+      // Mensagem comum expira em 20s: deixa expirar p/ não vazar timer.
+      await tester.pump(const Duration(seconds: 21));
       await tester.pumpAndSettle();
     });
 

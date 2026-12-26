@@ -1430,7 +1430,7 @@ Router createSduiRouter({
                 ? 'Fila de solicitações de acessibilidade'
                 : 'Solicitações enviadas',
             'emptyLabel': canManage
-                ? 'Nenhuma solicitação na fila no momento.'
+                ? 'A fila está vazia no momento.'
                 : 'Você não possui solicitações de acessibilidade.',
             'selectedMaterialId': selectedMaterial?.id.toString() ?? '',
             'selectedMaterialState': selectedMaterial == null
