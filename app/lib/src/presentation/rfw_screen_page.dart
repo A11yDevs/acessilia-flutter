@@ -643,25 +643,49 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// Envio de material (Professor): formulário acessível com título,
   /// disciplina, categoria, descrição e seletor de arquivo; envia
   /// multipart e anuncia o resultado ao leitor de tela.
+  /// Retorno VISÍVEL (não só anúncio ao leitor) quando o envio está
+  /// bloqueado: diálogo com foco no botão Fechar.
+  Future<void> _showUploadBlocked(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Enviar material'),
+        content: Semantics(liveRegion: true, child: Text(message)),
+        actions: [
+          ElevatedButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showUploadMaterialDialog() async {
     final api = widget.apiService;
     if (api == null) {
-      _announce('Envio indisponível nesta tela.', assertive: true);
+      await _showUploadBlocked('Envio indisponível nesta tela.');
       return;
     }
     List<Map<String, dynamic>> subjects;
     try {
       subjects = await api.uploadSubjects();
     } catch (error) {
-      _announce('Não foi possível carregar suas disciplinas.', assertive: true);
+      if (mounted) {
+        await _showUploadBlocked(
+          'Não foi possível carregar suas disciplinas. '
+          'Verifique sua conexão e tente novamente.',
+        );
+      }
       return;
     }
     if (!mounted) return;
     if (subjects.isEmpty) {
-      _announce(
+      await _showUploadBlocked(
         'Você não tem disciplina vinculada para enviar material. '
         'Peça à coordenação para vincular uma turma a você.',
-        assertive: true,
       );
       return;
     }
