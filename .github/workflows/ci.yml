@@ -330,7 +330,7 @@ jobs:
     name: Build Release macOS
     needs: [server-tests, app-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: macos-latest
+    runs-on: macos-15
     defaults:
       run:
         working-directory: app
