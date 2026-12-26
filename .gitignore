@@ -22,5 +22,6 @@ server/coverage/
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh
 
-# Uploaded material files (runtime)
-server/uploads/
+# Uploaded material files (runtime, bind-mounted in docker-compose)
+server/uploads/*
+!server/uploads/.gitkeep

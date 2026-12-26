@@ -1,5 +1,11 @@
 services:
-  sdui-server:
+  # TRANSIÇÃO (uploads persistentes, passo 1 de 2): o serviço está
+  # temporariamente renomeado para o auto-deploy antigo falhar no build
+  # ("no such service: sdui-server") e NÃO recriar o container antes da
+  # migração dos uploads que vivem na camada gravável dele. O passo 2
+  # restaura o nome sdui-server; quem executa aí já é o auto-deploy novo,
+  # que migra os uploads para ./server/uploads antes do up.
+  sdui-server-migracao-uploads:
     build:
       context: ./server
       dockerfile: Dockerfile
@@ -21,4 +27,9 @@ services:
       - BOT_ACESS_API_URL=${BOT_ACESS_API_URL:-https://www.acessilia3.inf.ufg.br}
     volumes:
       - ./server/data:/app/data
+      # Uploads (originais e processados) persistem no host; sem este
+      # bind mount eles viviam só na camada gravável do container e
+      # sumiam a cada deploy que recriava o serviço. A migração inicial
+      # dos arquivos do container antigo é feita pelo auto-deploy.sh.
+      - ./server/uploads:/app/uploads
     restart: unless-stopped

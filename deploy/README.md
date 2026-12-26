@@ -10,6 +10,7 @@ Este diretório contém a configuração para que o **próprio servidor** monito
 4. **Build antes do restart:** `docker compose build sdui-server` roda antes de substituir o container em produção. Se o build falhar, a versão antiga continua no ar.
 5. **Verificação `/health`:** após subir o novo container, o script valida `http://127.0.0.1:${PORT}/health`.
 6. **Retry automático:** o último commit implantado com sucesso fica em `/var/lib/acessilia-flutter/last-deployed`. Se build ou health falharem, o marcador não avança e o timer tenta de novo a cada 2 minutos até o deploy passar.
+7. **Uploads persistentes:** `docker-compose.yml` monta `./server/uploads` em `/app/uploads` (e `./server/data` em `/app/data`), então arquivos enviados/processados sobrevivem à recriação do container. Antes do `up`, o script para o serviço e copia os uploads do container atual para `server/uploads/` sobrescrevendo arquivos parciais de tentativas anteriores (o container parado é a fonte da verdade) — isso migra os arquivos antigos que viviam só na camada gravável do container. Se a cópia falhar, o deploy aborta sem recriar o container, religa o serviço e o timer tenta de novo.
 
 ## Passo a passo no Servidor Linux
 
