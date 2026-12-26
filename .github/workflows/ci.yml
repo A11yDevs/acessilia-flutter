@@ -345,12 +345,49 @@ jobs:
         run: flutter config --enable-macos-desktop
       - name: Get dependencies
         run: flutter pub get
+      # Sem conta Apple Developer/team, o resolvedor de assinatura do
+      # Xcode ignora o CODE_SIGN_IDENTITY="-" do Runner e a tarefa
+      # CodeSign do próprio flutter build falha com "code object is
+      # not signed at all" (run 52016389841, e já antes do ad-hoc no
+      # pbxproj). Então o build sai sem assinatura e o passo seguinte
+      # assina ad-hoc explicitamente. O Flutter repassa variáveis
+      # FLUTTER_XCODE_* como build settings de linha de comando do
+      # xcodebuild, que vencem pbxproj e xcconfig.
       - name: Build macOS
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
         run: |
           flutter build macos --release --no-tree-shake-icons \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Assinatura ad-hoc explícita, de dentro para fora: frameworks/
+      # dylibs aninhados primeiro, depois o .app com os entitlements
+      # de Release. Sem --deep de propósito: --deep aplicaria os
+      # entitlements de sandbox também ao código aninhado. Ad-hoc não
+      # usa timestamp nem conta Apple; Gatekeeper segue bloqueando a
+      # primeira abertura (ver LEIA-ME no .dmg).
+      - name: Sign macOS app bundle (ad-hoc)
+        run: |
+          APP_DIR="build/macos/Build/Products/Release"
+          COUNT=$(find "$APP_DIR" -maxdepth 1 -name '*.app' | wc -l | tr -d ' ')
+          if [ "$COUNT" != "1" ]; then
+            echo "Esperado 1 .app em $APP_DIR, achados: $COUNT"
+            ls -la "$APP_DIR"
+            exit 1
+          fi
+          APP=$(find "$APP_DIR" -maxdepth 1 -name '*.app' -print -quit)
+          echo "Assinando ad-hoc: $APP"
+          while IFS= read -r -d '' ITEM; do
+            echo "  aninhado: $ITEM"
+            codesign --force --timestamp=none --sign - "$ITEM"
+          done < <(find "$APP/Contents" -depth \
+            \( -name '*.framework' -o -name '*.dylib' \
+               -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
+            -print0)
+          codesign --force --timestamp=none --sign - \
+            --entitlements macos/Runner/Release.entitlements "$APP"
       # Falha alto se nome/versão/assinatura/entitlements regredirem,
       # em vez de publicar .dmg que abre sem rede (sandbox sem
       # network.client bloqueia a API de produção), com nome interno
@@ -378,10 +415,10 @@ jobs:
           [ "$SHORT" = "${{ needs.version.outputs.version_name }}" ] || { echo "CFBundleShortVersionString != version_name"; exit 1; }
           [ "$BUILD" = "${{ needs.version.outputs.version_code }}" ] || { echo "CFBundleVersion != version_code"; exit 1; }
           [ "$DISPLAY" = "Acessília" ] || { echo "CFBundleDisplayName != Acessília"; exit 1; }
-          codesign --verify --strict "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
           # Sem conta Apple Developer, a assinatura esperada é ad-hoc
-          # (CODE_SIGN_STYLE=Manual, CODE_SIGN_IDENTITY="-" no Runner):
-          # falha se o .app sair sem assinatura ou com outra identidade.
+          # (passo "Sign macOS app bundle (ad-hoc)" acima): falha se o
+          # .app sair sem assinatura ou com outra identidade.
           SIGN_INFO=$(codesign -dv "$APP" 2>&1)
           echo "$SIGN_INFO"
           if ! printf '%s\n' "$SIGN_INFO" | grep -qx 'Signature=adhoc'; then
@@ -390,6 +427,7 @@ jobs:
           fi
           ENTITLEMENTS=$(codesign -d --entitlements - "$APP" 2>/dev/null)
           echo "$ENTITLEMENTS"
+          case "$ENTITLEMENTS" in *com.apple.security.app-sandbox*) ;; *) echo "Entitlements sem app-sandbox"; exit 1;; esac
           case "$ENTITLEMENTS" in *com.apple.security.network.client*) ;; *) echo "Entitlements sem network.client: API de produção bloqueada pelo sandbox"; exit 1;; esac
           case "$ENTITLEMENTS" in *com.apple.security.files.user-selected.read-write*) ;; *) echo "Entitlements sem user-selected: seletor de arquivos quebrado"; exit 1;; esac
           case "$ENTITLEMENTS" in *com.apple.security.files.downloads.read-write*) ;; *) echo "Entitlements sem downloads: download fora da pasta Downloads real"; exit 1;; esac
