@@ -363,11 +363,16 @@ jobs:
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
       # Assinatura ad-hoc explícita, de dentro para fora: frameworks/
-      # dylibs aninhados primeiro, depois o .app com os entitlements
-      # de Release. Sem --deep de propósito: --deep aplicaria os
-      # entitlements de sandbox também ao código aninhado. Ad-hoc não
-      # usa timestamp nem conta Apple; Gatekeeper segue bloqueando a
-      # primeira abertura (ver LEIA-ME no .dmg).
+      # dylibs aninhados e executáveis Mach-O soltos em Contents/MacOS
+      # (helpers e o principal) primeiro, depois o .app com os
+      # entitlements de Release. Sem assinar o executável principal
+      # antes, a assinatura do bundle falha com "Contents/MacOS/
+      # Acessília: code object is not signed at all" (run 52019012362:
+      # os frameworks assinaram, o .app não). Sem --deep de propósito:
+      # --deep aplicaria os entitlements de sandbox também ao código
+      # aninhado — entitlements só no .app. Ad-hoc não usa timestamp
+      # nem conta Apple; Gatekeeper segue bloqueando a primeira
+      # abertura (ver LEIA-ME no .dmg).
       - name: Sign macOS app bundle (ad-hoc)
         run: |
           APP_DIR="build/macos/Build/Products/Release"
@@ -379,6 +384,24 @@ jobs:
           fi
           APP=$(find "$APP_DIR" -maxdepth 1 -name '*.app' -print -quit)
           echo "Assinando ad-hoc: $APP"
+          # Executável principal pelo CFBundleExecutable, sem confiar
+          # em nome fixo: tem de ser arquivo regular executável Mach-O
+          # direto em Contents/MacOS, senão o bundle está quebrado.
+          EXEC_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' \
+            "$APP/Contents/Info.plist")
+          case "$EXEC_NAME" in
+            ''|*/*) echo "CFBundleExecutable inválido: '$EXEC_NAME'"; exit 1 ;;
+          esac
+          MAIN_EXEC="$APP/Contents/MacOS/$EXEC_NAME"
+          if [ ! -f "$MAIN_EXEC" ] || [ -L "$MAIN_EXEC" ] || [ ! -x "$MAIN_EXEC" ]; then
+            echo "Executável principal ausente/não executável: $MAIN_EXEC"
+            ls -la "$APP/Contents/MacOS" || true
+            exit 1
+          fi
+          case "$(file -b "$MAIN_EXEC")" in
+            *Mach-O*) ;;
+            *) echo "Executável principal não é Mach-O: $MAIN_EXEC"; exit 1 ;;
+          esac
           while IFS= read -r -d '' ITEM; do
             echo "  aninhado: $ITEM"
             codesign --force --timestamp=none --sign - "$ITEM"
@@ -386,6 +409,23 @@ jobs:
             \( -name '*.framework' -o -name '*.dylib' \
                -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
             -print0)
+          # Helpers soltos em Contents/MacOS: só Mach-O executável
+          # (script/recurso executável não é objeto de código e o
+          # codesign rejeitaria). Sem entitlements: só o .app leva.
+          while IFS= read -r -d '' ITEM; do
+            if [ "$ITEM" = "$MAIN_EXEC" ]; then
+              continue
+            fi
+            case "$(file -b "$ITEM")" in
+              *Mach-O*) ;;
+              *) echo "  ignorando não-Mach-O em Contents/MacOS: $ITEM"; continue ;;
+            esac
+            echo "  helper: $ITEM"
+            codesign --force --timestamp=none --sign - "$ITEM"
+          done < <(find "$APP/Contents/MacOS" -maxdepth 1 -type f \
+            \( -perm -100 -o -perm -010 -o -perm -001 \) -print0)
+          echo "  principal: $MAIN_EXEC"
+          codesign --force --timestamp=none --sign - "$MAIN_EXEC"
           codesign --force --timestamp=none --sign - \
             --entitlements macos/Runner/Release.entitlements "$APP"
       # Falha alto se nome/versão/assinatura/entitlements regredirem,
@@ -432,7 +472,18 @@ jobs:
           case "$ENTITLEMENTS" in *com.apple.security.files.user-selected.read-write*) ;; *) echo "Entitlements sem user-selected: seletor de arquivos quebrado"; exit 1;; esac
           case "$ENTITLEMENTS" in *com.apple.security.files.downloads.read-write*) ;; *) echo "Entitlements sem downloads: download fora da pasta Downloads real"; exit 1;; esac
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
-          echo "Arquiteturas: $(lipo -archs "$APP/Contents/MacOS/$EXEC")"
+          # O executável principal é assinado antes do bundle (run
+          # 52019012362 falhou nele unsigned): confere a assinatura
+          # dele também, não só a do .app, e que segue ad-hoc.
+          MAIN_EXEC="$APP/Contents/MacOS/$EXEC"
+          codesign --verify --strict --verbose=2 "$MAIN_EXEC"
+          MAIN_SIGN_INFO=$(codesign -dv "$MAIN_EXEC" 2>&1)
+          echo "$MAIN_SIGN_INFO"
+          if ! printf '%s\n' "$MAIN_SIGN_INFO" | grep -qx 'Signature=adhoc'; then
+            echo "Assinatura do executável principal não é ad-hoc (esperado Signature=adhoc)"
+            exit 1
+          fi
+          echo "Arquiteturas: $(lipo -archs "$MAIN_EXEC")"
       # .dmg com o .app, atalho para /Applications e LEIA-ME em texto
       # puro (Gatekeeper). hdiutil é nativo do macOS, sem assinatura.
       - name: Package macOS build as .dmg with version
