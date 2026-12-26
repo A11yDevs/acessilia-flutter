@@ -706,6 +706,31 @@ Router createSduiRouter({
   /// really generates. Empty when the user may not download this
   /// material (same scope check as the endpoint itself), so a
   /// screen never offers a button that would answer 403.
+  /// Conteúdo acessível só existe após o processamento: oferecer
+  /// Ouvir/Baixar em ENVIADO/PROCESSANDO/FALHA gera erro ou
+  /// arquivo fingindo versão pronta.
+  bool materialContentReady(String status) => !const {
+        'ENVIADO',
+        'AGUARDANDO_PROCESSAMENTO',
+        'PROCESSANDO',
+        'FALHA_PROCESSAMENTO',
+      }.contains(status);
+
+  String materialStatusMessage(String status) => switch (status) {
+        'FALHA_PROCESSAMENTO' =>
+          'O processamento deste material falhou. '
+              'Ouvir e baixar ficam disponíveis após novo envio '
+              'ou correção pela equipe.',
+        'ENVIADO' || 'AGUARDANDO_PROCESSAMENTO' || 'PROCESSANDO' =>
+          'Este material ainda está sendo processado. '
+              'Ouvir e baixar ficam disponíveis quando o '
+              'processamento terminar.',
+        _ =>
+          'O download deste material não está disponível para a '
+              'sua conta. Se você acha que isso é um erro, fale '
+              'com a administração.',
+      };
+
   List<Map<String, Object>> materialDownloadOptions(
     Material material,
     int userId,
@@ -715,7 +740,9 @@ Router createSduiRouter({
       userId: userId,
       format: DownloadFormat.html,
     );
-    if (!check.allowed) return const [];
+    if (!check.allowed || !materialContentReady(material.currentStatus)) {
+      return const [];
+    }
     final prefs = users.getPreferences(userId);
     final preferred = parseDownloadFormat(
       (prefs['preferredDownloadFormat'] as String? ?? 'html').toString(),
@@ -905,6 +932,8 @@ Router createSduiRouter({
                 'metaLabel': 'Status: ${statusLabelPt(m.currentStatus)}',
                 'openLabel': 'Abrir ${m.title}',
                 'listenLabel': 'Ouvir ${m.title}',
+                'listenState':
+                    materialContentReady(m.currentStatus) ? 'ready' : 'none',
                 'requestLabel': 'Solicitar acessibilidade para ${m.title}',
                 'downloadState': preferred == null ? 'none' : 'ready',
                 'downloadLabel': preferred == null
@@ -987,6 +1016,9 @@ Router createSduiRouter({
             'description': material.description ?? '',
             'downloadOptions': downloadOptions,
             'downloadState': downloadOptions.isEmpty ? 'none' : 'ready',
+            'listenState':
+                materialContentReady(material.currentStatus) ? 'ready' : 'none',
+            'statusMessage': materialStatusMessage(material.currentStatus),
             'canRequestState': identity.user.can('solicitacoes.criar')
                 ? 'ready'
                 : 'none',

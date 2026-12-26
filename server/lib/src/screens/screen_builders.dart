@@ -426,7 +426,7 @@ widget root = ListView(
 
     return RfwScreenPayload(
       screenId: 'details',
-      title: 'Detalhes',
+      title: heading,
       initialData: <String, Object>{
         'itemId': itemId,
         'heading': heading,
@@ -927,13 +927,16 @@ widget contentState = ListView(
             SizedBox(height: 4.0),
             Text(text: item.metaLabel),
             SizedBox(height: 12.0),
-            OutlinedButton(
-              onPressed: event "navigate" {
-                screenId: "tts_player",
-                id: item.id
-              },
-              child: Text(text: item.listenLabel),
-            ),
+            switch item.listenState {
+              "ready": OutlinedButton(
+                onPressed: event "navigate" {
+                  screenId: "tts_player",
+                  id: item.id
+                },
+                child: Text(text: item.listenLabel),
+              ),
+              default: SizedBox(height: 0.0),
+            },
             switch data.canRequestState {
               "ready": Padding(
                 padding: [0.0, 12.0, 0.0, 0.0],
@@ -994,6 +997,8 @@ widget contentState = ListView(
         'description': '',
         'downloadOptions': <Map<String, Object>>[],
         'downloadState': 'none',
+        'listenState': 'none',
+        'statusMessage': '',
         'canRequestState': 'none',
       }, data),
       rfwtxt:
@@ -1022,10 +1027,13 @@ widget contentState = ListView(
     SizedBox(height: 16.0),
     Text(text: data.description),
     SizedBox(height: 24.0),
-    ElevatedButton(
-      onPressed: event "navigate" { screenId: "tts_player", id: data.materialId },
-      child: Text(text: "Ouvir este material"),
-    ),
+    switch data.listenState {
+      "ready": ElevatedButton(
+        onPressed: event "navigate" { screenId: "tts_player", id: data.materialId },
+        child: Text(text: "Ouvir este material"),
+      ),
+      default: SizedBox(height: 0.0),
+    },
     SizedBox(height: 24.0),
     SemanticHeader(text: "Baixar este material", level: 3),
     SizedBox(height: 8.0),
@@ -1056,7 +1064,7 @@ widget contentState = ListView(
           ),
         ],
       ),
-      default: Text(text: "O download deste material não está disponível para a sua conta. Se você acha que isso é um erro, fale com a administração."),
+      default: Text(text: data.statusMessage),
     },
     switch data.canRequestState {
       "ready": Padding(

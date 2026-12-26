@@ -137,6 +137,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'subjectLabel': 'Disciplina de Matemática',
           'metaLabel': 'Status: Processado',
           'openLabel': 'Abrir Cálculo Diferencial e Integral',
+          'listenState': 'ready',
           'listenLabel': 'Ouvir Cálculo Diferencial e Integral',
           'requestLabel':
               'Solicitar acessibilidade para Cálculo Diferencial e Integral',
@@ -157,6 +158,7 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'subjectLabel': 'Disciplina de História',
           'metaLabel': 'Status: Pendente',
           'openLabel': 'Abrir História do Brasil Colonial',
+          'listenState': 'ready',
           'listenLabel': 'Ouvir História do Brasil Colonial',
           'requestLabel':
               'Solicitar acessibilidade para História do Brasil Colonial',
@@ -618,6 +620,8 @@ Map<String, Object> _dataFor(String screenId, String variant) {
     // como materialDownloadOptions() compõe nas rotas.
     data.addAll(<String, Object>{
       'downloadState': 'ready',
+      'listenState': 'ready',
+      'statusMessage': '',
       'downloadOptions': <Map<String, Object>>[
         {
           'format': 'html',
