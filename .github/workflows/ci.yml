@@ -41,7 +41,7 @@ jobs:
         env:
           NODE_ENV: test
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: server-coverage
           path: server/coverage/
@@ -67,7 +67,7 @@ jobs:
       - name: Run tests with coverage
         run: flutter test --coverage
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-coverage
           path: app/coverage/
@@ -134,7 +134,7 @@ jobs:
           VERSION="${{ needs.version.outputs.full_version }}"
           cp build/app/outputs/flutter-apk/app-release.apk "acessilia-v${VERSION}.apk"
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-v${{ needs.version.outputs.full_version }}.apk
@@ -174,7 +174,7 @@ jobs:
           cd build/windows/x64/runner/Release
           Compress-Archive -Path * -DestinationPath $DEST
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: ${{ github.workspace }}/app/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
@@ -213,7 +213,7 @@ jobs:
           cd build/web
           zip -r "../../acessilia-web-v${VERSION}.zip" .
       - name: Upload Web artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
@@ -313,7 +313,7 @@ jobs:
           case "$DEPENDS" in *libmpv2*) ;; *) echo "Depends sem libmpv2: $DEPENDS"; exit 1;; esac
           case "$DEPENDS" in *libmpv1*) ;; *) echo "Depends sem libmpv1: $DEPENDS"; exit 1;; esac
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
