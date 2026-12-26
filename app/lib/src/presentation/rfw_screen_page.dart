@@ -80,6 +80,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   bool _isLoading = true;
   bool _isSubmitting = false;
   bool _loadInProgress = false;
+
+  /// Atualização silenciosa enquanto houver material processando:
+  /// sem isto a lista aberta ficava em "Processando" até o usuário
+  /// atualizar na mão, mesmo com o servidor já em PROCESSADO.
+  Timer? _processingRefreshTimer;
+  Set<String> _processingIds = const <String>{};
+  int _processingPollAttempts = 0;
   bool _hasLoadedOnce = false;
   bool _isLoggingOut = false;
   bool _isDownloading = false;
@@ -199,6 +206,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
 
   @override
   void dispose() {
+    _processingRefreshTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_hardwareKeyHandler);
     _contentFocusNode.removeListener(_onContentFocusChanged);
     _playerStateSubscription?.cancel();
@@ -359,10 +367,79 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     );
   }
 
-  Future<void> _loadScreen({bool isRefresh = false}) async {
-    if (_loadInProgress) return;
+  /// Status por id nos dados da tela (lista: metaLabel; detalhe:
+  /// statusMessage), para distinguir conclusão de falha.
+  Map<String, String> _statusByIdIn(Map<String, Object> data) {
+    final byId = <String, String>{};
+    final items = data['items'];
+    if (items is List) {
+      for (final item in items) {
+        if (item is Map) {
+          byId['${item['id'] ?? ''}'] = '${item['metaLabel'] ?? ''}';
+        }
+      }
+    }
+    final message = '${data['statusMessage'] ?? ''}';
+    if (message.isNotEmpty) {
+      // Detalhe pronto: Ouvir liberado marca o desfecho de sucesso;
+      // statusMessage sozinha é genérica demais para anunciar.
+      byId['detalhe'] = data['listenState'] == 'ready'
+          ? 'Processado $message'
+          : message;
+    }
+    return byId;
+  }
+
+  bool _isProcessingLabel(String label) =>
+      label.contains('Processando') ||
+      label.contains('Aguardando processamento') ||
+      label.contains('Status: Enviado') ||
+      label.contains('ainda está sendo processado');
+
+  void _scheduleProcessingRefresh() {
+    _processingRefreshTimer?.cancel();
+    if (_processingIds.isEmpty) return;
+    if (widget.screenId != 'materials' &&
+        widget.screenId != 'material_detail') {
+      return;
+    }
+    // Teto com backoff: material travado não gera fetch para sempre.
+    if (_processingPollAttempts >= 36) {
+      _announce(
+        'O material continua em processamento. '
+        'Atualize a tela para verificar novamente.',
+      );
+      return;
+    }
+    final seconds = _processingPollAttempts < 12
+        ? 5
+        : _processingPollAttempts < 24
+        ? 15
+        : 30;
+    _processingRefreshTimer = Timer(Duration(seconds: seconds), () {
+      if (!mounted) return;
+      // Rota coberta (detalhe sobre a lista) não busca nem anuncia;
+      // só reagenda para quando voltar a ser a tela atual.
+      if (ModalRoute.of(context)?.isCurrent != true) {
+        _scheduleProcessingRefresh();
+        return;
+      }
+      _processingPollAttempts++;
+      unawaited(_loadScreen(silent: true));
+    });
+  }
+
+  Future<void> _loadScreen({
+    bool isRefresh = false,
+    bool silent = false,
+  }) async {
+    if (_loadInProgress) {
+      // Polling não morre porque um load manual estava em andamento.
+      if (silent) _scheduleProcessingRefresh();
+      return;
+    }
     _loadInProgress = true;
-    if (mounted) {
+    if (mounted && !silent) {
       setState(() {
         _isLoading = true;
         _error = null;
@@ -394,6 +471,29 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         }
       }
 
+      // Servidor responde 200 com payload de erro (sessão expirada
+      // vira state:error/errorAction:login, não 401): no polling
+      // silencioso isso NÃO pode trocar a tela em silêncio.
+      if (silent && result.screen.initialData['state'] == 'error') {
+        if (result.screen.initialData['errorAction'] == 'login') {
+          _processingRefreshTimer?.cancel();
+          _announce(
+            'Sua sessão expirou. Entre novamente para '
+            'acompanhar o processamento.',
+          );
+        } else {
+          _scheduleProcessingRefresh();
+        }
+        return;
+      }
+
+      // Refresh silencioso nunca serve cache/offline: status velho
+      // fingindo atual é pior que manter o que já está na tela.
+      if (silent && (result.isFromCache || result.isOfflineFallback)) {
+        _scheduleProcessingRefresh();
+        return;
+      }
+
       final library = parseLibraryFile(result.screen.rfwtxt);
       _runtime.update(_mainName, library);
 
@@ -411,10 +511,50 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       _data = DynamicContent(result.screen.initialData);
       _formAttempted = false;
 
+      final previousProcessing = _processingIds;
+      final statusById = _statusByIdIn(result.screen.initialData);
+      _processingIds = <String>{
+        for (final entry in statusById.entries)
+          if (_isProcessingLabel(entry.value)) entry.key,
+      };
+      if (!silent || _processingIds.difference(previousProcessing).isNotEmpty) {
+        _processingPollAttempts = 0;
+      }
+      _scheduleProcessingRefresh();
+
       setState(() {
         _result = result;
         _isLoading = false;
       });
+
+      if (silent) {
+        // Só anuncia o desfecho real: falha não é "concluído" e
+        // material que sumiu da lista não anuncia nada.
+        final outcomes = <String>{};
+        for (final id in previousProcessing.difference(_processingIds)) {
+          final label = statusById[id] ?? '';
+          if (label.contains('Falha') || label.contains('falhou')) {
+            outcomes.add('falha');
+          } else if (label.contains('Processado') ||
+              label.contains('Publicado') ||
+              label.contains('Aprovado') ||
+              label.contains('Aguardando revisão')) {
+            outcomes.add('concluido');
+          }
+        }
+        if (outcomes.contains('concluido')) {
+          _announce(
+            'Processamento concluído. '
+            'O status do material foi atualizado.',
+          );
+        }
+        if (outcomes.contains('falha')) {
+          _announce(
+            'O processamento do material falhou. '
+            'O status foi atualizado.',
+          );
+        }
+      }
 
       // Troca de tela/refresh: foco vai para o conteúdo principal e o
       // título da tela é anunciado, para o leitor de tela não ficar preso
@@ -423,7 +563,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       final announcement =
           (isRefresh || _hasLoadedOnce ? 'Tela atualizada: $title' : title) +
           _listCountSuffix();
-      final shouldFocus = widget.focusContentOnLoad || isRefresh;
+      final shouldFocus = !silent && (widget.focusContentOnLoad || isRefresh);
       _hasLoadedOnce = true;
       if (shouldFocus) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -434,6 +574,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       }
     } catch (error) {
       if (!mounted) return;
+      if (silent) {
+        // Sessão expirada não é transitório: para o polling em vez
+        // de buscar para sempre escondendo o erro de autenticação.
+        if ('$error'.contains('precisa entrar')) {
+          _processingRefreshTimer?.cancel();
+          _announce(
+            'Sua sessão expirou. Entre novamente para '
+            'acompanhar o processamento.',
+          );
+          return;
+        }
+        // Falha transitória no polling: mantém a tela e tenta de novo.
+        _scheduleProcessingRefresh();
+        return;
+      }
       setState(() {
         _error = error;
         _isLoading = false;
@@ -1122,6 +1277,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   Future<void> _handleLogout() async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
+    _processingRefreshTimer?.cancel();
     if (mounted) setState(() {});
     try {
       await _audioPlayer.stop();
