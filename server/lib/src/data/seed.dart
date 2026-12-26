@@ -22,8 +22,13 @@ void seedDatabase(
   _linkRolePermissions(db, roleIds, permissionIds);
   if (demoUsers) {
     _seedDemoUsers(db, roleIds, hasher);
-    _seedDemoAcademic(db);
   }
+  // Repair existing deployments: demo accounts may already exist while
+  // SDUI_SEED_DEMO_USERS is off (production). Never creates accounts;
+  // only links an already-existing ACTIVE demo professor (with role).
+  // Kill switch: deactivate that account or SDUI_SEED=false;
+  // while it stays ACTIVE, removing the demo link is undone on restart.
+  _seedDemoAcademic(db);
 }
 
 class _RoleSeed {
@@ -306,12 +311,18 @@ void _seedDemoUsers(
 
 /// Demo academic link so the demo Professor can actually upload:
 /// course + subject + class, professor as teacher, demo student enrolled.
-/// Idempotent; only runs with demo users enabled. Rows are resolved by
-/// their demo codes (never fixed ids) so a populated database neither
+/// Idempotent; runs even without demo-user seeding, but only when the
+/// ACTIVE demo professor (with PROFESSOR role) already exists. Rows are resolved by
+/// their demo codes (institutional ids 1 are fixed by the skeleton seed)
+/// so a populated database neither
 /// grants the demo users scope over real classes nor crashes on FK.
 void _seedDemoAcademic(Database db) {
-  int? userId(String email) {
-    final rows = db.select('SELECT id FROM users WHERE email = ?', [email]);
+  int? userId(String email, String role) {
+    final rows = db.select(
+        'SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id '
+        'JOIN roles r ON r.id = ur.role_id '
+        "WHERE u.email = ? AND u.status = 'ACTIVE' AND r.code = ?",
+        [email, role]);
     return rows.isEmpty ? null : rows.first['id'] as int;
   }
 
@@ -323,10 +334,25 @@ void _seedDemoAcademic(Database db) {
     return db.lastInsertRowId;
   }
 
-  final professorId = userId('carlos.professor@acessilia.ufg.br');
-  final studentId = userId('lucas.aluno@acessilia.ufg.br');
+  final professorId = userId('carlos.professor@acessilia.ufg.br', 'PROFESSOR');
+  final studentId = userId('lucas.aluno@acessilia.ufg.br', 'ALUNO');
   if (professorId == null) return;
 
+  bool divergent(String sql) => db.select(sql).isNotEmpty;
+  if (divergent("SELECT id FROM subjects WHERE code = 'ACESS101' AND "
+          "(department_id != 1 OR status != 'ACTIVE' OR "
+          "name != 'Acessibilidade Digital' OR description IS NULL OR description != 'Disciplina de demonstração' OR workload_hours != 64)") ||
+      divergent("SELECT id FROM courses WHERE code = 'CC-DEMO' AND "
+          "(department_id != 1 OR status != 'ACTIVE' OR "
+          "name != 'Ciência da Computação (demo)')")) {
+    return;
+  }
+  if (divergent("SELECT c.id FROM classes c JOIN courses co ON co.id=c.course_id "
+      "JOIN subjects su ON su.id=c.subject_id WHERE co.code='CC-DEMO' AND "
+      "su.code='ACESS101' AND c.academic_period_id=1 AND c.code='DEMO-A' "
+      "AND c.status != 'ACTIVE'")) {
+    return;
+  }
   final courseId = ensure(
     "SELECT id FROM courses WHERE department_id = 1 AND code = 'CC-DEMO'",
     const [],
