@@ -286,7 +286,7 @@ jobs:
           Section: education
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity, xdg-user-dirs, xdg-utils
           Installed-Size: ${INSTALLED_SIZE}
           Maintainer: A11yDevs
           Homepage: https://github.com/A11yDevs/acessilia-flutter
@@ -301,6 +301,11 @@ jobs:
           DEPENDS=$(dpkg-deb --field "$DEB" Depends)
           case "$DEPENDS" in *libegl1*) ;; *) echo "Depends sem libegl1: $DEPENDS"; exit 1;; esac
           case "$DEPENDS" in *libgles2*) ;; *) echo "Depends sem libgles2: $DEPENDS"; exit 1;; esac
+          # path_provider_linux resolve Downloads/Documentos via xdg-user-dir
+          # (xdg-user-dirs) e open_filex abre via xdg-open (xdg-utils): sem
+          # eles, download pela interface quebrava em máquina limpa.
+          case "$DEPENDS" in *xdg-user-dirs*) ;; *) echo "Depends sem xdg-user-dirs: $DEPENDS"; exit 1;; esac
+          case "$DEPENDS" in *xdg-utils*) ;; *) echo "Depends sem xdg-utils: $DEPENDS"; exit 1;; esac
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
