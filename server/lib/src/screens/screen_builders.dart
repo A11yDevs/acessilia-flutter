@@ -851,6 +851,7 @@ widget contentState = ListView(
         'errorMessage': '',
         'errorAction': 'retry',
         'items': <Map<String, Object>>[],
+        'canUploadState': 'none',
       }, data),
       rfwtxt:
           '''
@@ -863,12 +864,44 @@ widget root = switch data.state {
 };
 
 ${_errorState('Erro ao carregar materiais')}
-${_emptyState('Nenhum material disponível', 'Nenhum material acadêmico cadastrado no momento.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+widget emptyState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Nenhum material disponível", level: 2),
+    SizedBox(height: 8.0),
+    Text(text: "Nenhum material acadêmico cadastrado no momento."),
+    switch data.canUploadState {
+      "ready": Padding(
+        padding: [0.0, 24.0, 0.0, 0.0],
+        child: ElevatedButton(
+          onPressed: event "uploadMaterial" {},
+          child: Text(text: "Enviar material"),
+        ),
+      ),
+      default: SizedBox(height: 0.0),
+    },
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "navigate" { screenId: "dashboard" },
+      child: Text(text: "Voltar ao Painel"),
+    ),
+  ],
+);
 $_loadingState
 widget contentState = ListView(
   padding: [16.0],
   children: [
     SemanticHeader(text: "Materiais disponíveis para estudo", level: 2),
+    switch data.canUploadState {
+      "ready": Padding(
+        padding: [0.0, 16.0, 0.0, 0.0],
+        child: ElevatedButton(
+          onPressed: event "uploadMaterial" {},
+          child: Text(text: "Enviar material"),
+        ),
+      ),
+      default: SizedBox(height: 0.0),
+    },
     SizedBox(height: 16.0),
     ...for item in data.items: Padding(
       padding: [0.0, 0.0, 0.0, 16.0],

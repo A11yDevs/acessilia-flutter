@@ -286,7 +286,7 @@ jobs:
           Section: education
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity
           Installed-Size: ${INSTALLED_SIZE}
           Maintainer: A11yDevs
           Homepage: https://github.com/A11yDevs/acessilia-flutter

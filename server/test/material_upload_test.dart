@@ -3,6 +3,8 @@ import 'package:acessilia_sdui_server/src/auth/sessions.dart';
 import 'package:acessilia_sdui_server/src/data/database.dart';
 import 'package:acessilia_sdui_server/src/data/repositories/user_repository.dart';
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
+import 'dart:convert';
+
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -84,5 +86,19 @@ void main() {
     final prof = ctx('carlos.professor@acessilia.ufg.br', 'PROFESSOR');
     final res = await handler(upload(prof, id));
     expect(res.statusCode, 403);
+  });
+
+  test('upload-subjects lista a disciplina do professor', () async {
+    final prof = ctx('carlos.professor@acessilia.ufg.br', 'PROFESSOR');
+    final res = await handler(Request(
+      'GET',
+      Uri.parse('http://localhost/api/v1/materials/upload-subjects'),
+      context: prof,
+    ));
+    expect(res.statusCode, 200);
+    final body = jsonDecode(await res.readAsString()) as Map<String, dynamic>;
+    final subjects = body['subjects'] as List<dynamic>;
+    expect(subjects, hasLength(1));
+    expect((subjects.first as Map)['code'], 'ACESS101');
   });
 }

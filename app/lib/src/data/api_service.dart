@@ -11,6 +11,7 @@ abstract class AppApiEndpoints {
   static const authMe = '/api/v1/auth/me';
   static const usuariosPreferencias = '/api/v1/usuarios/preferencias';
   static const materiais = '/api/v1/materials';
+  static const materialUploadSubjects = '/api/v1/materials/upload-subjects';
   static const materialTtsChunks = '/api/v1/materials/{id}/tts/chunks';
   static const materialProcess = '/api/v1/materials/{id}/process';
   static const materialProcessed = '/api/v1/materials/{id}/processed';
@@ -283,6 +284,54 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
     return headers;
+  }
+
+  /// Disciplinas para as quais o usuário pode enviar material.
+  Future<List<Map<String, dynamic>>> uploadSubjects() async {
+    final uri =
+        Uri.parse('$baseUrl${AppApiEndpoints.materialUploadSubjects}');
+    final response =
+        await _httpClient.get(uri, headers: await _authHeaders());
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw Exception(data['message'] ?? 'Erro ao carregar disciplinas');
+    }
+    return (data['subjects'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+  }
+
+  /// Envia material (multipart) como Professor/admin/gestor.
+  Future<void> uploadMaterial({
+    required String title,
+    required int subjectId,
+    required String category,
+    required String filename,
+    required List<int> bytes,
+    String? description,
+  }) async {
+    final uri = Uri.parse('$baseUrl${AppApiEndpoints.materiais}');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(await _authHeaders())
+      ..fields['title'] = title
+      ..fields['subjectId'] = subjectId.toString()
+      ..fields['category'] = category
+      ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    if (description != null && description.trim().isNotEmpty) {
+      request.fields['description'] = description.trim();
+    }
+    request.headers.remove('Content-Type');
+    final streamed = await _httpClient.send(request);
+    final body = await streamed.stream.bytesToString();
+    if (streamed.statusCode != 201) {
+      var message = 'Erro ao enviar material';
+      try {
+        message = (jsonDecode(body) as Map<String, dynamic>)['message']
+                as String? ??
+            message;
+      } catch (_) {}
+      throw Exception(message);
+    }
   }
 
   /// Autentica o usuário com email e senha.

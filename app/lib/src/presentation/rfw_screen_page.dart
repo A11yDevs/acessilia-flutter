@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -585,6 +586,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         await _handlePlayAudioEvent(arguments);
       case 'download':
         await _handleDownloadEvent(arguments);
+      case 'uploadMaterial':
+        await _showUploadMaterialDialog();
     }
   }
 
@@ -635,6 +638,214 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           );
         }
     }
+  }
+
+  /// Envio de material (Professor): formulário acessível com título,
+  /// disciplina, categoria, descrição e seletor de arquivo; envia
+  /// multipart e anuncia o resultado ao leitor de tela.
+  Future<void> _showUploadMaterialDialog() async {
+    final api = widget.apiService;
+    if (api == null) {
+      _announce('Envio indisponível nesta tela.', assertive: true);
+      return;
+    }
+    List<Map<String, dynamic>> subjects;
+    try {
+      subjects = await api.uploadSubjects();
+    } catch (error) {
+      _announce('Não foi possível carregar suas disciplinas.', assertive: true);
+      return;
+    }
+    if (!mounted) return;
+    if (subjects.isEmpty) {
+      _announce(
+        'Você não tem disciplina vinculada para enviar material. '
+        'Peça à coordenação para vincular uma turma a você.',
+        assertive: true,
+      );
+      return;
+    }
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    int? subjectId = subjects.first['id'] as int?;
+    var category = 'OUTRO';
+    PlatformFile? picked;
+    var sending = false;
+    String? errorText;
+    const categories = <String, String>{
+      'SLIDE': 'Slides',
+      'LIVRO': 'Livro',
+      'APOSTILA': 'Apostila',
+      'EXERCICIO': 'Exercício',
+      'AVALIACAO': 'Avaliação',
+      'ARTIGO': 'Artigo',
+      'OUTRO': 'Outro',
+    };
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> send() async {
+              if (titleController.text.trim().isEmpty) {
+                setDialogState(
+                  () => errorText = 'Preencha o título do material.',
+                );
+                return;
+              }
+              if (picked == null || picked!.bytes == null) {
+                setDialogState(
+                  () => errorText = 'Selecione o arquivo do material.',
+                );
+                return;
+              }
+              setDialogState(() {
+                sending = true;
+                errorText = null;
+              });
+              try {
+                await api.uploadMaterial(
+                  title: titleController.text.trim(),
+                  subjectId: subjectId!,
+                  category: category,
+                  filename: picked!.name,
+                  bytes: picked!.bytes!,
+                  description: descriptionController.text,
+                );
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+                _announce(
+                  'Material enviado. Ele entrou na fila de processamento.',
+                );
+                await _loadScreen(isRefresh: true);
+              } catch (error) {
+                setDialogState(() {
+                  sending = false;
+                  errorText = error.toString().replaceFirst('Exception: ', '');
+                });
+              }
+            }
+
+            return PopScope(
+              canPop: !sending,
+              child: AlertDialog(
+              title: const Text('Enviar material'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: titleController,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Título do material',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int>(
+                      initialValue: subjectId,
+                      decoration: const InputDecoration(
+                        labelText: 'Disciplina',
+                      ),
+                      items: [
+                        for (final subject in subjects)
+                          DropdownMenuItem<int>(
+                            value: subject['id'] as int,
+                            child: Text(
+                              '${subject['code']} - ${subject['name']}',
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => subjectId = value),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: category,
+                      decoration: const InputDecoration(labelText: 'Categoria'),
+                      items: [
+                        for (final entry in categories.entries)
+                          DropdownMenuItem<String>(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => category = value ?? 'OUTRO'),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: descriptionController,
+                      decoration: const InputDecoration(
+                        labelText: 'Descrição (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: sending
+                          ? null
+                          : () async {
+                              final result = await FilePicker.platform
+                                  .pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: const [
+                                      'pdf', 'docx', 'doc', 'pptx', 'ppt',
+                                      'txt', 'png', 'jpg', 'jpeg',
+                                    ],
+                                    withData: true,
+                                  );
+                              if (result != null && result.files.isNotEmpty) {
+                                setDialogState(
+                                  () => picked = result.files.first,
+                                );
+                                _announce(
+                                  'Arquivo selecionado: ${picked!.name}',
+                                );
+                              }
+                            },
+                      child: Text(
+                        picked == null
+                            ? 'Selecionar arquivo'
+                            : 'Arquivo: ${picked!.name}',
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 16),
+                      Semantics(liveRegion: true, child: Text(errorText!)),
+                    ],
+                    if (sending) ...[
+                      const SizedBox(height: 16),
+                      Semantics(
+                        liveRegion: true,
+                        child: const Text('Enviando material. Aguarde.'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: sending
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton(
+                  onPressed: sending ? null : send,
+                  child: const Text('Enviar material'),
+                ),
+              ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    titleController.dispose();
+    descriptionController.dispose();
   }
 
   Future<void> _handleTtsEvent(DynamicMap arguments) async {
@@ -1304,9 +1515,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       // medir com o scaler cheio (2x) estimava uma barra de 488px
       // num título real de 185px e espremia o corpo da tela até
       // transbordar.
-      textScaler: MediaQuery.textScalerOf(
-        context,
-      ).clamp(maxScaleFactor: 1.34),
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.34),
     )..layout(maxWidth: availableWidth);
     final needed = painter.height + 24;
     painter.dispose();

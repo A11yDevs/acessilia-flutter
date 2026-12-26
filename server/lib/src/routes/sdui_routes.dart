@@ -832,7 +832,7 @@ Router createSduiRouter({
         case 'materials':
           final denied = deniedUnless(request, ['materiais.visualizar']);
           if (denied != null) return denied;
-          return listData(
+          final data = listData(
             materials.list(limit: 200).map((m) {
               final subject = m.subjectName ?? m.category;
               // One download button per card, in the user's
@@ -860,6 +860,11 @@ Router createSduiRouter({
               };
             }).toList(),
           );
+          data['canUploadState'] =
+              (identity?.user.can('materiais.enviar') ?? false)
+                  ? 'ready'
+                  : 'none';
+          return data;
         case 'material_detail':
         case 'tts_player':
           if (identity == null) return loginRequiredError();
@@ -3854,6 +3859,38 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     'error': 'unauthorized',
     'message': 'Autenticação necessária.',
   };
+
+  // GET /api/v1/materials/upload-subjects - disciplinas p/ upload
+  router.get('/api/v1/materials/upload-subjects', (Request request) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) return _jsonResponse(401, unauthorizedResponse());
+    if (!identity.user.can('materiais.enviar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para enviar materiais',
+      });
+    }
+    final bypass = identity.user.isAdmin ||
+        identity.user.roles.contains('GESTOR_ACESSIBILIDADE');
+    final rows = bypass
+        ? db.db.select(
+            "SELECT id, code, name FROM subjects WHERE status = 'ACTIVE' ORDER BY name")
+        : db.db.select(
+            'SELECT DISTINCT s.id, s.code, s.name FROM subjects s '
+            'JOIN classes c ON c.subject_id = s.id '
+            'JOIN class_teachers ct ON ct.class_id = c.id '
+            "WHERE ct.teacher_user_id = ? AND s.status = 'ACTIVE' ORDER BY s.name",
+            [identity.user.id],
+          );
+    return _jsonResponse(200, {
+      'success': true,
+      'subjects': [
+        for (final r in rows)
+          {'id': r['id'], 'code': r['code'], 'name': r['name']},
+      ],
+    });
+  });
 
   // POST /api/v1/materials - Upload material (multipart/form-data)
   router.post('/api/v1/materials', (Request request) async {
