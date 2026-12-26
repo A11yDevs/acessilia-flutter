@@ -301,8 +301,45 @@ Router createSduiRouter({
     'pt_BR-faber-medium',
   ];
 
+  /// Gate das rotas TTS: síntese consome CPU e o áudio/chunks de um
+  /// material expõem o conteúdo dele — nada disso é público.
+  /// Retorna a resposta de erro (401 sem sessão, 403 fora do
+  /// escopo, 404 material inexistente) ou null se pode seguir.
+  /// Com [materialId], aplica o mesmo escopo do detalhe do
+  /// material (aluno só em material publicado da turma dele).
+  Response? ttsAccessError(Request request, {int? materialId}) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    if (materialId == null) return null;
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: identity.user.roles.contains('ALUNO'),
+    );
+    if (check.allowed) return null;
+    if (materials.findById(materialId) == null) {
+      return _jsonResponse(404, <String, dynamic>{
+        'error': 'Material não encontrado.',
+      });
+    }
+    return _jsonResponse(403, <String, dynamic>{
+      'success': false,
+      'error': 'forbidden',
+      'message': check.reason ?? 'Sem acesso a este material',
+    });
+  }
+
   /// Handler compartilhado para síntese de fala (GET e POST).
   Future<Response> handleTtsSynthesize(Request request) async {
+    final accessError = ttsAccessError(request);
+    if (accessError != null) return accessError;
     String? text;
     String voice = 'pt_BR-cadu-medium';
     double rate = 1.0;
@@ -2716,17 +2753,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'ID de material inválido.',
-      });
+      // Sem sessão nem o id é validado: 401 antes de qualquer pista.
+      return ttsAccessError(request) ??
+          _jsonResponse(400, <String, dynamic>{
+            'error': 'ID de material inválido.',
+          });
     }
-
-    final material = materials.findById(materialId);
-    if (material == null) {
-      return _jsonResponse(404, <String, dynamic>{
-        'error': 'Material não encontrado.',
-      });
-    }
+    final accessError = ttsAccessError(request, materialId: materialId);
+    if (accessError != null) return accessError;
 
     // Try to get processed HTML from the latest processed version
     final processedVersion = processedDocumentService
@@ -2759,17 +2793,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   ) async {
     final materialId = int.tryParse(id);
     if (materialId == null) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'ID de material inválido.',
-      });
+      return ttsAccessError(request) ??
+          _jsonResponse(400, <String, dynamic>{
+            'error': 'ID de material inválido.',
+          });
     }
-
-    final material = materials.findById(materialId);
-    if (material == null) {
-      return _jsonResponse(404, <String, dynamic>{
-        'error': 'Material não encontrado.',
-      });
-    }
+    final accessError = ttsAccessError(request, materialId: materialId);
+    if (accessError != null) return accessError;
 
     final text = request.url.queryParameters['text'];
     final voice = request.url.queryParameters['voice'] ?? 'pt_BR-cadu-medium';

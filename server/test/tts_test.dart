@@ -1,8 +1,11 @@
-import 'dart:convert' show json;
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:acessilia_sdui_server/src/auth/pipeline.dart';
+import 'package:acessilia_sdui_server/src/auth/sessions.dart';
 import 'package:acessilia_sdui_server/src/data/database.dart';
 import 'package:acessilia_sdui_server/src/data/repositories/material_repository.dart';
+import 'package:acessilia_sdui_server/src/data/repositories/user_repository.dart';
 import 'package:acessilia_sdui_server/src/routes/sdui_routes.dart';
 import 'package:acessilia_sdui_server/src/services/piper_tts_service.dart';
 import 'package:shelf/shelf.dart';
@@ -13,8 +16,26 @@ void main() {
   late AcessiliaDatabase database;
   late MaterialRepository materials;
   late int materialId;
+  late String adminToken;
+  late String alunoToken;
 
-  setUp(() {
+  Map<String, String> auth(String token) => {'authorization': 'Bearer $token'};
+
+  Future<String> login(String email) async {
+    final response = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/auth/login'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'email': email, 'password': 'Temp@123456'}),
+      ),
+    );
+    expect(response.statusCode, 200, reason: 'login de $email');
+    final body = jsonDecode(await response.readAsString()) as Map;
+    return body['token'] as String;
+  }
+
+  setUp(() async {
     database = AcessiliaDatabase.inMemory();
     materials = MaterialRepository(database.db);
     // Seed a subject for the material (departmentId=1 from seed)
@@ -31,7 +52,17 @@ void main() {
       category: 'APOSTILA',
     );
     materialId = material.id;
-    handler = createSduiRouter(database: database).call;
+    final sessions = SessionManager(database.db);
+    handler = buildAcessiliaPipeline(
+      inner: createSduiRouter(
+        database: database,
+        sessionManager: sessions,
+      ).call,
+      users: UserRepository(database.db),
+      sessions: sessions,
+    );
+    adminToken = await login('admin@acessilia.ufg.br');
+    alunoToken = await login('lucas.aluno@acessilia.ufg.br');
   });
 
   tearDown(() {
@@ -113,7 +144,7 @@ void main() {
   test('GET /api/v1/materials/<id>/tts/audio returns WAV audio (200)', () async {
     final uri = Uri.parse('http://localhost/api/v1/materials/$materialId/tts/audio')
         .replace(queryParameters: {'text': 'Texto para síntese de áudio.'});
-    final response = await handler(Request('GET', uri));
+    final response = await handler(Request('GET', uri, headers: auth(adminToken)));
     expect(response.statusCode, 200);
     expect(response.headers['content-type'], 'audio/wav');
   });
@@ -121,7 +152,7 @@ void main() {
   test('GET /api/v1/materials/<id>/tts/audio?text= custom text returns WAV (200)', () async {
     final uri = Uri.parse('http://localhost/api/v1/materials/$materialId/tts/audio')
         .replace(queryParameters: {'text': 'Texto customizado para síntese de áudio.'});
-    final response = await handler(Request('GET', uri));
+    final response = await handler(Request('GET', uri, headers: auth(adminToken)));
     expect(response.statusCode, 200);
   });
 
@@ -132,20 +163,20 @@ void main() {
           'voice': 'pt_BR-faber-medium',
           'rate': '1.2',
         });
-    final response = await handler(Request('GET', uri));
+    final response = await handler(Request('GET', uri, headers: auth(adminToken)));
     expect(response.statusCode, 200);
   });
 
   test('GET /api/v1/materials/99999/tts/audio returns 404 for missing material', () async {
     final response = await handler(
-      Request('GET', Uri.parse('http://localhost/api/v1/materials/99999/tts/audio')),
+      Request('GET', Uri.parse('http://localhost/api/v1/materials/99999/tts/audio'), headers: auth(adminToken)),
     );
     expect(response.statusCode, 404);
   });
 
   test('GET /api/v1/materials/abc/tts/audio returns 400 for invalid id', () async {
     final response = await handler(
-      Request('GET', Uri.parse('http://localhost/api/v1/materials/abc/tts/audio')),
+      Request('GET', Uri.parse('http://localhost/api/v1/materials/abc/tts/audio'), headers: auth(adminToken)),
     );
     expect(response.statusCode, 400);
   });
@@ -153,14 +184,14 @@ void main() {
   test('GET /api/v1/tts/synthesize with text returns WAV audio (200)', () async {
     final uri = Uri.parse('http://localhost/api/v1/tts/synthesize')
         .replace(queryParameters: {'text': 'Olá, mundo. Teste de síntese de fala.'});
-    final response = await handler(Request('GET', uri));
+    final response = await handler(Request('GET', uri, headers: auth(adminToken)));
     expect(response.statusCode, 200);
     expect(response.headers['content-type'], 'audio/wav');
   });
 
   test('GET /api/v1/tts/synthesize without text returns 400', () async {
     final response = await handler(
-      Request('GET', Uri.parse('http://localhost/api/v1/tts/synthesize')),
+      Request('GET', Uri.parse('http://localhost/api/v1/tts/synthesize'), headers: auth(adminToken)),
     );
     expect(response.statusCode, 400);
   });
@@ -169,11 +200,46 @@ void main() {
     final request = Request(
       'POST',
       Uri.parse('http://localhost/api/v1/tts/synthesize'),
-      headers: {'content-type': 'application/json'},
+      headers: {'content-type': 'application/json', ...auth(adminToken)},
       body: json.encode({'text': 'Texto via POST para síntese.', 'voice': 'pt_BR-faber-medium', 'rate': '1.1'}),
     );
     final response = await handler(request);
     expect(response.statusCode, 200);
     expect(response.headers['content-type'], 'audio/wav');
+  });
+
+  test('rotas TTS sem autenticacao retornam 401', () async {
+    final urls = [
+      'http://localhost/api/v1/materials/$materialId/tts/chunks',
+      'http://localhost/api/v1/materials/$materialId/tts/audio?text=Oi',
+      'http://localhost/api/v1/tts/synthesize?text=Oi',
+    ];
+    for (final url in urls) {
+      final response = await handler(Request('GET', Uri.parse(url)));
+      expect(response.statusCode, 401, reason: url);
+    }
+    final post = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/tts/synthesize'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'text': 'Oi'}),
+      ),
+    );
+    expect(post.statusCode, 401);
+  });
+
+  test('aluno fora do escopo nao le chunks nem audio do material', () async {
+    // Material sem turma e sem publicacao: fora do escopo do aluno.
+    for (final suffix in ['tts/chunks', 'tts/audio?text=Oi']) {
+      final response = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/materials/$materialId/$suffix'),
+          headers: auth(alunoToken),
+        ),
+      );
+      expect(response.statusCode, 403, reason: suffix);
+    }
   });
 }

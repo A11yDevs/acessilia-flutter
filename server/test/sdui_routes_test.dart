@@ -177,16 +177,12 @@ void main() {
     );
     expect(listResponse.statusCode, 401);
 
+    // Chunks de TTS tambem nao sao publicos: sem auth, 401
+    // (conteudo do material nao vaza para anonimo).
     final chunksResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/materials/1/tts/chunks')),
     );
-    expect(chunksResponse.statusCode, 200);
-    final body =
-        jsonDecode(await chunksResponse.readAsString()) as Map<String, dynamic>;
-    expect(body['materialId'], 1);
-    // No processed version exists, so chunks will be empty
-    expect(body['totalChunks'], 0);
-    expect(body['voices'], contains('pt_BR-faber-medium'));
+    expect(chunksResponse.statusCode, 401);
   });
 
   test('POST /api/v1/webhooks/bot-acess completes job idempotently', () async {
@@ -323,22 +319,17 @@ void main() {
     expect(wrongWebhookType.statusCode, 400);
   });
 
-  test('TTS chunks validate the material id', () async {
-    final invalid = await handler(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/v1/materials/abc/tts/chunks'),
-      ),
-    );
-    expect(invalid.statusCode, 400);
-
-    final missing = await handler(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/v1/materials/999/tts/chunks'),
-      ),
-    );
-    expect(missing.statusCode, 404);
+  test('TTS chunks sem auth nao valida id nem existencia', () async {
+    // 401 antes de 400/404: anonimo nao descobre se o material existe.
+    for (final id in ['abc', '999']) {
+      final response = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/materials/$id/tts/chunks'),
+        ),
+      );
+      expect(response.statusCode, 401, reason: id);
+    }
   });
 
   test('SSE stream requires auth', () async {
