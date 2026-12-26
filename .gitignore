@@ -21,3 +21,6 @@ server/coverage/
 
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh
+
+# Uploaded material files (runtime)
+server/uploads/

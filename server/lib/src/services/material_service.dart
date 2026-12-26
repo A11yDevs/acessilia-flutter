@@ -92,13 +92,28 @@ class MaterialUploadService {
       throw UploadError(403, 'Sem permissão para enviar materiais');
     }
 
-    // Check subject scope
-    final subjectRows = _db.select(
-      'SELECT 1 FROM subjects WHERE id = ? AND teacher_user_id = ?',
-      [subjectId, identity.user.id],
+    // Check subject scope. `subjects` has no teacher column: a teacher
+    // is linked to a subject through a class (classes.subject_id +
+    // class_teachers). Admin/gestor may upload to any existing subject.
+    final subjectExists = _db.select(
+      'SELECT 1 FROM subjects WHERE id = ?',
+      [subjectId],
     );
-    if (subjectRows.isEmpty) {
-      throw UploadError(403, 'Você não leciona esta disciplina');
+    if (subjectExists.isEmpty) {
+      throw UploadError(400, 'Disciplina não encontrada');
+    }
+    final bypassScope = identity.user.isAdmin ||
+        identity.user.roles.contains('GESTOR_ACESSIBILIDADE');
+    if (!bypassScope) {
+      final subjectRows = _db.select(
+        'SELECT 1 FROM classes c '
+        'JOIN class_teachers ct ON ct.class_id = c.id '
+        'WHERE c.subject_id = ? AND ct.teacher_user_id = ?',
+        [subjectId, identity.user.id],
+      );
+      if (subjectRows.isEmpty) {
+        throw UploadError(403, 'Você não leciona esta disciplina');
+      }
     }
     // If classId provided, check class scope
     if (classId != null) {

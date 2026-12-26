@@ -22,6 +22,7 @@ void seedDatabase(
   _linkRolePermissions(db, roleIds, permissionIds);
   if (demoUsers) {
     _seedDemoUsers(db, roleIds, hasher);
+    _seedDemoAcademic(db);
   }
 }
 
@@ -299,6 +300,66 @@ void _seedDemoUsers(
       'INSERT OR IGNORE INTO user_roles (user_id, role_id, is_primary) '
       'VALUES (?, ?, 1)',
       [row.first['id'], roleId],
+    );
+  }
+}
+
+/// Demo academic link so the demo Professor can actually upload:
+/// course + subject + class, professor as teacher, demo student enrolled.
+/// Idempotent; only runs with demo users enabled. Rows are resolved by
+/// their demo codes (never fixed ids) so a populated database neither
+/// grants the demo users scope over real classes nor crashes on FK.
+void _seedDemoAcademic(Database db) {
+  int? userId(String email) {
+    final rows = db.select('SELECT id FROM users WHERE email = ?', [email]);
+    return rows.isEmpty ? null : rows.first['id'] as int;
+  }
+
+  int ensure(String selectSql, List<Object?> selectArgs, String insertSql,
+      List<Object?> insertArgs) {
+    final rows = db.select(selectSql, selectArgs);
+    if (rows.isNotEmpty) return rows.first['id'] as int;
+    db.execute(insertSql, insertArgs);
+    return db.lastInsertRowId;
+  }
+
+  final professorId = userId('carlos.professor@acessilia.ufg.br');
+  final studentId = userId('lucas.aluno@acessilia.ufg.br');
+  if (professorId == null) return;
+
+  final courseId = ensure(
+    "SELECT id FROM courses WHERE department_id = 1 AND code = 'CC-DEMO'",
+    const [],
+    "INSERT INTO courses (department_id, code, name, modality, duration_semesters, status) "
+        "VALUES (1, 'CC-DEMO', 'Ciência da Computação (demo)', 'PRESENCIAL', 8, 'ACTIVE')",
+    const [],
+  );
+  final subjectId = ensure(
+    "SELECT id FROM subjects WHERE code = 'ACESS101'",
+    const [],
+    "INSERT INTO subjects (department_id, code, name, description, workload_hours, status) "
+        "VALUES (1, 'ACESS101', 'Acessibilidade Digital', 'Disciplina de demonstração', 64, 'ACTIVE')",
+    const [],
+  );
+  db.execute(
+    'INSERT OR IGNORE INTO course_subjects (course_id, subject_id, recommended_semester, is_mandatory) VALUES (?, ?, 1, 1)',
+    [courseId, subjectId],
+  );
+  final classId = ensure(
+    "SELECT id FROM classes WHERE course_id = ? AND subject_id = ? AND academic_period_id = 1 AND code = 'DEMO-A'",
+    [courseId, subjectId],
+    "INSERT INTO classes (course_id, subject_id, academic_period_id, code, status) "
+        "VALUES (?, ?, 1, 'DEMO-A', 'ACTIVE')",
+    [courseId, subjectId],
+  );
+  db.execute(
+    "INSERT OR IGNORE INTO class_teachers (class_id, teacher_user_id, role_in_class) VALUES (?, ?, 'TITULAR')",
+    [classId, professorId],
+  );
+  if (studentId != null) {
+    db.execute(
+      "INSERT OR IGNORE INTO class_students (class_id, student_user_id, status) VALUES (?, ?, 'MATRICULADO')",
+      [classId, studentId],
     );
   }
 }
