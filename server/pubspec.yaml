@@ -12,6 +12,7 @@ dependencies:
   qr: ^4.0.1
   hashlib: ^4.1.0
   http: ^1.7.0
+  http_parser: ^4.1.2
   path: ^1.9.1
   shelf: ^1.4.2
   shelf_multipart: ^2.0.2

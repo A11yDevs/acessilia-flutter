@@ -1,216 +1,200 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
-/// Client para integração com o serviço externo de processamento do Core (bot-acess).
+/// Client do Acessilia Core real (A11yDevs/acessilia), contrato conferido
+/// em produção (https://www.acessilia3.inf.ufg.br) e no código do Core
+/// (`frontend/clients/api_client.py`, `backend/api/routes/jobs.py`):
 ///
-/// Portado do `acessilia-ufg` (src/integrations/bot-acess/client.js).
-///
-/// Suporta:
-/// - Envio de documentos para processamento (`sendDocumentForProcessing`)
-/// - Consulta de status de job (`checkJobStatus`)
-/// - Cancelamento de job (`cancelJob`)
-/// - Health check do serviço (`checkHealth`)
-/// - Download do arquivo processado (`fetchProcessedFile`)
-/// - Retry automático em resposta 429 (rate limit)
-/// - Modo teste com dados simulados (quando BOT_ACESS_TEST_MODE=true)
+/// - `POST /api/v1/jobs` multipart: `document_file`, `mode=normal`,
+///   `thinking_mode=false`, `source`, `email` opcional → 202
+///   `{task_id, job_token, position, message}`.
+/// - `GET /api/v1/jobs/{task_id}` com header `X-Job-Token` →
+///   `{task_id, arquivo, status, progresso, etapa_atual, erros,
+///   download_url, ...}`; status: queued|processing|cancelling|done|
+///   error|cancelled. `download_url` = `{web}/download/{token}`.
+/// - `POST /api/v1/jobs/{task_id}/cancel` com `X-Job-Token`.
+/// - `GET /api/v1/download/{token}` → formatos; 
+///   `GET /api/v1/download/{token}/{format}` → arquivo (html, txt, ...).
+/// - `GET /api/v1/health`.
+/// - Autenticação opcional da API: header `X-API-Key`.
 class BotAcessClient {
-  /// URL base da API do Core (bot-acess).
-  final String baseUrl;
-
-  /// Chave de API para autenticação no Core.
-  final String? apiKey;
-
-  /// Se verdadeiro, usa dados simulados em vez de chamar a API real.
-  final bool testMode;
-
-  final http.Client _httpClient;
-
   BotAcessClient({
-    required this.baseUrl,
+    required String baseUrl,
     this.apiKey,
     this.testMode = false,
     http.Client? httpClient,
-  }) : _httpClient = httpClient ?? http.Client();
+    this.timeout = const Duration(seconds: 60),
+  })  : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
+        _httpClient = httpClient ?? http.Client();
 
-  /// Cabeçalhos de autenticação para requisições ao Core.
-  Map<String, String> get _headers {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
-    if (apiKey != null && apiKey!.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $apiKey';
+  /// Origem do Core, sem barra final (ex.: https://www.acessilia3.inf.ufg.br).
+  final String baseUrl;
+  final String? apiKey;
+  final bool testMode;
+  final Duration timeout;
+  final http.Client _httpClient;
+
+  Map<String, String> get _headers => {
+        'Accept': 'application/json',
+        if (apiKey != null && apiKey!.isNotEmpty) 'X-API-Key': apiKey!,
+      };
+
+  Uri _uri(String path) => Uri.parse('$baseUrl$path');
+
+  /// Envia o arquivo ao Core e devolve o recibo `{task_id, job_token, ...}`.
+  Future<Map<String, dynamic>> submitJob({
+    required List<int> fileBytes,
+    required String filename,
+    String? mimeType,
+    String? email,
+    String source = 'acessilia-flutter',
+  }) async {
+    if (testMode) {
+      final taskId = 'test${filename.hashCode.abs()}';
+      return {
+        'task_id': taskId,
+        'job_token': 'test-token-$taskId',
+        'position': 1,
+        'message': 'Job enfileirado (modo teste)',
+      };
     }
-    return headers;
+    final request = http.MultipartRequest('POST', _uri('/api/v1/jobs'))
+      ..headers.addAll(_headers)
+      ..fields['mode'] = 'normal'
+      ..fields['thinking_mode'] = 'false'
+      ..fields['source'] = source;
+    if (email != null && email.isNotEmpty) request.fields['email'] = email;
+    request.files.add(http.MultipartFile.fromBytes(
+      'document_file',
+      fileBytes,
+      filename: filename,
+      contentType: _mediaType(mimeType, filename),
+    ));
+    final streamed = await _httpClient.send(request).timeout(timeout);
+    final response = await http.Response.fromStream(streamed);
+    return _parse(response);
   }
 
-  /// Envia um documento para processamento no Core.
-  ///
-  /// Retorna um mapa com `jobId`, `status` e outros metadados do job.
-  ///
-  /// Em modo teste, retorna dados simulados.
+  /// Compat: lê o arquivo local e submete ao Core.
   Future<Map<String, dynamic>> sendDocumentForProcessing({
     required String documentId,
     required String filePath,
     required String mimeType,
+    String? email,
     Map<String, dynamic>? metadata,
   }) async {
-    if (testMode) {
-      return _simulatedJobResponse(documentId, 'PENDING');
+    final file = File(filePath);
+    if (!file.existsSync()) {
+      throw StateError('Arquivo do material não encontrado para envio ao Core.');
     }
-
-    final uri = Uri.parse('$baseUrl/api/v1/documents/process');
-    final body = <String, dynamic>{
-      'documentId': documentId,
-      'filePath': filePath,
-      'mimeType': mimeType,
-      if (metadata != null) 'metadata': metadata,
-    };
-
-    return _postWithRetry(uri, body: body);
+    return submitJob(
+      fileBytes: await file.readAsBytes(),
+      filename: filePath.split(RegExp(r'[/\\]')).last,
+      mimeType: mimeType,
+      email: email,
+    );
   }
 
-  /// Consulta o status de um job de processamento.
-  ///
-  /// Retorna um mapa com `jobId`, `status`, `progress`, `resultUrl` etc.
-  Future<Map<String, dynamic>> checkJobStatus(String jobId) async {
+  Future<Map<String, dynamic>> checkJobStatus(String taskId,
+      {String? jobToken}) async {
     if (testMode) {
-      return _simulatedJobResponse(jobId, 'COMPLETED');
+      return {
+        'task_id': taskId,
+        'arquivo': 'teste.pdf',
+        'status': 'done',
+        'progresso': 100.0,
+        'etapa_atual': 'Concluído (modo teste)',
+        'erros': <String>[],
+        'download_url': '$baseUrl/download/test-token-$taskId',
+      };
     }
-
-    final uri = Uri.parse('$baseUrl/api/v1/jobs/$jobId');
-    return _getWithRetry(uri);
+    final response = await _httpClient
+        .get(_uri('/api/v1/jobs/${Uri.encodeComponent(taskId)}'),
+            headers: _jobHeaders(jobToken))
+        .timeout(timeout);
+    return _parse(response);
   }
 
-  /// Cancela um job de processamento em andamento.
-  Future<Map<String, dynamic>> cancelJob(String jobId) async {
-    if (testMode) {
-      return {'jobId': jobId, 'status': 'CANCELLED', 'cancelled': true};
-    }
-
-    final uri = Uri.parse('$baseUrl/api/v1/jobs/$jobId/cancel');
-    return _postWithRetry(uri, body: {});
+  Future<Map<String, dynamic>> cancelJob(String taskId,
+      {String? jobToken}) async {
+    if (testMode) return {'task_id': taskId, 'status': 'cancelled'};
+    final response = await _httpClient
+        .post(_uri('/api/v1/jobs/${Uri.encodeComponent(taskId)}/cancel'),
+            headers: _jobHeaders(jobToken))
+        .timeout(timeout);
+    return _parse(response);
   }
 
-  /// Verifica se o serviço do Core está saudável.
   Future<Map<String, dynamic>> checkHealth() async {
-    if (testMode) {
-      return {'status': 'healthy', 'service': 'bot-acess', 'testMode': true};
-    }
-
-    final uri = Uri.parse('$baseUrl/health');
-    final response = await _httpClient.get(uri, headers: _headers);
-    return _parseResponse(response);
+    if (testMode) return {'status': 'ok', 'testMode': true};
+    final response =
+        await _httpClient.get(_uri('/api/v1/health'), headers: _headers).timeout(timeout);
+    return _parse(response);
   }
 
-  /// Busca o arquivo processado de um job concluído.
-  ///
-  /// Retorna os bytes do arquivo processado.
-  Future<Uint8List> fetchProcessedFile(String jobId) async {
+  /// Baixa um formato do resultado. [tokenOrUrl] aceita o token puro ou a
+  /// `download_url` devolvida pelo job (`.../download/{token}`).
+  Future<Uint8List> fetchProcessedFile(String tokenOrUrl,
+      {String format = 'html'}) async {
+    final token = extractDownloadToken({'download_url': tokenOrUrl}) ?? tokenOrUrl;
     if (testMode) {
-      // Retorna um pequeno arquivo de texto simulado
-      return utf8.encode('Conteúdo processado simulado para o job $jobId');
+      return utf8.encode(
+          '<html lang="pt-BR"><body><h1>Conteúdo processado (modo teste)</h1>'
+          '<p>Token: $token</p></body></html>');
     }
-
-    final downloadUrl = getDownloadUrl(jobId);
-    final uri = Uri.parse(downloadUrl);
-    final response = await _httpClient.get(uri, headers: _headers);
-
+    final response = await _httpClient
+        .get(
+            _uri('/api/v1/download/${Uri.encodeComponent(token)}/'
+                '${Uri.encodeComponent(format)}'),
+            headers: _headers)
+        .timeout(timeout);
     if (response.statusCode != 200) {
-      throw StateError('Falha ao baixar arquivo processado: ${response.statusCode}');
+      throw StateError(
+          'Falha ao baixar arquivo processado do Core: ${response.statusCode}');
     }
-
     return response.bodyBytes;
   }
 
-  /// Extrai o token de download da resposta de um job concluído.
+  /// Extrai o token de download de `download_url`/`downloadUrl`/`token`.
   String? extractDownloadToken(Map<String, dynamic> jobData) {
-    return jobData['downloadToken'] as String? ??
-        jobData['token'] as String? ??
-        jobData['resultUrl'] as String?;
-  }
-
-  /// Monta a URL de download para um job concluído.
-  String getDownloadUrl(String jobId) {
-    return '$baseUrl/api/v1/jobs/$jobId/download';
-  }
-
-  // ──────────────────────────────────────────────────────────────
-  // Helpers privados
-  // ──────────────────────────────────────────────────────────────
-
-  Future<Map<String, dynamic>> _getWithRetry(Uri uri,
-      {int maxRetries = 3}) async {
-    Object? lastException;
-    for (var attempt = 0; attempt < maxRetries; attempt++) {
-      try {
-        final response = await _httpClient.get(uri, headers: _headers);
-        if (response.statusCode == 429) {
-          await _sleep(Duration(seconds: 2 * (attempt + 1)));
-          continue;
-        }
-        return _parseResponse(response);
-      } catch (e) {
-        lastException = e;
-        if (attempt < maxRetries - 1) {
-          await _sleep(Duration(seconds: 2 * (attempt + 1)));
-        }
-      }
+    final direct = jobData['download_token'] ?? jobData['token'];
+    if (direct is String && direct.isNotEmpty) return direct;
+    final url = jobData['download_url'] ?? jobData['downloadUrl'] ?? jobData['resultUrl'];
+    if (url is String && url.isNotEmpty) {
+      final match = RegExp(r'/download/([A-Za-z0-9_-]+)').firstMatch(url);
+      if (match != null) return match.group(1);
     }
-    throw lastException!;
+    return null;
   }
 
-  Future<Map<String, dynamic>> _postWithRetry(Uri uri,
-      {required Map<String, dynamic> body, int maxRetries = 3}) async {
-    Object? lastException;
-    for (var attempt = 0; attempt < maxRetries; attempt++) {
+  String getDownloadUrl(String token, {String format = 'html'}) =>
+      '$baseUrl/api/v1/download/$token/$format';
+
+  Map<String, String> _jobHeaders(String? jobToken) => {
+        ..._headers,
+        if (jobToken != null && jobToken.isNotEmpty) 'X-Job-Token': jobToken,
+      };
+
+  MediaType? _mediaType(String? mimeType, String filename) {
+    if (mimeType != null && mimeType.contains('/')) {
       try {
-        final response =
-            await _httpClient.post(uri, headers: _headers, body: jsonEncode(body));
-        if (response.statusCode == 429) {
-          await _sleep(Duration(seconds: 2 * (attempt + 1)));
-          continue;
-        }
-        return _parseResponse(response);
-      } catch (e) {
-        lastException = e;
-        if (attempt < maxRetries - 1) {
-          await _sleep(Duration(seconds: 2 * (attempt + 1)));
-        }
-      }
+        return MediaType.parse(mimeType);
+      } catch (_) {}
     }
-    throw lastException!;
+    return null;
   }
 
-  Map<String, dynamic> _parseResponse(http.Response response) {
+  Map<String, dynamic> _parse(http.Response response) {
     if (response.statusCode >= 400) {
       throw StateError(
-          'Requisição falhou com status ${response.statusCode}: ${response.body}');
+          'Core respondeu ${response.statusCode}: ${response.body}');
     }
     final body = jsonDecode(response.body);
-    if (body is Map) {
-      return Map<String, dynamic>.from(body);
-    }
+    if (body is Map) return Map<String, dynamic>.from(body);
     return {'data': body};
-  }
-
-  Future<void> _sleep(Duration duration) async {
-    await Future.delayed(duration);
-  }
-
-  Map<String, dynamic> _simulatedJobResponse(String documentId, String status) {
-    final jobId = 'job_test_${documentId.hashCode.abs()}';
-    return {
-      'jobId': jobId,
-      'documentId': documentId,
-      'status': status,
-      'progress': status == 'COMPLETED' ? 100 : 0,
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'downloadToken': status == 'COMPLETED' ? 'token_$jobId' : null,
-      'resultUrl': status == 'COMPLETED' ? '$baseUrl/api/v1/jobs/$jobId/download' : null,
-      'testMode': true,
-    };
   }
 }
