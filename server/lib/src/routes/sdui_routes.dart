@@ -29,6 +29,7 @@ import '../services/processed_document_service.dart';
 import '../services/report_service.dart';
 import '../services/request_notification_service.dart';
 import '../services/review_service.dart';
+import '../services/structured_content.dart';
 import '../integrations/bot_acess/bot_acess_client.dart';
 import '../integrations/bot_acess/bot_acess_service.dart';
 import '../web/accessible_pages.dart';
@@ -1072,12 +1073,24 @@ Router createSduiRouter({
                 action: 'none',
               );
             }
+            final materialTitle = material.title.trim().isEmpty
+                ? 'Material sem título'
+                : material.title;
             return <String, Object>{
               'state': 'ready',
-              'materialTitle': material.title.trim().isEmpty
-                  ? 'Material sem título'
-                  : material.title,
+              'materialTitle': materialTitle,
+              // Texto corrido que o botão de TTS fala: intacto.
               'materialText': text,
+              // O mesmo conteúdo em blocos estruturados do HTML
+              // processado (parágrafos/cabeçalhos/listas), para a
+              // tela renderizar um nó de semântica por parágrafo
+              // com cabeçalhos navegáveis, sem repetir o título —
+              // nunca um Text gigante com o material inteiro.
+              'materialBlocks': materialScreenBlocks(
+                html: enhanced,
+                text: text,
+                title: materialTitle,
+              ),
             };
           }
           final downloadOptions = materialDownloadOptions(

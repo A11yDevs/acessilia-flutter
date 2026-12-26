@@ -661,6 +661,1153 @@ LocalWidgetLibrary createAcessiliaMaterialWidgets() {
   });
 }
 
+/// Estilo visual de cabeçalho por nível (1–6), compartilhado por
+/// `SemanticHeader` e pelos cabeçalhos do `AccessibleLongText`: o
+/// nível real vai na semântica, o tamanho só acompanha.
+TextStyle? _headingStyle(BuildContext context, int level) {
+  final textTheme = Theme.of(context).textTheme;
+  return switch (level.clamp(1, 6)) {
+    1 => textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.bold),
+    2 => textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+    3 => textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+    4 => textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+    5 => textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    _ => textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+  };
+}
+
+/// Um bloco do `AccessibleLongText` (parágrafo, cabeçalho, item…).
+/// `listIndex` é anulável: item ordenado sem índice conhecido NÃO
+/// ganha um "0." inventado — renderiza sem número.
+typedef _LongTextBlock = ({
+  String kind,
+  String text,
+  int level,
+  bool ordered,
+  int? listIndex,
+  int listDepth,
+});
+
+_LongTextBlock _longTextBlock(
+  String kind,
+  String text, {
+  int level = 3,
+  bool ordered = false,
+  int? listIndex,
+  int listDepth = 0,
+}) => (
+  kind: kind,
+  text: text,
+  level: level,
+  ordered: ordered,
+  listIndex: listIndex,
+  listDepth: listDepth,
+);
+
+String _normalizedTitleCompare(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(RegExp(r'^[\s"“”«»]+|[\s"“”«».:;!?…]+$'), '')
+    .trim();
+
+/// Lê `blocks` do RFW: lista de mapas {kind, text, level, ordered,
+/// listIndex, listDepth} composta pelo servidor a partir do HTML
+/// processado. Campo a campo pelo caminho de chaves, como `options`
+/// dos seletores — nunca `v<List>`/`v<Map>`.
+///
+/// O nível do cabeçalho é preso em 3–6: o título do material já é
+/// o H2 da tela, então bloco nenhum pode virar H1/H2 concorrente
+/// (nem nível inválido > 6 vindo de cache/servidor antigo).
+/// `listIndex` ausente ou ≤ 0 vira `null` (sem número), nunca 0.
+List<_LongTextBlock> _longTextBlocksFromSource(DataSource source) {
+  final blocks = <_LongTextBlock>[];
+  if (!source.isList(<Object>['blocks'])) return blocks;
+  for (var i = 0; i < source.length(<Object>['blocks']); i++) {
+    if (!source.isMap(<Object>['blocks', i])) continue;
+    final text = (source.v<String>(<Object>['blocks', i, 'text']) ?? '').trim();
+    if (text.isEmpty) continue;
+    final rawIndex = source.v<int>(<Object>['blocks', i, 'listIndex']);
+    blocks.add(
+      _longTextBlock(
+        source.v<String>(<Object>['blocks', i, 'kind']) ?? 'paragraph',
+        text,
+        level: (source.v<int>(<Object>['blocks', i, 'level']) ?? 3).clamp(3, 6),
+        ordered: source.v<bool>(<Object>['blocks', i, 'ordered']) ?? false,
+        listIndex: rawIndex != null && rawIndex > 0 ? rawIndex : null,
+        listDepth: (source.v<int>(<Object>['blocks', i, 'listDepth']) ?? 0)
+            .clamp(0, 6),
+      ),
+    );
+  }
+  return blocks;
+}
+
+/// Maior texto que um nó de leitura deve carregar; espelha
+/// `maxScreenBlockChars` do servidor.
+const int _maxLongTextBlockChars = 600;
+
+/// Quebra uma frase única maior que o limite em fronteira de
+/// oração (`,`, `;`, `:`), depois de palavra, depois corte seco
+/// (token gigante). Espelha `_splitOversizedSentence` do servidor.
+List<String> _splitOversizedSentence(String sentence) {
+  final pieces = <String>[];
+  var rest = sentence.trim();
+  while (rest.length > _maxLongTextBlockChars) {
+    final window = rest.substring(0, _maxLongTextBlockChars);
+    var cut = -1;
+    for (var i = window.length - 1; i >= _maxLongTextBlockChars ~/ 2; i--) {
+      if (',;:'.contains(window[i]) &&
+          i + 1 < rest.length &&
+          rest[i + 1] == ' ') {
+        cut = i + 1;
+        break;
+      }
+    }
+    if (cut < 0) cut = window.lastIndexOf(' ');
+    if (cut <= 0) {
+      pieces.add(window);
+      rest = rest.substring(_maxLongTextBlockChars).trimLeft();
+    } else {
+      pieces.add(rest.substring(0, cut).trim());
+      rest = rest.substring(cut).trimLeft();
+    }
+  }
+  if (rest.isNotEmpty) pieces.add(rest);
+  return pieces;
+}
+
+/// Quebra um parágrafo longo em nós de até
+/// [_maxLongTextBlockChars]: fronteiras de frase primeiro
+/// (pontuação + espaço + maiúscula/dígito/aspas — "3.14" nunca
+/// quebra) e, para uma frase única maior que o limite, fronteiras
+/// de oração/palavra. Juntar os pedaços com espaço reproduz o texto.
+List<String> _splitLongParagraph(String text) {
+  final clean = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (clean.length <= _maxLongTextBlockChars) return [clean];
+  final sentences = <String>[];
+  var start = 0;
+  for (var i = 0; i < clean.length; i++) {
+    if (!'.!?…'.contains(clean[i])) continue;
+    var end = i + 1;
+    while (end < clean.length && '"”»)]'.contains(clean[end])) {
+      end++;
+    }
+    if (end >= clean.length || clean[end] != ' ') continue;
+    final next = end + 1 < clean.length ? clean[end + 1] : '';
+    if (!RegExp(r'[A-ZÀ-ÖØ-Þ0-9"“«(]').hasMatch(next)) continue;
+    sentences.add(clean.substring(start, end).trim());
+    start = end + 1;
+    i = end;
+  }
+  final rest = clean.substring(start).trim();
+  if (rest.isNotEmpty) sentences.add(rest);
+
+  final units = <String>[
+    for (final sentence in sentences) ..._splitOversizedSentence(sentence),
+  ];
+  final chunks = <String>[];
+  var current = '';
+  for (final unit in units) {
+    if (current.isEmpty) {
+      current = unit;
+    } else if (current.length + 1 + unit.length <= _maxLongTextBlockChars) {
+      current = '$current $unit';
+    } else {
+      chunks.add(current);
+      current = unit;
+    }
+  }
+  if (current.isNotEmpty) chunks.add(current);
+  return chunks;
+}
+
+/// Quebra texto pré-formatado em nós de até
+/// [_maxLongTextBlockChars] MANTENDO as quebras de linha: linhas
+/// inteiras são agrupadas e uma linha maior que o limite quebra em
+/// fronteira de palavra. Espelha `splitPreformatted` do servidor.
+List<String> _splitPreformatted(String text) {
+  final lines = text
+      .replaceAll('\r\n', '\n')
+      .split('\n')
+      .map((line) => line.trimRight())
+      .toList();
+  while (lines.isNotEmpty && lines.first.trim().isEmpty) {
+    lines.removeAt(0);
+  }
+  while (lines.isNotEmpty && lines.last.trim().isEmpty) {
+    lines.removeLast();
+  }
+  if (lines.isEmpty) return const [];
+  final units = <String>[
+    for (final line in lines)
+      if (line.length <= _maxLongTextBlockChars)
+        line
+      else
+        ..._splitOversizedSentence(line.trim()),
+  ];
+  final chunks = <String>[];
+  var current = '';
+  for (final unit in units) {
+    if (current.isEmpty) {
+      current = unit;
+    } else if (current.length + 1 + unit.length <= _maxLongTextBlockChars) {
+      current = '$current\n$unit';
+    } else {
+      chunks.add(current);
+      current = unit;
+    }
+  }
+  if (current.isNotEmpty) chunks.add(current);
+  return chunks;
+}
+
+/// Reparte qualquer bloco longo vindo do servidor (cache antigo
+/// pode trazer item de lista, `<pre>`, heading ou frase gigantes):
+/// nenhum nó passa de [_maxLongTextBlockChars]. Num item de lista
+/// o marcador/índice fica só no primeiro pedaço — repetir "2." em
+/// cada continuação anunciaria vários itens — e o resto vira
+/// parágrafo de continuação. Idem para a citação ("Citação:" uma
+/// vez só) e para o heading longo (anúncio uma vez só).
+List<_LongTextBlock> _expandLongTextBlocks(List<_LongTextBlock> blocks) {
+  final out = <_LongTextBlock>[];
+  for (final block in blocks) {
+    switch (block.kind) {
+      case 'preformatted':
+        for (final chunk in _splitPreformatted(block.text)) {
+          out.add(_longTextBlock('preformatted', chunk));
+        }
+      case 'listItem':
+        final chunks = _splitLongParagraph(block.text);
+        for (var i = 0; i < chunks.length; i++) {
+          out.add(
+            i == 0
+                ? _longTextBlock(
+                    'listItem',
+                    chunks[i],
+                    ordered: block.ordered,
+                    listIndex: block.listIndex,
+                    listDepth: block.listDepth,
+                  )
+                : _longTextBlock('paragraph', chunks[i]),
+          );
+        }
+      case 'blockquote':
+        final chunks = _splitLongParagraph(block.text);
+        for (var i = 0; i < chunks.length; i++) {
+          out.add(
+            _longTextBlock(i == 0 ? 'blockquote' : 'paragraph', chunks[i]),
+          );
+        }
+      case 'heading':
+        // Heading longo reparte como parágrafo: papel/nível só no
+        // primeiro pedaço (repetir o anúncio de cabeçalho em cada
+        // continuação poluiria a navegação por cabeçalhos), o
+        // resto é parágrafo de continuação. Nenhum nó passa do
+        // limite, cabeçalho ou não.
+        final chunks = _splitLongParagraph(block.text);
+        for (var i = 0; i < chunks.length; i++) {
+          out.add(
+            i == 0
+                ? _longTextBlock('heading', chunks[i], level: block.level)
+                : _longTextBlock('paragraph', chunks[i]),
+          );
+        }
+      default:
+        for (final chunk in _splitLongParagraph(block.text)) {
+          out.add(_longTextBlock('paragraph', chunk));
+        }
+    }
+  }
+  return out;
+}
+
+/// Finite verbs / sentence markers that turn a heading-shaped line
+/// into a sentence ("1.2 Apresenta os resultados…", "Capítulo 1:
+/// neste capítulo apresentamos…", "A FUNÇÃO CRESCE SEM PARAR").
+/// A real title is a noun phrase; when one of these shows up the
+/// line stays a paragraph — a missed heading is far cheaper than
+/// a false one polluting navigation.
+final Set<String> _sentenceMarkers =
+    ('é são foi foram está estão estava estavam era eram será serão '
+            'há havia tem têm teve tiveram fica ficam ficou '
+            'apresenta apresentam apresentamos apresentou apresentaram '
+            'mostra mostram mostrou descreve descrevem descreveu aborda '
+            'abordam tratam discute discutem define definem definiu calcula '
+            'calculam calculou representa representam representou corresponde '
+            'correspondem indica indicam indicou possui possuem deve devem '
+            'deveria pode podem podia fica ficam começa começam começou '
+            'termina terminam terminou contém contêm inclui incluem permite '
+            'permitem resulta resultam ocorre ocorrem ocorreu acontece '
+            'acontecem significa significam existe existem existiu segue '
+            'seguem seguiu traz trazem trouxe faz fazem fez diz dizem disse '
+            'vai vão foi vem vêm veio quer querem quis neste nesta nesse '
+            'nessa você vocês nós eles elas eu saiu viu leu '
+            'deu pôs soube pôde esteve cresce crescem cresceu diminui '
+            'diminuem aumentou aumenta aumentam funciona funcionam funcionou '
+            'depende dependem varia variam tende tendem converge convergem '
+            'diverge divergem aproxima aproximam afasta afastam passa passam '
+            'passou cruza cruzam toca tocam corta cortam atinge atingem '
+            'alcança alcançam supera superam permanece permanecem continua '
+            'continuam continuou mudam mudou trocam vira viram '
+            'torna tornam surge surgem aparece aparecem desaparece '
+            'desaparecem faltam sobra sobram basta bastam importa '
+            'importam ajudam impede impedem garante garantem exige '
+            'exigem requer requerem precisam deseja desejam pretende '
+            'pretendem buscam tenta tentam consegue conseguem sabe '
+            'sabem conhece conhecem entende entendem aprende aprendem '
+            'ensina ensinam estuda estudam estudou trabalha trabalham mora '
+            'moram vive vivem falam escreve escrevem escreveu lê leem '
+            'ouve ouvem vê veem olham pensa pensam acredita acreditam '
+            'esperam aguarda aguardam recebe recebem entregou '
+            'entregam envia enviam compra compram vende vendem paga pagam '
+            'ganha ganham perde perdem vence vencem participa participam '
+            'frequenta frequentam assiste assistem realiza realizam produz '
+            'produzem gera geram cria criam formam compõe compõem '
+            'constitui constituem explica explicam explicou demonstra '
+            'demonstram verifica verificam analisa analisam analisou resolve '
+            'resolvem resolveu determina determinam encontra encontram '
+            'encontrou obtém obtêm avalia avaliam estima estimam compara '
+            'comparam relaciona relacionam classifica classificam identifica '
+            'identificam enumera enumeram cita citam resume resumem conclui '
+            'concluem introduzem introduz propõe propõem oferece oferecem '
+            'examina examinam investiga investigam explora exploram considera '
+            'consideram observa observam utiliza utilizam usa usam aplica '
+            'aplicam desenvolve desenvolvem constrói constroem revisa revisam '
+            'pratica praticam exercita exercitam responde respondem respondeu '
+            'pergunta perguntam pede pedem solicita solicitam informa '
+            'informam avisa avisam lembra lembram esquece esquecem assinala '
+            'assinalam completa completam preenche preenchem copia copiam '
+            'sublinha sublinham desenha desenham equivalem equivale valem '
+            'vale custa custam mede medem pesa pesam dura duram leva levam '
+            'chega chegam chega sai saem entra entram voltam ontem hoje '
+            'amanhã agora porque pois porém contudo entretanto embora')
+        .split(' ')
+        .toSet();
+
+/// Imperative verbs: an instruction/exercise line is never a
+/// heading, whatever its shape ("1.2 Calcule o limite", "CALCULE O
+/// LIMITE DA FUNÇÃO", "Capítulo 1: Resolva os exercícios").
+final Set<String> _imperativeVerbs =
+    ('calcule calculem resolva resolvam determine determinem encontre '
+            'encontrem considere considerem observe observem leia leiam '
+            'responda respondam complete completem assinale assinalem marque '
+            'marquem escreva escrevam desenhe desenhem construa construam '
+            'prove provem demonstre demonstrem verifique verifiquem compare '
+            'comparem explique expliquem justifique justifiquem identifique '
+            'identifiquem classifique classifiquem relacione relacionem copie '
+            'copiem sublinhe sublinhem circule circulem ordene ordenem some '
+            'somem subtraia subtraiam multiplique multipliquem divida dividam '
+            'simplifique simplifiquem fatore fatorem derive derivem integre '
+            'integrem estime estimem avalie avaliem analise analisem '
+            'interprete interpretem descreva descrevam defina definam '
+            'apresente apresentem mostre mostrem indique indiquem cite citem '
+            'enumere enumerem transcreva transcrevam traduza traduzam '
+            'preencha preencham selecione selecionem associe associem ligue '
+            'liguem pinte pintem recorte recortem cole colem montem '
+            'crie criem elabore elaborem produza produzam desenvolva '
+            'desenvolvam pesquise pesquisem investigue investiguem discuta '
+            'discutam debata debatam reflita reflitam pense pensem imagine '
+            'imaginem suponha suponham admita admitam assuma assumam tome '
+            'tomem faça façam use usem utilize utilizem aplique apliquem '
+            'empregue empreguem siga sigam continue continuem pare parem '
+            'comece comecem termine terminem abra abram feche fechem cliquem toquem pressione pressionem arraste arrastem digite '
+            'digitem insira insiram informe informem confira confiram revise '
+            'revisem corrija corrijam refaça refaçam repita repitam memorize '
+            'memorizem decore decorem estude estudem pratique pratiquem treine '
+            'treinem resuma resumam sintetize sintetizem organize organizem '
+            'planeje planejem prepare preparem entregue entreguem envie '
+            'enviem traga tragam leve levem pegue peguem coloque coloquem '
+            'retire retirem adicione adicionem remova removam acrescente '
+            'acrescentem diminua diminuam aumente aumentem reduza reduzam '
+            'transforme transformem converta convertam represente representem '
+            'modele modelem simule simulem testem meça meçam pese pesem '
+            'conte contem numere numerem rotule rotulem nomeie nomeiem '
+            'caracterize caracterizem diferencie diferenciem distinga '
+            'distingam reconheça reconheçam perceba percebam note notem '
+            'atente atentem evite evitem lembre lembrem esqueça esqueçam '
+            'preste prestem ouça ouçam escute escutem assista assistam veja '
+            'vejam olhe olhem fale falem diga digam pergunte perguntem '
+            'converse conversem aprenda aprendam ensine ensinem trabalhe '
+            'trabalhem participe participem realize realizem efetue efetuem '
+            'execute executem')
+        .split(' ')
+        .toSet();
+
+/// Units/quantities: a decimal number followed by one of these is
+/// a value, not section numbering ("2.5 Litros de água…", "3.5
+/// Toneladas de carga…"), and a quantity+unit phrase in all caps
+/// is an announcement, not a title ("DOIS MILHÕES DE PESSOAS").
+final Set<String> _quantityUnits =
+    ('milhões milhão bilhões bilhão mil reais dólares euros libras pesos '
+            'metros quilômetros centímetros milímetros nanômetros '
+            'micrômetros hectares acres litros mililitros gramas '
+            'quilogramas quilos toneladas graus radianos segundos minutos '
+            'horas dias semanas meses anos décadas séculos pessoas alunos '
+            'estudantes habitantes moradores funcionários trabalhadores '
+            'crianças homens mulheres pontos questões páginas capítulos '
+            'itens unidades vezes por cento porcento versões exemplares '
+            'cópias vagas leitos assentos quartos casas apartamentos carros '
+            'veículos produtos empresas escolas turmas aulas disciplinas '
+            'cursos livros textos palavras linhas caracteres bytes kilobytes '
+            'megabytes gigabytes terabytes watts quilowatts volts ampères '
+            'ohms hertz joules calorias decibéis lumens newtons pascals '
+            'kelvin celsius fahrenheit')
+        .split(' ')
+        .toSet();
+
+final Set<String> _quantityWords =
+    ('dois duas três quatro cinco seis sete oito nove dez onze doze treze '
+            'catorze quatorze quinze dezesseis dezessete dezoito dezenove '
+            'vinte trinta quarenta cinquenta sessenta setenta oitenta '
+            'noventa cem cento duzentos trezentos quatrocentos quinhentos '
+            'seiscentos setecentos oitocentos novecentos mil metade dobro '
+            'triplo dúzia dezenas centenas milhares')
+        .split(' ')
+        .toSet();
+
+/// Announcement labels that open a note/instruction, not a heading
+/// ("ATENÇÃO: LEIA COM CUIDADO", "Aviso: entrega amanhã").
+const Set<String> _instructionLabels = {
+  'atenção',
+  'aviso',
+  'alerta',
+  'cuidado',
+  'lembrete',
+  'importante',
+};
+
+List<String> _normalizedWords(String value) => value
+    .toLowerCase()
+    .split(RegExp(r'[\s\-–—/]+'))
+    .map(
+      (word) => word.replaceAll(RegExp(r'^[^a-zà-öø-ÿ]+|[^a-zà-öø-ÿ]+$'), ''),
+    )
+    .where((word) => word.isNotEmpty)
+    .toList();
+
+/// Past/conditional finite-verb shapes a lexicon cannot list whole
+/// ("entregaram", "apresentava", "respondeu", "calculamos").
+bool _looksLikeFiniteVerb(String word) {
+  const exceptions = {
+    'secretaria',
+    'padaria',
+    'livraria',
+    'papelaria',
+    'marcenaria',
+    'oitava',
+    'escrava',
+    'museu',
+    'programa',
+    'programas',
+  };
+  if (exceptions.contains(word)) return false;
+  if (word.length >= 6 &&
+      (word.endsWith('aram') ||
+          word.endsWith('eram') ||
+          word.endsWith('iram'))) {
+    return true;
+  }
+  if (word.length >= 7 && (word.endsWith('ava') || word.endsWith('avam'))) {
+    return true;
+  }
+  if (word.length >= 6 && word.endsWith('ou')) return true;
+  if (word.length >= 7 && word.endsWith('eu')) return true;
+  if (word.length >= 6 && word.endsWith('iu')) return true;
+  if (word.length >= 6 && (word.endsWith('amos') || word.endsWith('emos'))) {
+    return true;
+  }
+  if (word.length >= 8 &&
+      (word.endsWith('aria') ||
+          word.endsWith('eriam') ||
+          word.endsWith('iria'))) {
+    return true;
+  }
+  return false;
+}
+
+/// Whether [remainder] (the part after "Capítulo 1:" / "1.2", or a
+/// whole all-caps line) reads as a title rather than a sentence or
+/// instruction: few words, no sentence punctuation, no finite-verb
+/// or imperative marker. Commas, an internal colon and a trailing
+/// question mark are title punctuation, not sentence punctuation:
+/// "Limites, derivadas e integrais", "Funções: definição e
+/// exemplos" and "O que é um limite?" are titles. A comma opening
+/// a clause (", que…", ", pois…"), an instruction label
+/// ("Atenção: …"), an exercise item ("Exercício 1: …") and a
+/// quantity phrase ("Dois milhões de pessoas") are not.
+bool _isTitleLike(String remainder, {required int maxWords}) {
+  final clean = remainder.trim();
+  if (clean.isEmpty) return true;
+  if (RegExp(r'[.!…;]').hasMatch(clean)) return false;
+  final question = clean.endsWith('?');
+  if ('?'.allMatches(clean).length > (question ? 1 : 0)) return false;
+  if (clean.endsWith(',') || clean.endsWith(':')) return false;
+  final words = clean.split(RegExp(r'\s+'));
+  if (words.length > maxWords) return false;
+  final normalized = _normalizedWords(clean);
+  if (normalized.isEmpty) return false;
+  // Copula/existential markers are allowed inside a question title
+  // ("O que é um limite?", "Como funciona uma função?").
+  const questionAllowed = {
+    'é',
+    'são',
+    'foi',
+    'foram',
+    'era',
+    'existe',
+    'existem',
+    'significa',
+    'representa',
+    'corresponde',
+    'fica',
+    'começa',
+    'termina',
+    'funciona',
+    'vale',
+  };
+  for (final word in normalized) {
+    if (_imperativeVerbs.contains(word)) return false;
+    if (_looksLikeFiniteVerb(word)) return false;
+    if (_sentenceMarkers.contains(word) &&
+        !(question && questionAllowed.contains(word))) {
+      return false;
+    }
+  }
+  // Instruction label, with or without its colon.
+  if (_instructionLabels.contains(normalized.first)) return false;
+  if ((normalized.first == 'nota' ||
+          normalized.first == 'observação' ||
+          normalized.first == 'dica') &&
+      RegExp(r'^\S+\s*:').hasMatch(clean)) {
+    return false;
+  }
+  // Exercise item, not a section: "Exercício 1: …", "Questão 2: …",
+  // "Exercícios: calcule…" (imperative already caught above).
+  const exerciseWords = {
+    'exercício',
+    'exercícios',
+    'questão',
+    'questões',
+    'atividade',
+    'problema',
+    'tarefa',
+  };
+  if (exerciseWords.contains(normalized.first) &&
+      RegExp(r'\d').hasMatch(clean)) {
+    return false;
+  }
+  // Quantity phrase: quantity word directly before a unit.
+  for (var i = 0; i + 1 < normalized.length; i++) {
+    if (_quantityWords.contains(normalized[i]) &&
+        _quantityUnits.contains(normalized[i + 1])) {
+      return false;
+    }
+  }
+  // Comma opening a clause, not a list: "Limites, que são…".
+  const clauseStarters = {
+    'que',
+    'onde',
+    'quando',
+    'pois',
+    'porque',
+    'mas',
+    'porém',
+    'contudo',
+    'entretanto',
+    'logo',
+    'portanto',
+    'embora',
+    'se',
+  };
+  final rawWords = clean.split(RegExp(r'\s+'));
+  for (var i = 0; i + 1 < rawWords.length; i++) {
+    if (rawWords[i].endsWith(',')) {
+      final next = _normalizedWords(rawWords[i + 1]);
+      if (next.isNotEmpty && clauseStarters.contains(next.first)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/// Whether a plain-text line is a formula (or a line of one), so a
+/// multi-line formula keeps its line breaks as preformatted text
+/// instead of being collapsed into a paragraph:
+/// "f(x) = x² + 2x + 1", "x = 3.14", LaTeX math, "$$" fences.
+///
+/// A prose line that merely contains "=" or a backslash is NOT a
+/// formula: "Amor = respeito e cuidado", "Nota final = dez pontos"
+/// and "O comando \n separa as linhas" stay paragraphs. An
+/// equation needs a mathy side (digit, variable, function, Greek
+/// or operator structure); a verbal label is fine only against a
+/// mathy other side ("área do círculo = π r²").
+bool _isFormulaLine(String line) {
+  final clean = line.trim();
+  if (clean.isEmpty) return false;
+  if (clean == r'$$' || clean == r'\[' || clean == r'\]') return true;
+  // Windows path / prose backslash escape, never math.
+  if (RegExp(r'^[A-Za-z]:\\').hasMatch(clean)) return false;
+
+  final words = clean.split(RegExp(r'\s+'));
+  const mathFunctions = {
+    'sin',
+    'cos',
+    'tan',
+    'tg',
+    'log',
+    'ln',
+    'lim',
+    'max',
+    'min',
+    'exp',
+    'det',
+    'sen',
+  };
+  bool isProseWord(String word) {
+    final normalized = word.toLowerCase().replaceAll(
+      RegExp(r'^[^a-zà-öø-ÿ]+|[^a-zà-öø-ÿ]+$'),
+      '',
+    );
+    return normalized.length >= 3 && !mathFunctions.contains(normalized);
+  }
+
+  final proseWords = words.where(isProseWord).length;
+
+  // LaTeX: only known math commands, and not embedded in a prose
+  // sentence ("A fórmula \frac{a}{b} representa a razão…").
+  final latexCommands = RegExp(r'\\([a-zA-Z]+)')
+      .allMatches(clean)
+      .map((m) => m.group(1)!.toLowerCase())
+      .toList();
+  if (latexCommands.isNotEmpty) {
+    const mathCommands = {
+      'alpha',
+      'beta',
+      'gamma',
+      'delta',
+      'epsilon',
+      'theta',
+      'lambda',
+      'mu',
+      'pi',
+      'sigma',
+      'phi',
+      'omega',
+      'frac',
+      'sqrt',
+      'sum',
+      'prod',
+      'int',
+      'lim',
+      'infty',
+      'leq',
+      'geq',
+      'neq',
+      'approx',
+      'times',
+      'cdot',
+      'div',
+      'pm',
+      'rightarrow',
+      'leftarrow',
+      'leftrightarrow',
+      'partial',
+      'nabla',
+      'in',
+      'notin',
+      'subset',
+      'cup',
+      'cap',
+      'forall',
+      'exists',
+      'log',
+      'ln',
+      'sin',
+      'cos',
+      'tan',
+      'exp',
+      'max',
+      'min',
+      'det',
+      'text',
+      'mathrm',
+      'mathbf',
+      'left',
+      'right',
+      'begin',
+      'end',
+    };
+    final allMath = latexCommands.every(mathCommands.contains);
+    if (allMath && proseWords <= 2 && words.length <= 14) return true;
+    if (!allMath) return false;
+    // Math commands inside prose: fall through to the symbol rules
+    // below, which will reject on prose density.
+  }
+
+  bool sideIsMathy(String side) {
+    final s = side.trim();
+    if (s.isEmpty) return false;
+    if (RegExp(r'\d').hasMatch(s)) return true;
+    if (RegExp(r'[π∞√∫∑∏≤≥≠≈±×÷→←↔^_²³α-ωΑ-Ω]').hasMatch(s)) return true;
+    if (RegExp(r'\\[a-zA-Z]+').hasMatch(s)) return true;
+    // Variable or function call: "x", "f(x)", "a+b", "mc".
+    if (RegExp(r'^[A-Za-z](\s*\(.*\))?$').hasMatch(s)) return true;
+    if (RegExp(r'^[A-Za-z]{1,3}\s*\(').hasMatch(s)) return true;
+    if (RegExp(r'^[A-Za-z0-9\s+\-*/().,]+$').hasMatch(s) &&
+        RegExp(r'[+\-*/()]').hasMatch(s) &&
+        !s.split(RegExp(r'\s+')).any(isProseWord)) {
+      return true;
+    }
+    return false;
+  }
+
+  final hasRelation = RegExp(r'[=<>≤≥≠≈]').hasMatch(clean);
+  if (hasRelation) {
+    if (words.length > 14 || proseWords > 3) return false;
+    final sides = clean.split(RegExp(r'[=<>≤≥≠≈]+'));
+    if (sides.length < 2) return false;
+    final mathySides = sides.where(sideIsMathy).length;
+    // Both sides verbal ("Amor = respeito") is prose; one mathy
+    // side against a short verbal label is a formula.
+    return mathySides >= 1 && sides.every((s) => s.trim().isNotEmpty);
+  }
+
+  final hasMathSymbol = RegExp(r'[√∫∑∏π∞±×÷→←↔^²³]').hasMatch(clean);
+  if (hasMathSymbol &&
+      words.length <= 12 &&
+      proseWords <= 3 &&
+      (RegExp(r'\d').hasMatch(clean) ||
+          RegExp(r'(^|\s)[A-Za-z](\s|$|\(|²|³)').hasMatch(clean) ||
+          RegExp(r'[π∞√∫∑∏]').hasMatch(clean))) {
+    return true;
+  }
+  // Numeric table/matrix row: mostly digits and separators. A row
+  // of years ("2024 2025 2026") is a list of years, not a matrix.
+  if (RegExp(r'^[\d\s.,+\-*/()|]+$').hasMatch(clean) &&
+      RegExp(r'\d').allMatches(clean).length >= 3) {
+    final tokens = clean.split(RegExp(r'\s+'));
+    final allYears = tokens.every((t) => RegExp(r'^(19|20)\d\d$').hasMatch(t));
+    return !allYears;
+  }
+  return false;
+}
+
+bool _endsSentence(String line) =>
+    RegExp(r'[.!?…]["”»)\]]*$').hasMatch(line.trim());
+
+bool _startsUpperOrDigit(String line) =>
+    RegExp(r'^\s*["“«(\[]?[A-ZÀ-ÖØ-Þ0-9]').hasMatch(line);
+
+/// Nível de cabeçalho detectado numa linha de texto corrido (sem
+/// blocos do servidor), ou 0. Conservador, espelhando
+/// `plainTextHeadingLevel` do servidor: "Capítulo 1: …" exige
+/// separador depois do número ("Capítulo 1 Limites…" e "Capítulo 1
+/// aborda…" são parágrafo), numeração decimal exige título
+/// capitalizado sem verbo/imperativo/unidade ("3.14 é uma
+/// aproximação…", "2.5 Litros de água…", "1.2 Calcule o limite…"
+/// são parágrafo) e caixa alta só curta e sem instrução/verbo/
+/// quantidade ("INTRODUÇÃO AOS LIMITES"; "CALCULE O LIMITE DA
+/// FUNÇÃO" e "DOIS MILHÕES DE PESSOAS" são parágrafo). Vírgula,
+/// dois-pontos interno e "?" final são pontuação de título
+/// ("Limites, derivadas e integrais", "O que é um limite?"). Os
+/// níveis já nascem sob o título H2 da tela (3–6).
+int _plainTextHeadingLevel(String line) {
+  final clean = line.trim();
+  final markdown = RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(clean);
+  if (markdown != null) {
+    return (markdown.group(1)!.length + 2).clamp(3, 6);
+  }
+  if (clean.length > 160) return 0;
+  if (RegExp(r'[.!…]$').hasMatch(clean)) return 0;
+  final chapter = RegExp(
+    r'^(cap[ií]tulo|unidade|parte|se[çc][ãa]o|aula|m[óo]dulo)\s+'
+    r'(\d{1,3}|[ivxlcdm]+)\s*(?:[:.\-–—)]\s*(.+))?$',
+    caseSensitive: false,
+  ).firstMatch(clean);
+  if (chapter != null) {
+    final rest = chapter.group(3);
+    if (rest == null || _isTitleLike(rest, maxWords: 10)) return 3;
+    return 0;
+  }
+  final decimal = RegExp(r'^(\d{1,2}(?:\.\d{1,2}){1,3})[.)]?\s+(.+)$')
+      .firstMatch(clean);
+  if (decimal != null) {
+    final rest = decimal.group(2)!.trim();
+    final firstLetter = RegExp(r'[A-Za-zÀ-ÖØ-öø-ÿ]').firstMatch(rest);
+    final startsCapitalised =
+        firstLetter != null &&
+        firstLetter.group(0) == firstLetter.group(0)!.toUpperCase() &&
+        firstLetter.start <= 1;
+    final normalized = _normalizedWords(rest);
+    final firstWord = normalized.isEmpty ? '' : normalized.first;
+    const valueStarters = {
+      'de',
+      'para',
+      'em',
+      'no',
+      'na',
+      'nos',
+      'nas',
+      'com',
+      'por',
+      'pelo',
+      'pela',
+      'pelos',
+      'pelas',
+      'ao',
+      'à',
+      'aos',
+      'às',
+      'do',
+      'da',
+      'dos',
+      'das',
+      'num',
+      'numa',
+      'sobre',
+      'sob',
+      'entre',
+      'após',
+      'antes',
+      'durante',
+      'desde',
+      'até',
+      'contra',
+      'segundo',
+      'conforme',
+      'sem',
+      'que',
+      'se',
+      'já',
+      'ainda',
+      'também',
+      'apenas',
+      'somente',
+      'cerca',
+      'aproximadamente',
+      'quase',
+      'mais',
+      'menos',
+      'muito',
+      'pouco',
+      'assim',
+      'então',
+      'depois',
+      'agora',
+      'hoje',
+      'ontem',
+      'amanhã',
+      'isso',
+      'isto',
+      'esse',
+      'essa',
+      'este',
+      'esta',
+      'aquele',
+      'aquela',
+      'ele',
+      'ela',
+      'eles',
+      'elas',
+      'você',
+      'vocês',
+      'nós',
+      'eu',
+    };
+    const interrogatives = {
+      'como',
+      'quando',
+      'onde',
+      'qual',
+      'quais',
+      'quem',
+      'quanto',
+      'quanta',
+      'quantos',
+      'quantas',
+    };
+    final question = rest.endsWith('?');
+    if (startsCapitalised &&
+        !_quantityUnits.contains(firstWord) &&
+        !valueStarters.contains(firstWord) &&
+        !(interrogatives.contains(firstWord) && !question) &&
+        _isTitleLike(rest, maxWords: 9)) {
+      return (decimal.group(1)!.split('.').length + 2).clamp(3, 6);
+    }
+    return 0;
+  }
+  final letters = clean.replaceAll(RegExp(r'[^A-Za-zÀ-ÖØ-öø-ÿ]'), '');
+  final words = clean.split(RegExp(r'\s+'));
+  if (clean.length <= 56 &&
+      words.length <= 6 &&
+      letters.length >= 8 &&
+      letters == letters.toUpperCase() &&
+      !RegExp(r'[.!…;=]').hasMatch(clean) &&
+      !RegExp(r'\d').hasMatch(clean) &&
+      _isTitleLike(clean.toLowerCase(), maxWords: 6)) {
+    if (clean.endsWith('?')) {
+      final normalized = _normalizedWords(clean);
+      const interrogativeOpeners = {
+        'como',
+        'quando',
+        'onde',
+        'qual',
+        'quais',
+        'quem',
+        'quanto',
+        'quanta',
+        'quantos',
+        'quantas',
+      };
+      final opensInterrogative =
+          normalized.isNotEmpty &&
+          (interrogativeOpeners.contains(normalized.first) ||
+              (normalized.length >= 2 &&
+                  normalized.first == 'o' &&
+                  normalized[1] == 'que') ||
+              (normalized.length >= 2 &&
+                  normalized.first == 'por' &&
+                  normalized[1] == 'que'));
+      if (!opensInterrogative) return 0;
+    }
+    return 3;
+  }
+  return 0;
+}
+
+/// Fallback sem blocos do servidor: quebra o texto corrido em
+/// blocos — nunca um nó gigante. Espelha `_parseLines` do servidor.
+///
+/// A separação de parágrafos é LOCAL, linha a linha — nunca um
+/// interruptor global "tem linha em branco", que fundia todos os
+/// parágrafos de `\n` simples de um texto misto num bloco gigante:
+/// linha em branco sempre separa; linha que termina frase seguida
+/// de linha que abre outra (maiúscula/dígito/aspas) separa, em
+/// qualquer parte do documento; uma sequência de linhas curtas
+/// autônomas é um bloco por linha; linhas quebradas (continuação
+/// em minúscula, ou linha anterior sem fim de frase) juntam num
+/// parágrafo só. Linha com cara de cabeçalho no MEIO de um
+/// parágrafo continua parágrafo; na borda do grupo, numa pilha de
+/// cabeçalhos ou entre parágrafos autônomos completos, é cabeçalho.
+///
+/// Os níveis detectados são re-nivelados sob o H2 do título: o
+/// mais raso vira 3 e nenhum nível é pulado.
+List<_LongTextBlock> _longTextBlocksFromPlainText(String text) {
+  if (text.trim().isEmpty) return const [];
+  final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = <String>[];
+  final blankBefore = <bool>[];
+  var pendingBlank = true;
+  for (final raw in normalized.split('\n')) {
+    final line = raw.trim();
+    if (line.isEmpty) {
+      pendingBlank = true;
+      continue;
+    }
+    lines.add(line);
+    blankBefore.add(pendingBlank);
+    pendingBlank = false;
+  }
+  if (lines.isEmpty) return const [];
+
+  final detected = [for (final line in lines) _plainTextHeadingLevel(line)];
+  final markdown = [
+    for (final line in lines) RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(line),
+  ];
+  final bullet = [
+    for (final line in lines) RegExp(r'^[-*•]\s+(.+)$').firstMatch(line),
+  ];
+  final numbered = [
+    for (final line in lines)
+      RegExp(r'^(\d{1,3})[.)]\s+(.+)$').firstMatch(line),
+  ];
+  final formula = [for (final line in lines) _isFormulaLine(line)];
+
+  final groupOf = <int>[];
+  var group = -1;
+  for (var i = 0; i < lines.length; i++) {
+    if (i == 0 || blankBefore[i]) group++;
+    groupOf.add(group);
+  }
+  final groupLines = <int, List<int>>{};
+  for (var i = 0; i < lines.length; i++) {
+    groupLines.putIfAbsent(groupOf[i], () => []).add(i);
+  }
+  bool isStandaloneGroup(int g) {
+    final members = groupLines[g]!;
+    if (members.length < 2) return false;
+    const continuationEnders = {
+      'de',
+      'da',
+      'do',
+      'das',
+      'dos',
+      'e',
+      'ou',
+      'que',
+      'com',
+      'para',
+      'por',
+      'a',
+      'o',
+      'as',
+      'os',
+      'um',
+      'uma',
+      'em',
+      'no',
+      'na',
+      'ao',
+      'à',
+      'se',
+      'como',
+      'quando',
+      'onde',
+    };
+    for (final i in members) {
+      final text = lines[i];
+      if (text.length > 90) return false;
+      if (!_startsUpperOrDigit(text) &&
+          markdown[i] == null &&
+          bullet[i] == null &&
+          !formula[i]) {
+        return false;
+      }
+      if (RegExp(r'[,;:(\-–—]$').hasMatch(text)) return false;
+      final words = _normalizedWords(text);
+      if (words.isNotEmpty && continuationEnders.contains(words.last)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  final standaloneGroup = {
+    for (final g in groupLines.keys) g: isStandaloneGroup(g),
+  };
+
+  bool headingEligible(int i) {
+    if (detected[i] == 0) return false;
+    final members = groupLines[groupOf[i]]!;
+    if (i == members.first || i == members.last) return true;
+    if (detected[i - 1] > 0 || markdown[i - 1] != null) return true;
+    if (i + 1 < lines.length &&
+        (detected[i + 1] > 0 || markdown[i + 1] != null)) {
+      return true;
+    }
+    if (members.length >= 4 && _endsSentence(lines[i - 1])) return true;
+    if (standaloneGroup[groupOf[i]]! && members.length >= 4) return true;
+    return false;
+  }
+
+  final blocks = <_LongTextBlock>[];
+  var paragraph = <String>[];
+  var formulaLines = <String>[];
+
+  void flushParagraph() {
+    if (paragraph.isEmpty) return;
+    final joined = paragraph.join(' ');
+    paragraph = <String>[];
+    for (final chunk in _splitLongParagraph(joined)) {
+      blocks.add(_longTextBlock('paragraph', chunk));
+    }
+  }
+
+  void flushFormula() {
+    if (formulaLines.isEmpty) return;
+    final joined = formulaLines.join('\n');
+    formulaLines = <String>[];
+    for (final chunk in _splitPreformatted(joined)) {
+      blocks.add(_longTextBlock('preformatted', chunk));
+    }
+  }
+
+  void flushAll() {
+    flushParagraph();
+    flushFormula();
+  }
+
+  void addHeading(String headingText, int level) {
+    // Heading longo reparte: papel/nível só no primeiro pedaço,
+    // continuação é parágrafo (idem `_expandLongTextBlocks`).
+    final chunks = _splitLongParagraph(headingText);
+    for (var i = 0; i < chunks.length; i++) {
+      blocks.add(
+        i == 0
+            ? _longTextBlock('heading', chunks[i], level: level)
+            : _longTextBlock('paragraph', chunks[i]),
+      );
+    }
+  }
+
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (blankBefore[i] && i > 0) flushAll();
+    if (markdown[i] != null) {
+      flushAll();
+      addHeading(markdown[i]!.group(2)!.trim(), detected[i]);
+    } else if (bullet[i] != null) {
+      flushAll();
+      blocks.add(_longTextBlock('listItem', bullet[i]!.group(1)!.trim()));
+    } else if (numbered[i] != null) {
+      flushAll();
+      blocks.add(
+        _longTextBlock(
+          'listItem',
+          numbered[i]!.group(2)!.trim(),
+          ordered: true,
+          listIndex: int.parse(numbered[i]!.group(1)!),
+        ),
+      );
+    } else if (formula[i]) {
+      flushParagraph();
+      formulaLines.add(line);
+    } else if (headingEligible(i)) {
+      flushAll();
+      addHeading(line, detected[i]);
+    } else {
+      flushFormula();
+      final previous = paragraph.isEmpty ? null : paragraph.last;
+      final aroundQuotedHeading =
+          detected[i] > 0 || (i > 0 && detected[i - 1] > 0);
+      if (previous != null &&
+          !aroundQuotedHeading &&
+          (standaloneGroup[groupOf[i]]! ||
+              (_endsSentence(previous) && _startsUpperOrDigit(line)))) {
+        flushParagraph();
+      }
+      paragraph.add(line);
+    }
+  }
+  flushAll();
+
+  // Re-nivela sob o H2 do título: o mais raso vira 3, sem pular.
+  final headingLevels = [
+    for (final block in blocks)
+      if (block.kind == 'heading') block.level,
+  ];
+  if (headingLevels.isEmpty) return blocks;
+  final shallowest = headingLevels.reduce((a, b) => a < b ? a : b);
+  var previous = 2;
+  return [
+    for (final block in blocks)
+      if (block.kind == 'heading')
+        _longTextBlock(
+          'heading',
+          block.text,
+          level: () {
+            var level = (block.level - shallowest + 3).clamp(3, 6);
+            if (level > previous + 1) level = previous + 1;
+            previous = level;
+            return level;
+          }(),
+        )
+      else
+        block,
+  ];
+}
+
 /// Biblioteca de widgets de acessibilidade (cabeçalhos, cards, textos).
 LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
   return LocalWidgetLibrary(<String, LocalWidgetBuilder>{
@@ -707,15 +1854,7 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
     'SemanticHeader': (BuildContext context, DataSource source) {
       final text = source.v<String>(<Object>['text']) ?? '';
       final level = (source.v<int>(<Object>['level']) ?? 2).clamp(1, 6);
-      final textTheme = Theme.of(context).textTheme;
-      final TextStyle? style = switch (level) {
-        1 => textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.bold),
-        2 => textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-        3 => textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-        4 => textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-        5 => textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        _ => textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-      };
+      final style = _headingStyle(context, level);
       // O Text fornece o rótulo, fundido neste contêiner: sem
       // `container: true`, um cabeçalho dentro de um card fundia no
       // nó do card e o leitor anunciava o card inteiro (título,
@@ -1042,6 +2181,124 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         hint: hint,
         liveRegion: isLiveRegion,
         child: label != null ? ExcludeSemantics(child: textWidget) : textWidget,
+      );
+    },
+    // Texto longo de leitura (conteúdo do material): UM nó de
+    // semântica por parágrafo/cabeçalho/item, nunca o material
+    // inteiro num Text gigante que o leitor só ouve todo ou pula
+    // todo. `blocks` é a lista estruturada do servidor
+    // ({kind, text, level, ordered, listIndex, listDepth}, do HTML
+    // processado); sem ela (cache/tela antiga) o `text` corrido é
+    // quebrado aqui em parágrafos com cabeçalhos detectados. Um
+    // primeiro bloco igual ao `title` é descartado: o título já é o
+    // cabeçalho da tela e não pode ser lido duas vezes.
+    //
+    // Selecionável via SelectionArea (arrastar/toque longo copia,
+    // inclusive atravessando parágrafos) com UMA parada de Tab para
+    // a região inteira — SelectableText por parágrafo viraria campo
+    // de texto na semântica e uma parada de Tab por parágrafo. Cada
+    // bloco tem Semantics(container: true): sem isso a SelectionArea
+    // funde os parágrafos vizinhos num nó só de novo.
+    'AccessibleLongText': (BuildContext context, DataSource source) {
+      final title = source.v<String>(<Object>['title']) ?? '';
+      var blocks = _longTextBlocksFromSource(source);
+      if (blocks.isEmpty) {
+        blocks = _longTextBlocksFromPlainText(
+          source.v<String>(<Object>['text']) ?? '',
+        );
+      }
+      if (blocks.isNotEmpty &&
+          title.trim().isNotEmpty &&
+          _normalizedTitleCompare(blocks.first.text) ==
+              _normalizedTitleCompare(title)) {
+        blocks = blocks.sublist(1);
+      }
+      // Nenhum nó gigante, mesmo com bloco longo de cache antigo:
+      // parágrafo/item/citação/pré-formatado são repartidos aqui.
+      blocks = _expandLongTextBlocks(blocks);
+      if (blocks.isEmpty) return const SizedBox.shrink();
+
+      final theme = Theme.of(context);
+      final bodyStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.5);
+      final children = <Widget>[];
+      for (var i = 0; i < blocks.length; i++) {
+        final block = blocks[i];
+        final isHeading = block.kind == 'heading';
+        final Widget content = switch (block.kind) {
+          'heading' => Semantics(
+            container: true,
+            header: true,
+            headingLevel: block.level.clamp(3, 6),
+            child: Text(block.text, style: _headingStyle(context, block.level)),
+          ),
+          'listItem' => Semantics(
+            container: true,
+            child: Padding(
+              padding: EdgeInsets.only(left: 16.0 * (block.listDepth + 1)),
+              child: Text(
+                // Ordenado sem índice conhecido: sem número, nunca
+                // um "0." inventado.
+                block.ordered
+                    ? (block.listIndex != null
+                          ? '${block.listIndex}. ${block.text}'
+                          : block.text)
+                    : '• ${block.text}',
+                style: bodyStyle,
+              ),
+            ),
+          ),
+          // Citação: a barra lateral/italico são só visuais, então o
+          // papel vai no rótulo ("Citação: ...") com o filho fora da
+          // semântica para não ler duas vezes; o texto continua
+          // selecionável na SelectionArea.
+          'blockquote' => Semantics(
+            container: true,
+            label: 'Citação: ${block.text}',
+            child: ExcludeSemantics(
+              child: Container(
+                padding: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: theme.colorScheme.primary,
+                      width: 3,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  block.text,
+                  style: bodyStyle?.copyWith(fontStyle: FontStyle.italic),
+                ),
+              ),
+            ),
+          ),
+          'preformatted' => Semantics(
+            container: true,
+            child: Text(
+              block.text,
+              style: bodyStyle?.copyWith(fontFamily: 'monospace'),
+            ),
+          ),
+          _ => Semantics(
+            container: true,
+            child: Text(block.text, style: bodyStyle),
+          ),
+        };
+        children.add(
+          Padding(
+            padding: EdgeInsets.only(
+              top: isHeading && i > 0 ? 12 : 0,
+              bottom: 12,
+            ),
+            child: content,
+          ),
+        );
+      }
+      return SelectionArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
       );
     },
     // Ícone com significado: exige rótulo textual. Sem rótulo é decorativo e

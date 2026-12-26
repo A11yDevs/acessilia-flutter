@@ -72,6 +72,15 @@ class RfwScreenPayload {
 ///   count announced on load are the current mitigation. Reviews in
 ///   progress are the exception: their conclude buttons already name
 ///   the material, so a title heading would read it twice.
+/// * `tts_player`: `materialBlocks` carries the processed content as
+///   structured blocks (`{kind, text, level?, ordered?, listIndex?,
+///   listDepth?}` — paragraph/heading/listItem/blockquote/
+///   preformatted) composed by the route layer from the processed
+///   HTML, headings re-levelled under the H2 material title and a
+///   leading title repeat already dropped. The screen renders them
+///   with `AccessibleLongText` (one selectable semantics node per
+///   paragraph, headings navigable); `materialText` stays the flat
+///   string the TTS button speaks, unchanged.
 class ScreenBuilders {
   static RfwScreenPayload? buildScreen(
     String screenId, {
@@ -766,6 +775,7 @@ widget contentState = ListView(
         'errorAction': 'none',
         'materialTitle': 'Material sem título',
         'materialText': '',
+        'materialBlocks': <Object>[],
       }, data),
       rfwtxt:
           '''
@@ -783,7 +793,11 @@ widget contentState = ListView(
   children: [
     SemanticHeader(text: data.materialTitle, level: 2),
     SizedBox(height: 16.0),
-    Text(text: data.materialText),
+    AccessibleLongText(
+      blocks: data.materialBlocks,
+      text: data.materialText,
+      title: data.materialTitle,
+    ),
     SizedBox(height: 24.0),
     AccessibleButton(
       label: "Ouvir o texto do material",

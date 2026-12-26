@@ -1855,7 +1855,7 @@
         "ready": {
           "screenId": "tts_player",
           "title": "Ouvir material",
-          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.materialText),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    AccessibleLongText(\n      blocks: data.materialBlocks,\n      text: data.materialText,\n      title: data.materialTitle,\n    ),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
           "initialData": {
             "materialId": "42",
             "state": "ready",
@@ -1863,6 +1863,21 @@
             "errorAction": "none",
             "materialTitle": "Cálculo Diferencial e Integral",
             "materialText": "Capítulo um: limites e continuidade das funções reais.",
+            "materialBlocks": [
+              {
+                "kind": "heading",
+                "text": "Capítulo um",
+                "level": 3
+              },
+              {
+                "kind": "paragraph",
+                "text": "Limites e continuidade das funções reais."
+              },
+              {
+                "kind": "paragraph",
+                "text": "Um limite descreve o comportamento da função perto de um ponto."
+              }
+            ],
             "listState": "ready",
             "items": [],
             "form": {
@@ -1914,7 +1929,7 @@
         "loading": {
           "screenId": "tts_player",
           "title": "Ouvir material",
-          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.materialText),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    AccessibleLongText(\n      blocks: data.materialBlocks,\n      text: data.materialText,\n      title: data.materialTitle,\n    ),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
           "initialData": {
             "materialId": "42",
             "state": "loading",
@@ -1922,6 +1937,21 @@
             "errorAction": "none",
             "materialTitle": "Cálculo Diferencial e Integral",
             "materialText": "Capítulo um: limites e continuidade das funções reais.",
+            "materialBlocks": [
+              {
+                "kind": "heading",
+                "text": "Capítulo um",
+                "level": 3
+              },
+              {
+                "kind": "paragraph",
+                "text": "Limites e continuidade das funções reais."
+              },
+              {
+                "kind": "paragraph",
+                "text": "Um limite descreve o comportamento da função perto de um ponto."
+              }
+            ],
             "listState": "ready",
             "items": [],
             "form": {
@@ -1973,7 +2003,7 @@
         "error": {
           "screenId": "tts_player",
           "title": "Ouvir material",
-          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.materialText),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    AccessibleLongText(\n      blocks: data.materialBlocks,\n      text: data.materialText,\n      title: data.materialTitle,\n    ),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
           "initialData": {
             "materialId": "42",
             "state": "error",
@@ -1981,6 +2011,21 @@
             "errorAction": "none",
             "materialTitle": "Cálculo Diferencial e Integral",
             "materialText": "Capítulo um: limites e continuidade das funções reais.",
+            "materialBlocks": [
+              {
+                "kind": "heading",
+                "text": "Capítulo um",
+                "level": 3
+              },
+              {
+                "kind": "paragraph",
+                "text": "Limites e continuidade das funções reais."
+              },
+              {
+                "kind": "paragraph",
+                "text": "Um limite descreve o comportamento da função perto de um ponto."
+              }
+            ],
             "listState": "ready",
             "items": [],
             "form": {
@@ -2032,7 +2077,7 @@
         "errorAnonymous": {
           "screenId": "tts_player",
           "title": "Ouvir material",
-          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.materialText),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\nimport acessilia.forms;\n\nwidget root = switch data.state {\n  \"error\": errorState(),\n  \"loading\": loadingState(),\n  default: contentState(),\n};\n\nwidget errorState = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(text: \"Áudio indisponível\", level: 2),\n    SizedBox(height: 16.0),\n    Text(text: data.errorMessage),\n    SizedBox(height: 24.0),\n    switch data.errorAction {\n      \"login\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Text(text: \"Entrar\"),\n      ),\n      \"none\": SizedBox(height: 0.0),\n      default: ElevatedButton(\n        onPressed: event \"refresh\" {},\n        child: Text(text: \"Tentar novamente\"),\n      ),\n    },        SizedBox(height: 12.0),\n        OutlinedButton(\n          onPressed: event \"back\" {},\n          child: Text(text: \"Voltar\"),\n        ),\n  ],\n);\n\nwidget loadingState = ListView(\n  padding: [24.0],\n  children: [\n    AccessibleLoading(label: \"Carregando, aguarde\"),\n    SizedBox(height: 24.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n\nwidget contentState = ListView(\n  padding: [16.0],\n  children: [\n    SemanticHeader(text: data.materialTitle, level: 2),\n    SizedBox(height: 16.0),\n    AccessibleLongText(\n      blocks: data.materialBlocks,\n      text: data.materialText,\n      title: data.materialTitle,\n    ),\n    SizedBox(height: 24.0),\n    AccessibleButton(\n      label: \"Ouvir o texto do material\",\n      isLoading: data.isGeneratingAudio,\n      busyKey: \"tts:material\",\n      onPressed: event \"tts\" { text: data.materialText, busyKey: \"tts:material\" },\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"back\" {},\n      child: Text(text: \"Voltar\"),\n    ),\n  ],\n);\n",
           "initialData": {
             "materialId": "42",
             "state": "error",
@@ -2040,6 +2085,21 @@
             "errorAction": "login",
             "materialTitle": "Cálculo Diferencial e Integral",
             "materialText": "Capítulo um: limites e continuidade das funções reais.",
+            "materialBlocks": [
+              {
+                "kind": "heading",
+                "text": "Capítulo um",
+                "level": 3
+              },
+              {
+                "kind": "paragraph",
+                "text": "Limites e continuidade das funções reais."
+              },
+              {
+                "kind": "paragraph",
+                "text": "Um limite descreve o comportamento da função perto de um ponto."
+              }
+            ],
             "listState": "ready",
             "items": [],
             "form": {

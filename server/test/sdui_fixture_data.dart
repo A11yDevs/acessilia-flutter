@@ -616,6 +616,22 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'adminMenuState': 'ready',
     });
   }
+  if (screenId == 'tts_player') {
+    // Blocos estruturados como a rota compõe do HTML processado
+    // (cabeçalho já sob o H2 do título, sem repetir o título).
+    data['materialBlocks'] = <Map<String, Object>>[
+      {'kind': 'heading', 'text': 'Capítulo um', 'level': 3},
+      {
+        'kind': 'paragraph',
+        'text': 'Limites e continuidade das funções reais.',
+      },
+      {
+        'kind': 'paragraph',
+        'text':
+            'Um limite descreve o comportamento da função perto de um ponto.',
+      },
+    ];
+  }
   if (screenId == 'materials' || screenId == 'material_detail') {
     data['canRequestState'] = 'ready';
   }

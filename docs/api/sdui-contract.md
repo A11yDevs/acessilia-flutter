@@ -26,6 +26,7 @@ No `RfwScreenPage`, o `Runtime` registra quatro bibliotecas locais:
 3. **`acessilia.accessibility`** (`createAcessiliaAccessibilityWidgets()`):
    - `AccessibleSemantics(label, hint, isHeader, isButton, child)` — envolve `child` em `Semantics`.
    - `SemanticHeader(text)` — título `headlineSmall` em negrito com `Semantics(header: true)`.
+   - `AccessibleLongText(blocks, text, title)` — texto longo de leitura (material): um nó de semântica selecionável por parágrafo/cabeçalho/item a partir dos blocos estruturados `blocks` (`{kind, text, level, ordered, listIndex, listDepth}` do HTML processado, cabeçalhos sob o título da tela e sem repetir `title`); sem blocos, quebra o `text` corrido em parágrafos com cabeçalhos detectados. Nunca um `Text` gigante com o material inteiro.
    - `AccessibleCard(label, hint, elevation, onTap, child)` — `Card` + `InkWell` com `Semantics(button: true, container: true)`.
 4. **`acessilia.forms`** (`createAcessiliaFormWidgets()`):
    - `AccessibleTextField(label, hint, maxLines, initialValue, obscureText, onChanged)` — dispara `{'value': text}`; `obscureText` oculta senhas.
