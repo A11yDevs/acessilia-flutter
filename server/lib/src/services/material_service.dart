@@ -34,7 +34,11 @@ class MaterialUploadService {
   /// - `subjectId` (required): subject ID
   /// - `category` (required): one of SLIDE, LIVRO, APOSTILA, EXERCICIO, AVALIACAO, ARTIGO, OUTRO
   /// - `description` (optional)
-  /// - `classId` (optional): class ID for scope
+  /// - `classId` (optional): class ID for scope. When omitted, the
+  ///   teacher's only class in the subject is inferred (if they teach
+  ///   exactly one); with several classes it stays unlinked rather
+  ///   than guessing. When present, the class must belong to
+  ///   `subjectId`.
   /// - `publishAt` (optional): ISO8601 datetime for scheduled publishing
   Future<UploadResult> handleUpload(
     Request request,
@@ -83,7 +87,13 @@ class MaterialUploadService {
 
     final description = await _optionalField(parts, 'description');
     final classIdStr = await _optionalField(parts, 'classId');
-    final classId = classIdStr != null ? int.tryParse(classIdStr) : null;
+    int? classId;
+    if (classIdStr != null && classIdStr.isNotEmpty) {
+      classId = int.tryParse(classIdStr);
+      if (classId == null || classId <= 0) {
+        throw UploadError(400, 'Turma inválida');
+      }
+    }
     final publishAtStr = await _optionalField(parts, 'publishAt');
     final publishAt = publishAtStr != null ? DateTime.tryParse(publishAtStr) : null;
 
@@ -115,15 +125,40 @@ class MaterialUploadService {
         throw UploadError(403, 'Você não leciona esta disciplina');
       }
     }
-    // If classId provided, check class scope
     if (classId != null) {
+      // A turma precisa existir e ser da disciplina informada;
+      // senão o material cairia no escopo dos alunos de outra
+      // disciplina (ou de turma nenhuma).
       final classRows = _db.select(
-        'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
-        [classId, identity.user.id],
+        'SELECT subject_id FROM classes WHERE id = ?',
+        [classId],
       );
       if (classRows.isEmpty) {
-        throw UploadError(403, 'Você não leciona esta turma');
+        throw UploadError(400, 'Turma não encontrada');
       }
+      if (classRows.first['subject_id'] != subjectId) {
+        throw UploadError(
+          400,
+          'Turma não pertence à disciplina informada',
+        );
+      }
+      if (!bypassScope) {
+        final teacherRows = _db.select(
+          'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
+          [classId, identity.user.id],
+        );
+        if (teacherRows.isEmpty) {
+          throw UploadError(403, 'Você não leciona esta turma');
+        }
+      }
+    } else {
+      // Sem classId: infere a turma única do professor na disciplina
+      // (o fluxo de upload não pede turma). Com várias turmas fica
+      // sem vínculo — adivinhar exporia o material à turma errada.
+      classId = _materials.uniqueClassIdForTeacher(
+        teacherUserId: identity.user.id,
+        subjectId: subjectId,
+      );
     }
 
     // Read and validate file

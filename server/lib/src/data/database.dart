@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'repositories/material_repository.dart';
 import 'seed.dart';
 
 /// Owns the SQLite connection used by the server, applying PRAGMAs and the
@@ -36,6 +37,11 @@ class AcessiliaDatabase {
     final database = AcessiliaDatabase._(db, resolved);
     database.migrate(directory: migrationsPath);
     database._maybeSeed(seed: seed);
+    // Depois do seed (que pode criar o vínculo professor/turma):
+    // materiais legados sem turma ganham a turma única do professor
+    // na disciplina, para o aluno matriculado conseguir acessá-los.
+    // Idempotente; sem turma única, nada muda.
+    MaterialRepository(db).backfillUniqueClassIds();
     return database;
   }
 

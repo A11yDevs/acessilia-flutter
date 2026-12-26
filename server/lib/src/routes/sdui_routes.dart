@@ -4070,11 +4070,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'ID inválido',
       });
     }
+    // Mesmo gate do detalhe: aluno só vê versões de material
+    // publicado (e com publish_at já vencido); professor/revisor
+    // seguem vendo antes da publicação.
     final check = materials.checkScope(
       materialId: materialId,
       userId: identity.user.id,
       users: users,
-      requirePublished: false,
+      requirePublished: identity.user.roles.contains('ALUNO'),
     );
     if (!check.allowed) {
       return _jsonResponse(403, {
@@ -4114,11 +4117,12 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'v1 e v2 são obrigatórios',
       });
     }
+    // Mesmo gate do detalhe/versions para aluno (ver acima).
     final check = materials.checkScope(
       materialId: materialId,
       userId: identity.user.id,
       users: users,
-      requirePublished: false,
+      requirePublished: identity.user.roles.contains('ALUNO'),
     );
     if (!check.allowed) {
       return _jsonResponse(403, {

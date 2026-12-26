@@ -404,13 +404,63 @@ class MaterialRepository {
     _db.execute('DELETE FROM materials WHERE id = ?', [id]);
   }
 
+  /// A turma do professor na disciplina, quando ela é única.
+  ///
+  /// Retorna `null` quando o professor não leciona nenhuma turma da
+  /// disciplina ou leciona mais de uma (ambíguo: não adivinhar a turma
+  /// de um material, pois isso daria acesso aos alunos errados).
+  int? uniqueClassIdForTeacher({
+    required int teacherUserId,
+    required int subjectId,
+  }) {
+    final rows = _db.select(
+      'SELECT c.id FROM classes c '
+      'JOIN class_teachers ct ON ct.class_id = c.id '
+      'WHERE c.subject_id = ? AND ct.teacher_user_id = ?',
+      [subjectId, teacherUserId],
+    );
+    return rows.length == 1 ? rows.first['id'] as int : null;
+  }
+
+  /// Backfill idempotente de `class_id` em materiais legados.
+  ///
+  /// Materiais enviados sem `classId` ficaram com `class_id NULL` e,
+  /// por isso, invisíveis para o aluno (o escopo exige matrícula na
+  /// turma do material). Quando o professor do material leciona uma
+  /// única turma da disciplina, essa é a turma do material. Com zero
+  /// ou várias turmas, o material continua sem turma. Rodar de novo
+  /// não altera nada: só linhas ainda `NULL` são tocadas.
+  ///
+  /// Retorna quantos materiais foram vinculados. Com [materialId],
+  /// limita o backfill a um material (ex.: ao concluir a revisão).
+  int backfillUniqueClassIds({int? materialId}) {
+    _db.execute(
+      'UPDATE materials SET class_id = ('
+      '  SELECT c.id FROM classes c '
+      '  JOIN class_teachers ct ON ct.class_id = c.id '
+      '  WHERE c.subject_id = materials.subject_id '
+      '    AND ct.teacher_user_id = materials.teacher_user_id'
+      '), updated_at = CURRENT_TIMESTAMP '
+      'WHERE class_id IS NULL '
+      '${materialId != null ? 'AND id = ? ' : ''}'
+      'AND ('
+      '  SELECT COUNT(*) FROM classes c '
+      '  JOIN class_teachers ct ON ct.class_id = c.id '
+      '  WHERE c.subject_id = materials.subject_id '
+      '    AND ct.teacher_user_id = materials.teacher_user_id'
+      ') = 1',
+      [if (materialId != null) materialId],
+    );
+    return _db.updatedRows;
+  }
+
   ScopeCheck checkScope({
     required int materialId,
     required int userId,
     required UserRepository users,
     bool requirePublished = true,
   }) {
-    final material = findById(materialId);
+    var material = findById(materialId);
     if (material == null) {
       return const ScopeCheck(allowed: false, reason: 'Material não encontrado');
     }
@@ -437,6 +487,13 @@ class MaterialRepository {
       }
     }
     if (user.roles.contains('ALUNO')) {
+      if (material.classId == null) {
+        // Material legado sem turma: se o professor leciona uma única
+        // turma da disciplina, vincula (backfill idempotente) e segue
+        // para a checagem de matrícula/publicação abaixo.
+        backfillUniqueClassIds(materialId: material.id);
+        material = findById(material.id) ?? material;
+      }
       if (material.classId == null) {
         return const ScopeCheck(allowed: false, reason: 'Material não está vinculado a uma turma');
       }

@@ -1,5 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import 'material_repository.dart';
+
 /// Review status enum matching the ufg schema.
 enum ReviewStatus {
   emAndamento('EM_ANDAMENTO'),
@@ -217,8 +219,10 @@ class ReviewRepository {
       }
     }
 
+    // reviews não tem updated_at (001_initial_schema.sql); incluí-lo
+    // aqui fazia concluir revisão sempre dar 500.
     _db.execute(
-      'UPDATE reviews SET status = ?, general_notes = ?, finished_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP '
+      'UPDATE reviews SET status = ?, general_notes = ?, finished_at = CURRENT_TIMESTAMP '
       'WHERE id = ?',
       [status.value, notes, reviewId],
     );
@@ -235,7 +239,15 @@ class ReviewRepository {
       String newStatus;
       switch (status) {
         case ReviewStatus.aprovado:
-          newStatus = 'APROVADO';
+          // Aprovar publica: o escopo do aluno exige PUBLICADO, então
+          // parar em APROVADO deixava o material processado e revisado
+          // inacessível para quem ele foi feito. O agendamento continua
+          // valendo — publish_at futuro segue barrando o aluno no
+          // checkScope até a data chegar. Material legado sem turma
+          // ganha a turma única do professor na disciplina.
+          MaterialRepository(_db)
+              .backfillUniqueClassIds(materialId: materialId);
+          newStatus = 'PUBLICADO';
           break;
         case ReviewStatus.reprovado:
           newStatus = 'REPROVADO';
