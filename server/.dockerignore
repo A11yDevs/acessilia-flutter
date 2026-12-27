@@ -19,7 +19,7 @@ coverage/
 *.sqlite-shm
 acessilia_db.json
 
-# Binários e artefatos (server.exe commitado, modelos Piper, zips)
+# Binários e artefatos (build local, modelos Piper, zips de release)
 *.exe
 *.dll
 *.so

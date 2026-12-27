@@ -1,6 +1,20 @@
 # Checklist de paridade Acessília UFG → Acessília Flutter
 
-Verificação de 25/12/2026 (passo 1 do plano de portagem). Produção testada:
+Verificação de 25/12/2026 (passo 1 do plano de portagem).
+
+> **Atualização 27/12/2026 (etapa 14 — higiene/docs):** o retrato
+> abaixo é o de 25/12 e fica como registro; o que mudou desde
+> então: etapas 1/3/4/5/6/8/9/10/11 commitadas (exposição pública
+> fechada, gate de deploy, chave Android fixa, matriz de
+> autorização, upload/Core robusto, telas forbidden/not-found +
+> SSE filtrado + disciplinas, persistência/backup, CI
+> reprodutível, OpenAPI regenerado com 165 operações + troca de
+> senha self-service) e etapa 7 com E2E Linux automatizado +
+> roteiro manual de leitores de tela. Continua pendente de humano:
+> executar o roteiro com NVDA/Orca/TalkBack/VoiceOver reais.
+> Telas SDUI hoje: 36. Binários antigos (zips/`server.exe`)
+> removidos do HEAD na etapa 14, sem rewrite de histórico.
+> Produção testada em 25/12:
 https://www.acessilia3.inf.ufg.br/app (commit 41a68d9, build 17/12/2026).
 Sem credenciais: endpoints públicos, Swagger/OpenAPI, telas SDUI e testes
 locais do servidor. Fluxos autenticados **não** foram exercitados.
@@ -148,11 +162,14 @@ Mescla aplicada em `server/lib/src/routes/sdui_routes.dart`:
 
 ## Pendente de credencial/decisão
 
-1. E2E autenticado: login → upload → processamento → revisão → download
-   multi-formato → certificado (precisa de usuário de teste).
-2. Autorização para commit/push das correções locais no repositório da
-   organização (rotas duplicadas, materials público e SSE já corrigidos
-   localmente; produção continua com o comportamento antigo até o deploy).
-   Decidir também o httpGet autenticado das telas RFW.
+> Lista de 25/12/2026, com o desfecho anotado na etapa 14:
+
+1. ~~E2E autenticado~~ — coberto por `app/integration_test/` (job
+   E2E Linux no CI, etapa 7) e pelas suítes de rota do servidor.
+2. ~~Autorização para commit/push~~ — correções commitadas e
+   deployadas pelo fluxo normal (gate de CI, etapa 3).
 3. ~~Regenerar o OpenAPI a partir das rotas reais~~ — feito na etapa 11 (ver acima).
-4. Confirmar TTS/Piper em produção e teste com leitores de tela reais.
+4. Confirmar TTS/Piper em produção e **teste com leitores de tela
+   reais** — roteiro pronto em
+   `docs/guides/roteiro-leitores-de-tela.md`, execução humana
+   ainda pendente. É o item que segue aberto.

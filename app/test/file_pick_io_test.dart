@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('zenity exit 1 é cancelamento silencioso', () async {
     final picked = await pickWithZenity(
-      runProcess: (_, __) async => ProcessResult(0, 1, '', ''),
+      runProcess: (_, _) async => ProcessResult(0, 1, '', ''),
     );
     expect(picked, isNull);
   });
@@ -14,10 +14,15 @@ void main() {
   test('zenity ausente vira erro humano visível', () async {
     expect(
       () => pickWithZenity(
-        runProcess: (_, __) async => throw const ProcessException('zenity', []),
+        runProcess: (_, _) async => throw const ProcessException('zenity', []),
       ),
-      throwsA(isA<StateError>().having(
-        (e) => e.message, 'message', contains('seletor de arquivos'))),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('seletor de arquivos'),
+        ),
+      ),
     );
   });
 
@@ -27,7 +32,7 @@ void main() {
     final file = File('${dir.path}/material.pdf');
     await file.writeAsBytes([1, 2]);
     final picked = await pickWithZenity(
-      runProcess: (_, __) async => ProcessResult(0, 0, '${file.path}\n', ''),
+      runProcess: (_, _) async => ProcessResult(0, 0, '${file.path}\n', ''),
     );
     expect(picked?.name, 'material.pdf');
     expect(await picked!.readAsBytes(), [1, 2]);
@@ -41,7 +46,7 @@ void main() {
   test('zenity exit 1 com stderr é erro, não cancelamento', () async {
     expect(
       () => pickWithZenity(
-        runProcess: (_, __) async =>
+        runProcess: (_, _) async =>
             ProcessResult(0, 1, '', 'cannot open display'),
       ),
       throwsA(isA<StateError>()),
@@ -55,7 +60,7 @@ void main() {
     await file.writeAsBytes([1]);
     expect(
       () => pickWithZenity(
-        runProcess: (_, __) async => ProcessResult(0, 0, '${file.path}\n', ''),
+        runProcess: (_, _) async => ProcessResult(0, 0, '${file.path}\n', ''),
       ),
       throwsA(isA<StateError>()),
     );

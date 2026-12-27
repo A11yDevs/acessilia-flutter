@@ -8,7 +8,6 @@ import 'package:acessilia_app/src/data/rfw_repository.dart';
 import 'package:acessilia_app/src/presentation/rfw_screen_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

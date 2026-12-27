@@ -69,7 +69,7 @@ class AcessiliaDatabase {
 
   static String? _resolveMigrationsDir({String? directory}) {
     final candidates = <String>[
-      if (directory != null) directory,
+      ?directory,
       if (Platform.environment['MIGRATIONS_DIR'] != null)
         Platform.environment['MIGRATIONS_DIR']!,
       'migrations',

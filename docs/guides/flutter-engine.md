@@ -9,7 +9,8 @@ app/lib/
 ├── main.dart                                   # AcessiliaApp (Material 3, abre RfwScreenPage('home'))
 └── src/
     ├── data/
-    │   └── rfw_repository.dart                 # Fetch HTTP, cache em SharedPreferences e fallback offline
+    │   ├── api_service.dart                    # Cliente REST (sessão, materiais, revisões)
+    │   └── rfw_repository.dart                 # Fetch das telas, cache em SharedPreferences e fallback offline
     ├── presentation/
     │   └── rfw_screen_page.dart                # Runtime, DynamicContent, RemoteWidget e handler de eventos
     └── rfw/
@@ -24,8 +25,8 @@ O `rfw` padrão (`createCoreWidgets` / `createMaterialWidgets`) não expõe `Sem
 
 - **Cache:** Toda resposta `200 OK` é salva no `SharedPreferences` (`rfw_cache_<screenId>`).
 - **Offline:** Se o servidor estiver inacessível, `RfwRepository` tenta o cache local; para a tela `home` sem cache, exibe um template `.rfwtxt` embutido de **Modo Offline**.
-- **URL Base (desenvolvimento):** `http://10.0.2.2:8080` no Android e `http://localhost:8080` nas demais plataformas.
-- **URL Base (produção):** `--dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app` (sem barra final; o repositório anexa `/api/v1/...`). Como produção usa HTTPS, não são necessárias exceções de ATS (iOS) nem cleartext (Android); o `INTERNET` do Android já está no manifest principal.
+- **URL Base (padrão):** produção, `https://www.acessilia3.inf.ufg.br/app`, em todas as plataformas — `flutter run` sem define fala com o servidor real.
+- **URL Base (desenvolvimento):** `--dart-define=SDUI_BASE_URL=http://localhost:8081` (emulador Android: `http://10.0.2.2:8081`), sem barra final; o repositório anexa `/api/v1/...`. Como produção usa HTTPS, não são necessárias exceções de ATS (iOS) nem cleartext (Android); o `INTERNET` do Android já está no manifest principal.
 - **iOS local:** `NSAllowsLocalNetworking` está habilitado apenas para facilitar testes em `http://localhost`; para o domínio público o TLS padrão é usado.
 
 ## Formulários e acessibilidade

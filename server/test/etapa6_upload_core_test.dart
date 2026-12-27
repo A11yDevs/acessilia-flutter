@@ -17,6 +17,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:sqlite3/sqlite3.dart' show Database;
 import 'package:test/test.dart';
 
 /// Etapa 6 — upload/Core robusto, provado pelo pipeline HTTP real
@@ -782,7 +783,7 @@ class _Harness {
   final HttpClient _client = HttpClient();
   String? _token;
 
-  get db => database.db;
+  Database get db => database.db;
   Uri get _base => Uri.parse('http://127.0.0.1:${server.port}');
 
   static Future<_Harness> start({

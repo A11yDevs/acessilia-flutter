@@ -688,7 +688,7 @@ Router createSduiRouter({
     'state': 'error',
     'errorMessage': message,
     'errorAction': action,
-    if (kind != null) 'errorKind': kind,
+    'errorKind': ?kind,
   };
 
   /// Anonymous visitor on a protected screen.
@@ -1923,7 +1923,7 @@ Router createSduiRouter({
               'SELECT * FROM campuses '
               '${institutionId == null ? '' : 'WHERE institution_id = ? '}'
               'ORDER BY name LIMIT 200',
-              [if (institutionId != null) institutionId],
+              [?institutionId],
             ).map((c) {
               final status = rowActive(c) ? 'Ativo' : 'Inativo';
               final place = <String>[
@@ -1947,7 +1947,7 @@ Router createSduiRouter({
               'SELECT * FROM departments '
               '${campusId == null ? '' : 'WHERE campus_id = ? '}'
               'ORDER BY name LIMIT 200',
-              [if (campusId != null) campusId],
+              [?campusId],
             ).map((d) {
               final status = rowActive(d) ? 'Ativo' : 'Inativo';
               return <String, Object>{

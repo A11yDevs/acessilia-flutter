@@ -992,6 +992,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
           return;
         }
         if (arguments['discardForm'] == true) _markFormSaved();
+        // O diálogo de descarte acima é um gap assíncrono: sem esta
+        // guarda o Navigator.of(context) abaixo usa um context que
+        // pode já ter saído da árvore (use_build_context_synchronously).
+        if (!mounted) return;
 
         final query = <String, String>{};
         for (final entry in arguments.entries) {

@@ -1,6 +1,10 @@
 # 📋 Roadmap: Módulo de Leitura de Código Acessível
 
-> **Status**: 🚧 Em Planejamento  
+> **Status**: ⏸️ Pausado — aguardando decisão do mantenedor
+> (retomar, rebasear a branch `feature/leitor-codigo-acessivel`
+> ou fechar as issues). Triagem da etapa 14 (27/12/2026): nada
+> foi fechado nem retomado sem essa decisão; este documento é o
+> registro do plano original de 17/12/2026.
 > **Iniciado**: 17 de Dezembro de 2026  
 > **Total de Issues**: 25  
 > **Labels**: `code-reader`, `accessibility`, `multi-language`
@@ -25,7 +29,7 @@ Desenvolver um módulo de leitura de código acessível para o Acessilia Flutter
 | Issue | Título | Labels |
 |-------|--------|--------|
 | [#1](https://github.com/A11yDevs/acessilia-flutter/issues/1) | Arquitetura do Módulo | `code-reader`, `enhancement`, `documentation` |
-| [#2](https://github.com/A11yDevss/acessilia-flutter/issues/2) | Parser com tree_sitter_dart (Sem FFI) | `code-reader`, `enhancement`, `multi-language` |
+| [#2](https://github.com/A11yDevs/acessilia-flutter/issues/2) | Parser com tree_sitter_dart (Sem FFI) | `code-reader`, `enhancement`, `multi-language` |
 | [#3](https://github.com/A11yDevs/acessilia-flutter/issues/3) | Suporte a Múltiplas Linguagens | `code-reader`, `enhancement`, `multi-language` |
 | [#4](https://github.com/A11yDevs/acessilia-flutter/issues/4) | Acessibilidade Completa (WAI-ARIA) | `code-reader`, `accessibility`, `enhancement` |
 | [#5](https://github.com/A11yDevs/acessilia-flutter/issues/5) | Motor de Verbalização em Português | `code-reader`, `enhancement`, `accessibility` |

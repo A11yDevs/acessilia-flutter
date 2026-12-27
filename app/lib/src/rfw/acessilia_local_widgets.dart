@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
-import 'package:flutter/services.dart';
 import 'package:rfw/rfw.dart';
 
 /// Widgets locais acessíveis para Remote Flutter Widgets (RFW).
@@ -623,7 +622,14 @@ LocalWidgetLibrary createAcessiliaCoreWidgets() {
             source.v<bool>(<Object>['addRepaintBoundaries']) ?? true,
         addSemanticIndexes:
             source.v<bool>(<Object>['addSemanticIndexes']) ?? true,
-        cacheExtent: _rfwNumber(source, <Object>['cacheExtent']),
+        // O argumento RFW continua se chamando cacheExtent (pixels);
+        // a propriedade do ListView virou scrollCacheExtent.
+        scrollCacheExtent: switch (_rfwNumber(source, <Object>[
+          'cacheExtent',
+        ])) {
+          null => null,
+          final pixels => ScrollCacheExtent.pixels(pixels),
+        },
         semanticChildCount: source.v<int>(<Object>['semanticChildCount']),
         dragStartBehavior:
             ArgumentDecoders.enumValue<DragStartBehavior>(

@@ -448,7 +448,7 @@ class MaterialRepository {
       '  WHERE c.subject_id = materials.subject_id '
       '    AND ct.teacher_user_id = materials.teacher_user_id'
       ') = 1',
-      [if (materialId != null) materialId],
+      [?materialId],
     );
     return _db.updatedRows;
   }

@@ -684,9 +684,9 @@ class ApiService {
           uri,
           headers: headers,
           body: jsonEncode(<String, dynamic>{
-            if (documentId != null) 'documentId': documentId,
-            if (filePath != null) 'filePath': filePath,
-            if (mimeType != null) 'mimeType': mimeType,
+            'documentId': ?documentId,
+            'filePath': ?filePath,
+            'mimeType': ?mimeType,
           }),
         )
         .timeout(const Duration(seconds: 10));

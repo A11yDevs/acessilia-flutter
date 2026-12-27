@@ -63,7 +63,7 @@ class TaggedPdfBuilder {
 
   _TtfFont? _loadFont(String? override, String envName, List<String> paths) {
     final candidates = <String>[
-      if (override != null) override,
+      ?override,
       if (override == null && Platform.environment[envName] != null)
         Platform.environment[envName]!,
       if (override == null) ...paths,

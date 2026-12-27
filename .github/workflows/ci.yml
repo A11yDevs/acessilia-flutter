@@ -191,6 +191,7 @@ jobs:
           bash deploy/tests/test-auto-deploy.sh
           bash deploy/tests/test-etapa9-persistencia.sh
           bash deploy/tests/test-etapa10-ci-reprodutivel.sh
+          bash deploy/tests/test-etapa14-higiene.sh
       # Docker nunca era buildado no CI (so no deploy): build da
       # imagem do servidor + smoke /healthz no PR, antes do merge.
       - name: Build server Docker image

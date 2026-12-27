@@ -764,7 +764,7 @@ class AdminRepository {
     final effectiveModule = module ?? resource;
     final where = effectiveModule != null ? 'WHERE module = ?' : '';
     final params = <Object?>[
-      if (effectiveModule != null) effectiveModule,
+      ?effectiveModule,
       limit,
       offset,
     ];

@@ -99,7 +99,7 @@ checa o banco, sem abrir o SQLite). O `docker-compose.yml` fixa o
 mesmo `user:` (sobrescrevível por `SDUI_UID`/`SDUI_GID` no `.env`),
 raiz somente leitura (`read_only` + tmpfs em `/tmp` e `/app/scratch`),
 `cap_drop: ALL` e `no-new-privileges`. O `server/.dockerignore`
-barra `data/`, `uploads/`, bancos, `server.exe` e demais binários do
+barra `data/`, `uploads/`, bancos e demais binários/artefatos do
 contexto de build — dado de produção nunca entra na imagem.
 `dart build cli` não aceita `--define`: `GIT_COMMIT_HASH`/`BUILD_TIME`
 (build args do compose, exportados pelo auto-deploy) viram `ENV` da
