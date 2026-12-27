@@ -1,0 +1,280 @@
+# CodeQL — advanced setup (substitui o default setup).
+#
+# Por que o default setup falhava em java-kotlin/swift (e passava em
+# actions/c-cpp): actions e c-cpp rodam com build-mode "none" (extração
+# sem compilar), mas java-kotlin e swift exigem build rastreado. O
+# autobuild do default setup procura um sistema de build na raiz do
+# repositório e não encontra: o app Flutter fica em app/, o Gradle em
+# app/android depende de flutter.sdk no local.properties (gerado,
+# gitignored — settings.gradle.kts lê esse arquivo antes de qualquer
+# task) e os projetos Xcode em app/macos|ios dependem dos arquivos
+# gerados pelo Flutter (Generated.xcconfig, ephemeral/). Sem Flutter
+# instalado nem esses arquivos, nada compila e a extração falha.
+# Aqui cada linguagem que precisa compila de verdade, do mesmo jeito
+# que o ci.yml já compila (mesmos runners/actions), e o CodeQL rastreia
+# esse build (build-mode: manual).
+#
+# Cobertura por linguagem:
+# - actions / c-cpp: build-mode none, igual ao default que já passava.
+#   c-cpp assim enxerga os fontes Linux e Windows sem compilar (um
+#   build manual só cobriria uma plataforma); a troca é precisão de
+#   macros/flags de build, aceitável para o runner nativo do Flutter.
+# - java-kotlin: Gradle real (:app:assembleDebug) compila o
+#   MainActivity.kt e os scripts .kts. Como build verde não prova
+#   extração (cache/up-to-date pode pular o kotlinc e o CodeQL
+#   aprovar um banco vazio), o job termina com um guard que falha
+#   se o MainActivity.kt não estiver no banco finalizado (ver
+#   passo "Verify Kotlin extraction" no job). O passo --config-only do
+#   Flutter só gera local.properties/registrante (gitignored) sem
+#   compilar nada fora do rastreio.
+# - DART FICA FORA DO CodeQL: não existe extrator CodeQL para Dart,
+#   então app/lib (a maior parte do app) não é analisado aqui e
+#   nenhum alerta daqui cobre Dart. A cobertura estática do Dart é
+#   do ci.yml (dart analyze --fatal-infos / flutter analyze +
+#   testes), não deste workflow — não ler "CodeQL verde" como
+#   "app inteiro analisado".
+# - swift: flutter build macos compila o Runner macOS
+#   (AppDelegate/MainFlutterWindow/GeneratedPluginRegistrant).
+#   NÃO cobre app/ios/*.swift nem os RunnerTests (alvos iOS/teste não
+#   são compilados aqui); cobrir iOS exigiria um build de simulador
+#   separado em runner macOS — fica como possível passo futuro.
+#
+# IMPORTANTE — não duplicar com o default setup:
+# Depois que este workflow estiver mergeado na main e verde, desligar
+# o default setup em: Settings > Code security > Code scanning >
+# Default setup > Disable (ou "Switch to advanced" apontando para
+# este arquivo). Não desligar antes do merge (ficaria um buraco sem
+# análise) nem deixar os dois ligados: análises duplicadas e o
+# default continuaria falhando em java-kotlin/swift a cada push.
+# As categorias /language:* são as mesmas do default, então os
+# alertas existentes têm continuidade.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+    # Mudança só de documentação não muda código analisável; o
+    # schedule semanal abaixo roda de qualquer jeito e renova a
+    # baseline. Atenção: se este workflow virar required check,
+    # PR só-docs fica sem o check — nesse caso trocar por um job
+    # "skip" com o mesmo nome em vez de paths-ignore.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  schedule:
+    # Semanal, segunda 03:27 UTC (fora do pico do minuto 0).
+    - cron: "27 3 * * 1"
+
+# Menor privilégio: ler o código e publicar o resultado no code
+# scanning. actions: read só é exigido em repositório privado (o
+# codeql-action lê o run); é somente leitura e inofensivo se público.
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+# PR novo cancela o anterior do mesmo ref; push na main e schedule
+# nunca são cancelados no meio (baseline do code scanning).
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze-actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Nenhum passo faz push nem usa git autenticado; o upload
+          # do SARIF usa o token próprio do codeql-action. Não
+          # deixar a credencial gravada no .git para os builds
+          # (Gradle/Xcode/plugins) lerem.
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: actions
+          build-mode: none
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:actions"
+
+  analyze-c-cpp:
+    name: Analyze (c-cpp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Nenhum passo faz push nem usa git autenticado; o upload
+          # do SARIF usa o token próprio do codeql-action. Não
+          # deixar a credencial gravada no .git para os builds
+          # (Gradle/Xcode/plugins) lerem.
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: none
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:c-cpp"
+
+  analyze-java-kotlin:
+    name: Analyze (java-kotlin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Nenhum passo faz push nem usa git autenticado; o upload
+          # do SARIF usa o token próprio do codeql-action. Não
+          # deixar a credencial gravada no .git para os builds
+          # (Gradle/Xcode/plugins) lerem.
+          persist-credentials: false
+      # AGP 9.3.1 / Gradle 9.5 / jvmTarget 17 (app/android): JDK 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Initialize CodeQL
+        id: codeql-init
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      # Gera local.properties (flutter.sdk/sdk.dir) e o
+      # GeneratedPluginRegistrant.java, ambos gitignored e exigidos
+      # pelo Gradle, sem compilar: a compilação tem de acontecer só
+      # no passo seguinte, já sob o rastreio do CodeQL.
+      - name: Generate Android config (Flutter)
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --debug --config-only
+      # Build real que compila o Kotlin do app:
+      # - --no-daemon + Kotlin in-process: nenhum daemon de
+      #   compilação reaproveitado de fora do rastreio, o kotlinc
+      #   roda dentro da árvore de processos rastreada.
+      # - A estratégia é propriedade do Gradle (-P), lida pelo
+      #   Kotlin Gradle Plugin; -D seria system property da JVM do
+      #   Gradle e não chega de forma confiável ao plugin.
+      # - --no-build-cache: task FROM-CACHE não executa o kotlinc,
+      #   logo não há extração — build verde com banco vazio.
+      # Debug (não release) porque só a compilação importa para a
+      # extração — sem R8/tree-shaking.
+      - name: Build Android (Gradle)
+        working-directory: app/android
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon --no-build-cache \
+            --console=plain \
+            -Pkotlin.compiler.execution.strategy=in-process
+      - name: Perform CodeQL Analysis
+        id: codeql-analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:java-kotlin"
+      # Guard de extração: analyze verde NÃO prova que o Kotlin foi
+      # extraído (build cacheado/up-to-date ou kotlinc fora do
+      # rastreio geram banco vazio e zero alertas). Prova com os
+      # outputs oficiais do codeql-action v4 — db-locations
+      # (analyze) e codeql-path (init) — e as estatísticas do
+      # próprio banco finalizado: print-baseline (linhas de código
+      # vistas) e o src.zip, arquivo-fonte de tudo que o extrator
+      # capturou. Falha se o MainActivity.kt do app não estiver lá.
+      - name: Verify Kotlin extraction (MainActivity)
+        env:
+          CODEQL_PATH: ${{ steps.codeql-init.outputs.codeql-path }}
+          DB_LOCATIONS: ${{ steps.codeql-analyze.outputs.db-locations }}
+        run: |
+          set -euo pipefail
+          db="$(python3 -c '
+          import json, os, sys
+          locations = json.loads(os.environ["DB_LOCATIONS"])
+          db = locations.get("java-kotlin") or next(iter(locations.values()), "")
+          if not db:
+              sys.exit("db-locations vazio: analyze nao reportou banco java-kotlin")
+          print(db)
+          ')"
+          echo "Banco java-kotlin: $db"
+          "$CODEQL_PATH" database print-baseline -- "$db"
+          python3 - "$db" <<'PYEOF'
+          import sys, zipfile
+          from pathlib import Path
+
+          db = Path(sys.argv[1])
+          src_zip = db / "src.zip"
+          if not src_zip.is_file():
+              sys.exit(f"FALHA: {src_zip} nao existe; banco nao finalizado/extraido")
+          with zipfile.ZipFile(src_zip) as zf:
+              names = zf.namelist()
+          kotlin = [n for n in names if n.endswith(".kt")]
+          target = "app/android/app/src/main/kotlin/com/acessilia/acessilia_app/MainActivity.kt"
+          hits = [n for n in names if n.endswith("/" + target) or n == target]
+          print(f"src.zip: {len(names)} arquivos, {len(kotlin)} .kt, "
+                f"MainActivity do app: {len(hits)}")
+          for hit in hits:
+              print(f"  extraido: {hit}")
+          if not hits:
+              sys.exit("FALHA: MainActivity.kt nao foi extraido pelo CodeQL "
+                       "(zero ocorrencias no src.zip); nao confiar no analyze verde")
+          PYEOF
+
+  analyze-swift:
+    name: Analyze (swift)
+    # Mesmo runner do build-macos do ci.yml, já provado verde.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Nenhum passo faz push nem usa git autenticado; o upload
+          # do SARIF usa o token próprio do codeql-action. Não
+          # deixar a credencial gravada no .git para os builds
+          # (Gradle/Xcode/plugins) lerem.
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: swift
+          build-mode: manual
+      # Mesmo caminho do ci.yml (enable + pub get gera o ephemeral/
+      # Generated.xcconfig que o Xcode exige), em debug e sem
+      # assinatura: sem conta Apple Developer/team, o CodeSign do
+      # flutter build falha (ver comentário no build-macos do
+      # ci.yml); as variáveis FLUTTER_XCODE_* desligam a assinatura
+      # sem afetar a compilação Swift rastreada.
+      - name: Build macOS (Flutter/Xcode)
+        working-directory: app
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
+        run: |
+          flutter config --enable-macos-desktop
+          flutter pub get
+          flutter build macos --debug
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:swift"
