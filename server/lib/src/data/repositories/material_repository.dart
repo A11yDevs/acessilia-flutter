@@ -85,13 +85,12 @@ class MaterialVersion {
   final DateTime createdAt;
   final String? materialTitle;
 
+  // Sem storageProvider/storageKey/storagePath: caminho interno do
+  // servidor não vai para a API (download é pela rota de download).
   Map<String, Object?> toJson() => {
         'id': id,
         'materialId': materialId,
         'versionNumber': versionNumber,
-        'storageProvider': storageProvider,
-        'storageKey': storageKey,
-        'storagePath': storagePath,
         'originalFilename': originalFilename,
         'mimeType': mimeType,
         'fileSizeBytes': fileSizeBytes,
@@ -454,6 +453,20 @@ class MaterialRepository {
     return _db.updatedRows;
   }
 
+  /// Escopo de um material para um usuário — a mesma regra vale
+  /// para detalhe, versões, diff, download, TTS, processado e para
+  /// a lista ([listScoped] espelha esta lógica em SQL):
+  ///
+  /// * ADMINISTRADOR, GESTOR_ACESSIBILIDADE, REVISOR e COORDENADOR:
+  ///   supervisão/gestão, qualquer material;
+  /// * PROFESSOR: material dele ou de turma que leciona;
+  /// * MONITOR: material de turma que monitora (ACTIVE);
+  /// * ALUNO: matriculado na turma e material PUBLICADO com
+  ///   `publish_at` vencido (quando [requirePublished]).
+  ///
+  /// Papéis acumulam (união): quem é ALUNO e REVISOR não perde o
+  /// acesso de revisor por estar matriculado numa turma onde o
+  /// material ainda não foi publicado.
   ScopeCheck checkScope({
     required int materialId,
     required int userId,
@@ -468,22 +481,29 @@ class MaterialRepository {
     if (user == null) {
       return const ScopeCheck(allowed: false, reason: 'Usuário não encontrado');
     }
-    if (user.isAdmin) {
-      return ScopeCheck(allowed: true, material: material);
+    ScopeCheck allowed() => ScopeCheck(allowed: true, material: material);
+    if (user.isAdmin ||
+        user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+        user.roles.contains('REVISOR') ||
+        user.roles.contains('COORDENADOR')) {
+      return allowed();
     }
     if (user.roles.contains('PROFESSOR')) {
-      if (material.teacherUserId == userId) {
-        return ScopeCheck(allowed: true, material: material);
+      if (material.teacherUserId == userId) return allowed();
+      if (material.classId != null &&
+          _db.select(
+            'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
+            [material.classId!, userId],
+          ).isNotEmpty) {
+        return allowed();
       }
-      // Check if teacher of the class
-      if (material.classId != null) {
-        final rows = _db.select(
-          'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
-          [material.classId!, userId],
-        );
-        if (rows.isNotEmpty) {
-          return ScopeCheck(allowed: true, material: material);
-        }
+    }
+    if (user.roles.contains('MONITOR') && material.classId != null) {
+      if (_db.select(
+        "SELECT 1 FROM class_monitors WHERE class_id = ? AND monitor_user_id = ? AND status = 'ACTIVE'",
+        [material.classId!, userId],
+      ).isNotEmpty) {
+        return allowed();
       }
     }
     if (user.roles.contains('ALUNO')) {
@@ -495,29 +515,119 @@ class MaterialRepository {
         material = findById(material.id) ?? material;
       }
       if (material.classId == null) {
-        return const ScopeCheck(allowed: false, reason: 'Material não está vinculado a uma turma');
+        return const ScopeCheck(
+            allowed: false, reason: 'Material não está vinculado a uma turma');
       }
-      final rows = _db.select(
-        'SELECT 1 FROM class_students WHERE class_id = ? AND student_user_id = ? AND status = \'MATRICULADO\'',
+      final enrolled = _db.select(
+        "SELECT 1 FROM class_students WHERE class_id = ? AND student_user_id = ? AND status = 'MATRICULADO'",
         [material.classId!, userId],
-      );
-      if (rows.isEmpty) {
-        return const ScopeCheck(allowed: false, reason: 'Não matriculado na turma deste material');
+      ).isNotEmpty;
+      if (!enrolled) {
+        return const ScopeCheck(
+            allowed: false, reason: 'Não matriculado na turma deste material');
       }
       if (requirePublished) {
         if (material.currentStatus != 'PUBLICADO') {
-          return const ScopeCheck(allowed: false, reason: 'Material ainda não publicado');
+          return const ScopeCheck(
+              allowed: false, reason: 'Material ainda não publicado');
         }
-        if (material.publishAt != null && material.publishAt!.isAfter(DateTime.now().toUtc())) {
-          return const ScopeCheck(allowed: false, reason: 'Material agendado para publicação futura');
+        if (material.publishAt != null &&
+            material.publishAt!.isAfter(DateTime.now().toUtc())) {
+          return const ScopeCheck(
+              allowed: false,
+              reason: 'Material agendado para publicação futura');
         }
       }
-      return ScopeCheck(allowed: true, material: material);
+      return allowed();
     }
-    if (user.roles.contains('REVISOR') || user.roles.contains('GESTOR_ACESSIBILIDADE')) {
-      return ScopeCheck(allowed: true, material: material);
+    return const ScopeCheck(
+        allowed: false, reason: 'Sem permissão para acessar este material');
+  }
+
+  /// Lista de materiais já filtrada pelo escopo de [user] — a lista
+  /// nunca mostra metadado de material que o detalhe recusaria.
+  /// Espelha [checkScope] (aluno sempre com publicação exigida,
+  /// como no detalhe para ALUNO).
+  List<Material> listScoped({
+    required AppUser user,
+    String? status,
+    int? subjectId,
+    int? classId,
+    int? teacherUserId,
+    int limit = 200,
+    int offset = 0,
+    // A solicitação de acessibilidade existe justamente para o
+    // material ainda não publicado: nela o aluno matriculado vê o
+    // material da turma dele sem a exigência de publicação.
+    bool studentRequirePublished = true,
+  }) {
+    final supervision = user.isAdmin ||
+        user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+        user.roles.contains('REVISOR') ||
+        user.roles.contains('COORDENADOR');
+    if (!supervision && user.roles.contains('ALUNO')) {
+      // Legado sem turma: mesmo backfill do checkScope, para o
+      // material aparecer na lista e não só no detalhe.
+      backfillUniqueClassIds();
     }
-    return const ScopeCheck(allowed: false, reason: 'Sem permissão para acessar este material');
+    final scope = <String>[];
+    final scopeParams = <Object?>[];
+    if (supervision) {
+      scope.add('1 = 1');
+    } else {
+      if (user.roles.contains('PROFESSOR')) {
+        scope.add('(m.teacher_user_id = ? OR EXISTS ('
+            'SELECT 1 FROM class_teachers ct '
+            'WHERE ct.class_id = m.class_id AND ct.teacher_user_id = ?))');
+        scopeParams.addAll([user.id, user.id]);
+      }
+      if (user.roles.contains('MONITOR')) {
+        scope.add("EXISTS (SELECT 1 FROM class_monitors cm "
+            "WHERE cm.class_id = m.class_id AND cm.monitor_user_id = ? "
+            "AND cm.status = 'ACTIVE')");
+        scopeParams.add(user.id);
+      }
+      if (user.roles.contains('ALUNO')) {
+        scope.add("(EXISTS (SELECT 1 FROM class_students cs "
+            "WHERE cs.class_id = m.class_id AND cs.student_user_id = ? "
+            "AND cs.status = 'MATRICULADO')"
+            '${studentRequirePublished ? " AND m.current_status = 'PUBLICADO' AND (m.publish_at IS NULL OR m.publish_at <= ?)" : ''})');
+        scopeParams.add(user.id);
+        if (studentRequirePublished) {
+          scopeParams.add(DateTime.now().toUtc().toIso8601String());
+        }
+      }
+      if (scope.isEmpty) scope.add('1 = 0');
+    }
+    final where = <String>['(${scope.join(' OR ')})'];
+    final params = <Object?>[...scopeParams];
+    if (status != null) {
+      where.add('m.current_status = ?');
+      params.add(status);
+    }
+    if (subjectId != null) {
+      where.add('m.subject_id = ?');
+      params.add(subjectId);
+    }
+    if (classId != null) {
+      where.add('m.class_id = ?');
+      params.add(classId);
+    }
+    if (teacherUserId != null) {
+      where.add('m.teacher_user_id = ?');
+      params.add(teacherUserId);
+    }
+    params.addAll([limit, offset]);
+    final rows = _db.select(
+      'SELECT m.*, s.name AS subject_name, u.name AS teacher_name '
+      'FROM materials m '
+      'JOIN subjects s ON s.id = m.subject_id '
+      'JOIN users u ON u.id = m.teacher_user_id '
+      'WHERE ${where.join(' AND ')} '
+      'ORDER BY m.created_at DESC LIMIT ? OFFSET ?',
+      params,
+    );
+    return rows.map(_materialFromRow).toList();
   }
 
   // ──────────────────────────────────────────────────────────────

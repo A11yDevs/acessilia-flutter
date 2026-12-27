@@ -233,11 +233,15 @@ class RequestNotificationRepository {
     ).first['total'] as int;
   }
 
-  void markAsRead(int notificationId) {
+  /// Marca como lida só se a notificação for do próprio usuário.
+  /// Retorna false para id inexistente ou de outra pessoa (a rota
+  /// responde 404 nos dois casos, sem confirmar existência alheia).
+  bool markAsRead(int notificationId, {required int userId}) {
     _db.execute(
-      'UPDATE notifications SET is_read = 1 WHERE id = ?',
-      [notificationId],
+      'UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?',
+      [notificationId, userId],
     );
+    return _db.updatedRows > 0;
   }
 
   void markAllAsRead(int userId) {

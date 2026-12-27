@@ -345,7 +345,6 @@ class CertificateRepository {
         'versionNumber': v['version_number'],
         'versionType': v['version_type'],
         'sha256Hash': v['sha256_hash'],
-        'storagePath': v['storage_path'],
         'createdAt': v['created_at'],
       };
     }

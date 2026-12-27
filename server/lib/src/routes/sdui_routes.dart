@@ -332,6 +332,13 @@ Router createSduiRouter({
         'message': 'Autenticação necessária.',
       });
     }
+    if (!identity.user.can('materiais.visualizar')) {
+      return _jsonResponse(403, <String, dynamic>{
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar materiais',
+      });
+    }
     if (materialId == null) return null;
     final check = materials.checkScope(
       materialId: materialId,
@@ -967,7 +974,7 @@ Router createSduiRouter({
               menuEntry('admin_audit_logs', 'Logs de Auditoria'),
             if (user.can('processing_jobs.gerenciar'))
               menuEntry('admin_processing_jobs', 'Processamentos de Materiais'),
-            if (user.can('auditoria.visualizar'))
+            if (user.can('backups.gerenciar'))
               menuEntry('admin_backups', 'Backups do Sistema'),
             if (user.can('configuracoes.gerenciar'))
               menuEntry('admin_system_config', 'Configurações do Sistema'),
@@ -1004,15 +1011,14 @@ Router createSduiRouter({
         case 'materials':
           final denied = deniedUnless(request, ['materiais.visualizar']);
           if (denied != null) return denied;
+          final user = identity!.user;
           final data = listData(
-            materials.list(limit: 200).map((m) {
+            materials.listScoped(user: user, limit: 200).map((m) {
               final subject = m.subjectName ?? m.category;
               // One download button per card, in the user's
               // preferred format; the detail screen offers every
               // format. No button when the scope check refuses.
-              final downloads = identity == null
-                  ? const <Map<String, Object>>[]
-                  : materialDownloadOptions(m, identity.user.id);
+              final downloads = materialDownloadOptions(m, user.id);
               final preferred = downloads.isEmpty ? null : downloads.first;
               return <String, Object>{
                 'id': m.id.toString(),
@@ -1035,13 +1041,11 @@ Router createSduiRouter({
               };
             }).toList(),
           );
-          data['canUploadState'] =
-              (identity?.user.can('materiais.enviar') ?? false)
+          data['canUploadState'] = user.can('materiais.enviar')
               ? 'ready'
               : 'none';
           // Botão "Solicitar acessibilidade" só para quem pode criar.
-          data['canRequestState'] =
-              (identity?.user.can('solicitacoes.criar') ?? false)
+          data['canRequestState'] = user.can('solicitacoes.criar')
               ? 'ready'
               : 'none';
           return data;
@@ -1466,24 +1470,40 @@ Router createSduiRouter({
           final selectedMaterialId = int.tryParse(
             query['materialId'] ?? query['id'] ?? '',
           );
+          // Pré-selecionado só dentro do escopo de solicitação
+          // (sem publicação): título fora do escopo não vaza.
           final selectedMaterial = selectedMaterialId == null
               ? null
-              : materials.findById(selectedMaterialId);
+              : materials
+                    .checkScope(
+                      materialId: selectedMaterialId,
+                      userId: user.id,
+                      users: users,
+                      requirePublished: false,
+                    )
+                    .material;
           final materialOptions =
               user.can('solicitacoes.criar') && user.can('materiais.visualizar')
-              ? materials.list(limit: 50).map((m) {
-                  final selected = m.id == selectedMaterial?.id;
-                  return <String, Object>{
-                    'id': m.id.toString(),
-                    // Programmatic selected state for the picker
-                    // (AccessibleListTile `selected`), mirrored in
-                    // the visible label so it is never color-only.
-                    'selected': selected,
-                    'label': selected
-                        ? '${m.title} (selecionado)'
-                        : 'Selecionar ${m.title}',
-                  };
-                }).toList()
+              ? materials
+                    .listScoped(
+                      user: user,
+                      limit: 50,
+                      studentRequirePublished: false,
+                    )
+                    .map((m) {
+                      final selected = m.id == selectedMaterial?.id;
+                      return <String, Object>{
+                        'id': m.id.toString(),
+                        // Programmatic selected state for the picker
+                        // (AccessibleListTile `selected`), mirrored in
+                        // the visible label so it is never color-only.
+                        'selected': selected,
+                        'label': selected
+                            ? '${m.title} (selecionado)'
+                            : 'Selecionar ${m.title}',
+                      };
+                    })
+                    .toList()
               : const <Map<String, Object>>[];
           return <String, Object>{
             'state': 'ready',
@@ -1768,7 +1788,7 @@ Router createSduiRouter({
             }).toList(),
           );
         case 'admin_backups':
-          final denied = deniedUnless(request, ['auditoria.visualizar']);
+          final denied = deniedUnless(request, ['backups.gerenciar']);
           if (denied != null) return denied;
           final items = monitoring
               .listBackups(limit: 200)
@@ -2699,7 +2719,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         identity.user.id;
     // Matrícula própria é permitida; matricular outra pessoa exige permissão.
     if (studentUserId != identity.user.id &&
-        !identity.user.can('usuarios.visualizar')) {
+        !identity.user.can('usuarios.visualizar') &&
+        !identity.user.can('turmas.gerenciar')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
@@ -3026,12 +3047,29 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
     // Form values arrive as strings; API clients may send an int.
     final materialId = _intValue(data, 'materialId');
-    if (materialId == null || materials.findById(materialId) == null) {
+    if (materialId == null) {
       return _jsonResponse(422, <String, dynamic>{
         'success': false,
         'message':
             'Informe o material da solicitação: escolha um material '
             'na lista ou digite o código dele.',
+      });
+    }
+    // Mesmo escopo do detalhe: solicitar material fora do alcance
+    // (ou inexistente) é 403 igual, sem confirmar existência.
+    final scope = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      // Sem exigir publicação: solicitar acessibilidade é o
+      // caminho para o material ainda não acessível da turma.
+      requirePublished: false,
+    );
+    if (!scope.allowed) {
+      return _jsonResponse(403, <String, dynamic>{
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem acesso a este material',
       });
     }
     try {
@@ -3094,9 +3132,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     // token não é definido na operação.
     if (effectiveWebhookToken == null ||
         !_bearerTokenMatches(request, effectiveWebhookToken)) {
-      return _jsonResponse(401, <String, dynamic>{
-        'error': 'Não autorizado.',
-      });
+      return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -3727,7 +3763,9 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Export CSV de materiais (reporte de acessibilidade/materiais)
   router.get('/api/v1/admin/materiais.csv', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
-    if (identity?.user.can('materiais.visualizar') != true) {
+    // CSV com todos os materiais é relatório global: auditoria,
+    // não o materiais.visualizar que todo papel tem.
+    if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
@@ -3845,7 +3883,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Backups
   router.get('/api/v1/admin/backups', (Request request) {
     final identity = AcessiliaContext.identityOf(request);
-    if (identity?.user.can('auditoria.visualizar') != true) {
+    if (identity?.user.can('backups.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
@@ -3857,7 +3895,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   router.post('/api/v1/admin/backups', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
-    if (identity?.user.can('auditoria.visualizar') != true) {
+    if (identity?.user.can('backups.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para fazer isso.',
       });
@@ -3884,7 +3922,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'Você precisa entrar na sua conta.',
       });
     }
-    if (!identity.user.can('auditoria.visualizar')) {
+    if (!identity.user.can('backups.gerenciar')) {
       return _jsonResponse(403, <String, dynamic>{
         'error': 'Você não tem permissão para baixar backups.',
       });
@@ -4124,11 +4162,17 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final teacherId = int.tryParse(
       request.url.queryParameters['teacherId'] ?? '',
     );
+    // LIMIT negativo no SQLite é "sem limite": clamp 1..200.
     final limit =
-        int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200;
+        (int.tryParse(request.url.queryParameters['limit'] ?? '200') ?? 200)
+            .clamp(1, 200);
     final offset =
-        int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
-    final items = materials.list(
+        (int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0).clamp(
+          0,
+          1 << 31,
+        );
+    final items = materials.listScoped(
+      user: identity.user,
       status: status,
       subjectId: subjectId,
       classId: classId,
@@ -4156,6 +4200,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('materiais.visualizar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar materiais',
+      });
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -4203,6 +4254,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!identity.user.can('materiais.visualizar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar materiais',
+      });
+    }
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, {
@@ -4240,6 +4298,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('materiais.visualizar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar materiais',
+      });
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -4516,6 +4581,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!identity.user.can('materiais.baixar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para baixar materiais',
+      });
     }
     final materialId = int.tryParse(id);
     if (materialId == null) {
@@ -4958,6 +5030,21 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'materialId é obrigatório',
       });
     }
+    final scope = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      // Sem exigir publicação: solicitar acessibilidade é o
+      // caminho para o material ainda não acessível da turma.
+      requirePublished: false,
+    );
+    if (!scope.allowed) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem acesso a este material',
+      });
+    }
     try {
       final requestObj = reqNotifService.createRequest(
         materialId: materialId,
@@ -5151,7 +5238,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': 'ID inválido',
       });
     }
-    reqNotifService.markAsRead(notificationId);
+    if (!reqNotifService.markAsRead(notificationId, userId: identity.user.id)) {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Notificação não encontrada',
+      });
+    }
     return _jsonResponse(200, {
       'success': true,
       'message': 'Marcada como lida',
@@ -5178,6 +5271,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('cursos.visualizar') ||
+        identity.user.can('instituicoes.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar instituições',
+      });
     }
     final institutions = academic.listInstitutions();
     return _jsonResponse(200, {'success': true, 'institutions': institutions});
@@ -5217,6 +5318,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('disciplinas.visualizar') ||
+        identity.user.can('departamentos.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar departamentos',
+      });
+    }
     final campusId = int.tryParse(
       request.url.queryParameters['campusId'] ?? '',
     );
@@ -5230,6 +5339,15 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('cursos.visualizar') ||
+        identity.user.can('materiais.visualizar') ||
+        identity.user.can('usuarios.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar cursos',
+      });
     }
     final courseId = int.tryParse(id);
     if (courseId == null) {
@@ -5310,6 +5428,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('cursos.visualizar') ||
+        identity.user.can('disciplinas.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar a matriz curricular',
+      });
+    }
     final courseId = int.tryParse(
       request.url.queryParameters['courseId'] ?? '',
     );
@@ -5357,6 +5483,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('cursos.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar períodos',
+      });
     }
     final institutionId = int.tryParse(
       request.url.queryParameters['institutionId'] ?? '',
@@ -5414,6 +5547,21 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (classId == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
     }
+    // O detalhe lista alunos e docentes com e-mail: só quem pode
+    // ver usuários, ou docente/monitor da própria turma.
+    final linkedToClass = db.db.select(
+      'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ? '
+      'UNION SELECT 1 FROM class_monitors WHERE class_id = ? '
+      "AND monitor_user_id = ? AND status = 'ACTIVE'",
+      [classId, identity.user.id, classId, identity.user.id],
+    ).isNotEmpty;
+    if (!identity.user.can('usuarios.visualizar') && !linkedToClass) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para ver os participantes desta turma',
+      });
+    }
     final detail = academic.getClassDetail(classId);
     if (detail == null) {
       return _jsonResponse(404, {
@@ -5433,7 +5581,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!identity.user.can('cursos.gerenciar')) {
+    if (!identity.user.can('cursos.gerenciar') &&
+        !identity.user.can('turmas.gerenciar')) {
       return _jsonResponse(403, {
         'success': false,
         'error': 'forbidden',
@@ -5463,7 +5612,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!identity.user.can('cursos.gerenciar')) {
+    if (!identity.user.can('cursos.gerenciar') &&
+        !identity.user.can('turmas.gerenciar')) {
       return _jsonResponse(403, {
         'success': false,
         'error': 'forbidden',
@@ -5487,7 +5637,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!identity.user.can('cursos.gerenciar')) {
+    if (!identity.user.can('cursos.gerenciar') &&
+        !identity.user.can('turmas.gerenciar')) {
       return _jsonResponse(403, {
         'success': false,
         'error': 'forbidden',
@@ -5519,6 +5670,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('cursos.gerenciar') ||
+        identity.user.can('turmas.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar turmas',
+      });
+    }
     final classId = int.tryParse(id);
     final tid = int.tryParse(teacherId);
     if (classId == null || tid == null) {
@@ -5544,6 +5703,17 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (classId == null || studentUserId == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_params'});
     }
+    // Desmatricular a si mesmo é permitido; outra pessoa, só quem
+    // gerencia usuários/turmas (espelha o POST /enroll).
+    if (studentUserId != identity.user.id &&
+        !identity.user.can('usuarios.visualizar') &&
+        !identity.user.can('turmas.gerenciar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para desmatricular outra pessoa',
+      });
+    }
     academic.unenrollStudent(classId, studentUserId);
     return _jsonResponse(200, {
       'success': true,
@@ -5560,7 +5730,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!identity.user.can('cursos.gerenciar')) {
+    if (!identity.user.can('cursos.gerenciar') &&
+        !identity.user.can('turmas.gerenciar')) {
       return _jsonResponse(403, {
         'success': false,
         'error': 'forbidden',
@@ -5589,6 +5760,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('usuarios.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar perfis docentes',
+      });
+    }
     final departmentId = int.tryParse(
       request.url.queryParameters['departmentId'] ?? '',
     );
@@ -5610,6 +5788,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final uid = int.tryParse(userId);
     if (uid == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    if (uid != identity.user.id && !identity.user.can('usuarios.visualizar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar perfis docentes',
+      });
     }
     final profile = academic.getTeacherProfile(uid);
     if (profile == null) {
@@ -5652,6 +5837,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('usuarios.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar perfis de alunos',
+      });
     }
     final courseId = int.tryParse(
       request.url.queryParameters['courseId'] ?? '',
@@ -5702,6 +5894,21 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (uid == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
     }
+    // Preferência de acessibilidade alheia é dado sensível: só a
+    // própria, ou gestor/revisor/admin com a permissão de leitura
+    // (o ALUNO também tem a permissão, mas para as próprias).
+    final canReadOthers =
+        identity.user.can('preferencias_acessibilidade.visualizar') &&
+        (identity.user.isAdmin ||
+            identity.user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+            identity.user.roles.contains('REVISOR'));
+    if (uid != identity.user.id && !canReadOthers) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para ver preferências de outra pessoa',
+      });
+    }
     final prefs = academic.getAccessibilityPreferences(uid);
     return _jsonResponse(200, {'success': true, 'preferences': prefs});
   });
@@ -5717,6 +5924,22 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final uid = int.tryParse(userId);
     if (uid == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
+    }
+    // Espelha o GET: o ALUNO também tem a permissão de editar, mas
+    // só as próprias. Alterar as de outra pessoa exige a permissão
+    // E papel de gestão/revisão (gestor/revisor só com delegação da
+    // permissão de editar, que o seed não lhes dá).
+    final canEditOthers =
+        identity.user.can('preferencias_acessibilidade.editar') &&
+        (identity.user.isAdmin ||
+            identity.user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+            identity.user.roles.contains('REVISOR'));
+    if (uid != identity.user.id && !canEditOthers) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para alterar preferências de outra pessoa',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -5822,6 +6045,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('campuses.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar campi',
+      });
     }
     final campusId = int.tryParse(id);
     if (campusId == null) {
@@ -5932,6 +6162,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('departamentos.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar departamentos',
+      });
     }
     final deptId = int.tryParse(id);
     if (deptId == null) {
@@ -6093,6 +6330,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('usuarios.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para gerenciar permissões',
+      });
+    }
     final permId = int.tryParse(id);
     if (permId == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
@@ -6217,7 +6461,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!admin.hasPermission(identity.user.id, 'usuarios.editar')) {
+    if (!admin.hasPermission(identity.user.id, 'usuarios.desativar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
     final uid = int.tryParse(id);
@@ -6457,6 +6701,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('certificate_access'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar certificados',
+      });
+    }
     final stats = certificates.getCertificateStats();
     return _jsonResponse(200, {'success': true, 'stats': stats});
   });
@@ -6535,6 +6786,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('processing_jobs.gerenciar') ||
+        identity.user.can('auditoria.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar processamentos',
+      });
+    }
     final stats = monitoring.getJobQueueStats();
     return _jsonResponse(200, {'success': true, 'stats': stats.toJson()});
   });
@@ -6545,6 +6804,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('backups.gerenciar') ||
+        identity.user.can('auditoria.visualizar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar o monitoramento',
+      });
+    }
     final size = monitoring.getDatabaseSize();
     return _jsonResponse(200, {'success': true, 'database': size.toJson()});
   });
@@ -6554,6 +6821,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('backups.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar backups',
+      });
     }
     final limit =
         int.tryParse(request.url.queryParameters['limit'] ?? '50') ?? 50;
@@ -6572,7 +6846,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
+    if (!admin.hasPermission(identity.user.id, 'backups.gerenciar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
     final data = await _readJsonObject(request);
@@ -6613,6 +6887,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
+    if (!(identity.user.can('backups.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para excluir backups',
+      });
+    }
     final backupId = int.tryParse(id);
     if (backupId == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
@@ -6634,6 +6915,13 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
+    }
+    if (!(identity.user.can('backups.gerenciar'))) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para visualizar backups',
+      });
     }
     final stats = backupService.getBackupStats();
     return _jsonResponse(200, {'success': true, 'stats': stats});
@@ -6712,7 +7000,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
     }
-    if (!admin.hasPermission(identity.user.id, 'materiais.visualizar')) {
+    if (!admin.hasPermission(identity.user.id, 'auditoria.visualizar')) {
       return _jsonResponse(403, {'success': false, 'error': 'forbidden'});
     }
     final csv = reportService.generateMaterialsCsv();

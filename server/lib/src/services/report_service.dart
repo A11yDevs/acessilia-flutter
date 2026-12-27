@@ -100,11 +100,11 @@ class ReportService {
       params.add(category);
     }
     if (status != null) {
-      where.add('m.status = ?');
+      where.add('m.current_status = ?');
       params.add(status);
     }
     if (teacherId != null) {
-      where.add('m.created_by_user_id = ?');
+      where.add('m.teacher_user_id = ?');
       params.add(teacherId);
     }
     if (classId != null) {
@@ -124,7 +124,7 @@ class ReportService {
     final rows = _db.select(
       'SELECT m.*, u.name AS teacher_name, u.email AS teacher_email, c.code AS class_code, s.name AS subject_name '
       'FROM materials m '
-      'LEFT JOIN users u ON u.id = m.created_by_user_id '
+      'LEFT JOIN users u ON u.id = m.teacher_user_id '
       'LEFT JOIN classes c ON c.id = m.class_id '
       'LEFT JOIN subjects s ON s.id = m.subject_id '
       '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
@@ -132,16 +132,16 @@ class ReportService {
       params,
     );
 
+    // Colunas reais de materials (current_status/teacher_user_id);
+    // sem sha256/storage_path, que são da versão e caminho interno.
     final headers = [
       'id',
       'title',
       'description',
       'category',
-      'status',
-      'sha256_hash',
-      'storage_path',
+      'current_status',
       'publish_at',
-      'created_by_user_id',
+      'teacher_user_id',
       'teacher_name',
       'teacher_email',
       'class_id',

@@ -23,15 +23,25 @@ void main() {
     database = AcessiliaDatabase.inMemory();
     final users = UserRepository(database.db);
     final sessions = SessionManager(database.db);
-    database.db.execute(
-      "INSERT INTO subjects (department_id, code, name, workload_hours, status) "
-      "VALUES (1, 'DISC', 'Disciplina', 60, 'ACTIVE')",
-    );
-    final subjectId = database.db.lastInsertRowId;
+    // Material da turma demo (ACESS101/DEMO-A): o aluno demo está
+    // matriculado nela, então pode solicitar acessibilidade dele
+    // mesmo antes da publicação.
+    final subjectId = database.db
+        .select("SELECT id FROM subjects WHERE code = 'ACESS101'")
+        .first['id'] as int;
+    final classId = database.db
+        .select("SELECT id FROM classes WHERE code = 'DEMO-A'")
+        .first['id'] as int;
+    final teacherId = database.db
+        .select(
+          "SELECT id FROM users WHERE email = 'carlos.professor@acessilia.ufg.br'",
+        )
+        .first['id'] as int;
     materialId = MaterialRepository(database.db)
         .create(
           subjectId: subjectId,
-          teacherUserId: 2,
+          classId: classId,
+          teacherUserId: teacherId,
           title: 'Material de Teste',
           description: 'Conteúdo do material para teste.',
           category: 'APOSTILA',

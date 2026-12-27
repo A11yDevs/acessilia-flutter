@@ -161,8 +161,8 @@ class RequestNotificationService {
     return _repo.countUnread(userId);
   }
 
-  void markAsRead(int notificationId) {
-    _repo.markAsRead(notificationId);
+  bool markAsRead(int notificationId, {required int userId}) {
+    return _repo.markAsRead(notificationId, userId: userId);
   }
 
   void markAllAsRead(int userId) {

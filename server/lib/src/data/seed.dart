@@ -78,6 +78,11 @@ const List<_PermissionSeed> _permissions = [
   _PermissionSeed('usuarios.criar', 'Criar Usuários', 'usuarios'),
   _PermissionSeed('usuarios.editar', 'Editar Usuários', 'usuarios'),
   _PermissionSeed('usuarios.desativar', 'Desativar Usuários', 'usuarios'),
+  // Antes "fantasma": exigidas nas rotas/telas mas nunca semeadas, o
+  // que as tornava admin-only sem delegação possível. Semeadas aqui,
+  // o ADMINISTRADOR recebe todas (link abaixo) e os papéis recebem
+  // só o que é do seu trabalho (ver _rolePermissionCodes).
+  _PermissionSeed('usuarios.gerenciar', 'Gerenciar Funções e Permissões', 'usuarios'),
   _PermissionSeed('preferencias_acessibilidade.visualizar',
       'Visualizar Preferências de Acessibilidade', 'acessibilidade'),
   _PermissionSeed('preferencias_acessibilidade.editar',
@@ -87,6 +92,9 @@ const List<_PermissionSeed> _permissions = [
   _PermissionSeed('materiais.enviar', 'Enviar Novos Materiais', 'materiais'),
   _PermissionSeed('materiais.editar', 'Editar Materiais', 'materiais'),
   _PermissionSeed('materiais.excluir', 'Excluir Materiais', 'materiais'),
+  _PermissionSeed('materiais.alt_texts', 'Revisar Textos Alternativos', 'materiais'),
+  _PermissionSeed('materiais.feedbacks', 'Gerenciar Feedbacks de Materiais', 'materiais'),
+  _PermissionSeed('materiais.bulk', 'Ações em Lote em Materiais', 'materiais'),
   _PermissionSeed('processing_jobs.gerenciar', 'Gerenciar Jobs de Processamento', 'jobs'),
   _PermissionSeed('revisoes.visualizar', 'Visualizar Revisões', 'revisoes'),
   _PermissionSeed('revisoes.avaliar', 'Avaliar e Revisar Materiais', 'revisoes'),
@@ -96,6 +104,12 @@ const List<_PermissionSeed> _permissions = [
   _PermissionSeed('solicitacoes.gerenciar', 'Gerenciar Solicitações de Acessibilidade', 'solicitacoes'),
   _PermissionSeed('auditoria.visualizar', 'Visualizar Logs de Auditoria', 'auditoria'),
   _PermissionSeed('configuracoes.gerenciar', 'Gerenciar Configurações do Sistema', 'configuracoes'),
+  // Backup é o banco inteiro (hashes e sessões): permissão própria,
+  // só do ADMINISTRADOR por padrão — quem lê auditoria não baixa o
+  // banco. Delegável pela tela de permissões se a operação decidir.
+  _PermissionSeed('backups.gerenciar', 'Gerenciar e Baixar Backups', 'sistema'),
+  _PermissionSeed('certificate_access', 'Visualizar Certificados', 'certificados'),
+  _PermissionSeed('certificate_manage', 'Emitir e Revogar Certificados', 'certificados'),
 ];
 
 const Map<String, List<String>> _rolePermissionCodes = {
@@ -118,6 +132,11 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'solicitacoes.criar',
     'solicitacoes.gerenciar',
     'auditoria.visualizar',
+    'materiais.alt_texts',
+    'materiais.feedbacks',
+    'materiais.bulk',
+    'certificate_access',
+    'certificate_manage',
   ],
   'PROFESSOR': [
     'cursos.visualizar',
@@ -155,6 +174,9 @@ const Map<String, List<String>> _rolePermissionCodes = {
     'revisoes.aprovar',
     'solicitacoes.visualizar',
     'solicitacoes.gerenciar',
+    'materiais.alt_texts',
+    'certificate_access',
+    'certificate_manage',
   ],
   'MONITOR': [
     'cursos.visualizar',
