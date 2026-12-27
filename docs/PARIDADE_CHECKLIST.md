@@ -110,8 +110,8 @@ Mescla aplicada em `server/lib/src/routes/sdui_routes.dart`:
   filtros (isActive, status/q/institutionId/limit/offset em users, alias
   resource/module em permissions), `success` nas listas e `id` numérico
   adicional no POST users (roleCodes preservado).
-- **SSE**: `/api/v1/notifications/stream` exige identidade autenticada ou o
-  token de serviço (`SDUI_API_TOKEN`) quando configurado.
+- **SSE**: `/api/v1/notifications/stream` exige identidade autenticada
+  (sessão do usuário).
 - Nenhuma rota única foi removida: 151 registros únicos (149 + 2 aliases de
   health), zero duplicidades — travado por teste.
 

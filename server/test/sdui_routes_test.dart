@@ -80,6 +80,7 @@ void main() {
     );
     handler = createSduiRouter(
       database: database,
+      webhookToken: 'webhook-secret',
     ).call;
   });
 
@@ -144,7 +145,7 @@ void main() {
     expect(body['message'], contains('Obrigado, Ana!'));
   });
 
-  test('GET and POST /api/v1/usuarios/preferencias', () async {
+  test('preferencias anonimas retornam 401 (sem IDOR por userId)', () async {
     final postResponse = await handler(
       Request(
         'POST',
@@ -156,17 +157,12 @@ void main() {
         }),
       ),
     );
-    expect(postResponse.statusCode, 200);
+    expect(postResponse.statusCode, 401);
 
     final getResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/usuarios/preferencias?userId=1')),
     );
-    expect(getResponse.statusCode, 200);
-    final prefs =
-        jsonDecode(await getResponse.readAsString()) as Map<String, dynamic>;
-    expect(prefs['contrastMode'], 'high');
-    expect(prefs['fontSize'], 20);
-    expect(prefs['dyslexiaFont'], isTrue);
+    expect(getResponse.statusCode, 401);
   });
 
   test('GET /api/v1/materials and /tts/chunks', () async {
@@ -193,6 +189,7 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{
           'externalJobId': 'job-demo-1',
           'status': 'COMPLETED',
@@ -205,6 +202,7 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{
           'externalJobId': 'job-demo-1',
           'status': 'COMPLETED',
@@ -313,6 +311,7 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{'externalJobId': 1, 'status': true}),
       ),
     );
@@ -339,9 +338,8 @@ void main() {
     expect(response.statusCode, 401);
   });
 
-  test('tokens protect preferences, SSE and webhook when configured', () async {
+  test('sem sessao: preferencias e SSE 401; webhook exige o token', () async {
     final secured = createSduiRouter(
-      apiToken: 'api-secret',
       webhookToken: 'webhook-secret',
     ).call;
 
@@ -350,14 +348,15 @@ void main() {
     );
     expect(prefs.statusCode, 401);
 
-    final authorizedPrefs = await secured(
+    // Bearer que não é sessão de usuário não abre preferência alheia.
+    final prefsComBearerAvulso = await secured(
       Request(
         'GET',
         Uri.parse('http://localhost/api/v1/usuarios/preferencias?userId=1'),
         headers: <String, String>{'authorization': 'Bearer api-secret'},
       ),
     );
-    expect(authorizedPrefs.statusCode, 200);
+    expect(prefsComBearerAvulso.statusCode, 401);
 
     final stream = await secured(
       Request('GET', Uri.parse('http://localhost/api/v1/notifications/stream')),

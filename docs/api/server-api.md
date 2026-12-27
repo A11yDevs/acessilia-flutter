@@ -18,8 +18,7 @@ Nenhuma porta nova é liberada no firewall. Para executar fora do Docker, use `S
 | `DATA_FILE` | Caminho do JSON persistente (padrão `data/acessilia_db.json`). |
 | `SDUI_BIND_ADDRESS` | Endereço de escuta (padrão `0.0.0.0`). |
 | `SDUI_ALLOWED_ORIGINS` | Origens CORS permitidas, separadas por vírgula. Vazio = `*` (desenvolvimento). |
-| `SDUI_API_TOKEN` | Quando definido, exige `Authorization: Bearer <token>` em preferências e SSE. |
-| `SDUI_WEBHOOK_TOKEN` | Quando definido, exige `Authorization: Bearer <token>` no webhook. |
+| `SDUI_WEBHOOK_TOKEN` | Obrigatório para o webhook: exige `Authorization: Bearer <token>`; sem ele, o webhook recusa todas as chamadas (fail-closed). |
 | `BOT_ACESS_API_URL` | Base URL do bot-acess (`https://www.acessilia3.inf.ufg.br`), origem dos webhooks de processamento. |
 
 Respostas de erro são sempre JSON (`{"error": "..."}`), inclusive para exceções não tratadas (`500`).

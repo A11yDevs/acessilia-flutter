@@ -42,6 +42,25 @@ final Map<String, dynamic> openApiSpec =
 String? _configuredToken(String? value) =>
     value != null && value.isNotEmpty ? value : null;
 
+/// True quando o `Authorization: Bearer` da requisição é exatamente
+/// [expected]. A comparação percorre todos os bytes sem sair no
+/// primeiro divergente, para não vazar o token por timing.
+bool _bearerTokenMatches(Request request, String expected) {
+  final header = request.headers['authorization'];
+  if (header == null || !header.startsWith('Bearer ')) return false;
+  final provided = header.substring('Bearer '.length);
+  var diff = provided.length ^ expected.length;
+  final length = provided.length > expected.length
+      ? provided.length
+      : expected.length;
+  for (var i = 0; i < length; i++) {
+    final a = i < provided.length ? provided.codeUnitAt(i) : 0;
+    final b = i < expected.length ? expected.codeUnitAt(i) : 0;
+    diff |= a ^ b;
+  }
+  return diff == 0;
+}
+
 String? _stringValue(Map<String, dynamic> data, String key) {
   final value = data[key];
   return value is String ? value : null;
@@ -170,7 +189,6 @@ Router createSduiRouter({
   AcessiliaDatabase? database,
   SessionManager? sessionManager,
   PasswordHasher? passwordHasher,
-  String? apiToken,
   String? webhookToken,
   bool? seed,
   String? coreBaseUrl,
@@ -232,9 +250,6 @@ Router createSduiRouter({
   final certificateService = CertificateService(db.db);
   final backupService = BackupService(db.db);
 
-  final effectiveApiToken = _configuredToken(
-    apiToken ?? Platform.environment['SDUI_API_TOKEN'],
-  );
   final effectiveWebhookToken = _configuredToken(
     webhookToken ?? Platform.environment['SDUI_WEBHOOK_TOKEN'],
   );
@@ -2375,15 +2390,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/usuarios', (Request request) async {
-    // Auth check inline
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2397,15 +2403,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/usuarios', (Request request) async {
-    // Auth check inline
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.criar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2446,46 +2443,38 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Preferências
 
   router.get('/api/v1/usuarios/preferencias', (Request request) async {
-    // Apenas auth por token, sem check de papel para preferências do próprio usuário
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
+    // Preferências são sempre as do usuário autenticado: sem sessão
+    // é 401 e um userId de outra pessoa é 403 (IDOR), nunca leitura
+    // da preferência alheia.
     final identity = AcessiliaContext.identityOf(request);
-    final userId =
-        identity?.user.id ??
-        int.tryParse(request.url.queryParameters['userId'] ?? '') ??
-        0;
-    if (userId == 0) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'Informe o usuário.',
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
       });
     }
-    return _jsonResponse(200, users.getPreferences(userId));
+    final requestedId = int.tryParse(
+      request.url.queryParameters['userId'] ?? '',
+    );
+    if (requestedId != null && requestedId != identity.user.id) {
+      return _jsonResponse(403, <String, dynamic>{
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Você só pode ver as suas próprias preferências.',
+      });
+    }
+    return _jsonResponse(200, users.getPreferences(identity.user.id));
   });
 
   router.post('/api/v1/usuarios/preferencias', (Request request) async {
-    // Apenas auth por token, sem check de papel para preferências do próprio usuário
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
+    // Idem ao GET: grava só nas preferências do usuário autenticado.
     final identity = AcessiliaContext.identityOf(request);
-    final userId =
-        identity?.user.id ??
-        int.tryParse(request.url.queryParameters['userId'] ?? '') ??
-        0;
-    if (userId == 0) {
-      return _jsonResponse(400, <String, dynamic>{
-        'error': 'Informe o usuário.',
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
       });
     }
     final data = await _readJsonObject(request);
@@ -2494,24 +2483,26 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'Dados inválidos ou vazios.',
       });
     }
-    users.savePreferences(userId, data);
+    final requestedId =
+        int.tryParse(request.url.queryParameters['userId'] ?? '') ??
+        _intValue(data, 'userId');
+    if (requestedId != null && requestedId != identity.user.id) {
+      return _jsonResponse(403, <String, dynamic>{
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Você só pode alterar as suas próprias preferências.',
+      });
+    }
+    users.savePreferences(identity.user.id, data);
     return _jsonResponse(200, <String, dynamic>{
       'success': true,
-      'preferences': users.getPreferences(userId),
+      'preferences': users.getPreferences(identity.user.id),
     });
   });
 
   // Academics
 
   router.get('/api/v1/academic/courses', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     final user = identity?.user;
     if (user?.can('cursos.visualizar') != true &&
@@ -2534,14 +2525,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/academic/courses', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('cursos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2577,14 +2560,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/academic/subjects', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('disciplinas.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2605,14 +2580,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/academic/subjects', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('disciplinas.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2650,14 +2617,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Classes
 
   router.get('/api/v1/academic/classes', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('turmas.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2686,14 +2645,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/academic/classes', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('turmas.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -2731,14 +2682,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/academic/enroll', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
@@ -2779,14 +2722,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/academic/enrollments', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
@@ -2951,12 +2886,20 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     Request request,
     String id,
   ) async {
+    // Mesmo gate do TTS: o HTML processado é o conteúdo do material,
+    // então exige sessão e o escopo do material (aluno só em material
+    // publicado da turma dele). O 401 vem antes de validar id ou
+    // existência, para anônimo não enumerar materiais.
+    final authError = ttsAccessError(request);
+    if (authError != null) return authError;
     final materialId = int.tryParse(id);
     if (materialId == null) {
       return _jsonResponse(400, <String, dynamic>{
         'error': 'ID de material inválido.',
       });
     }
+    final scopeError = ttsAccessError(request, materialId: materialId);
+    if (scopeError != null) return scopeError;
 
     final material = materials.findById(materialId);
     if (material == null) {
@@ -3060,9 +3003,7 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Accessibility requests
 
   // Alias em inglês das solicitações: mesma sessão/permissão da rota
-  // /solicitacoes. Sem gate de SDUI_API_TOKEN — o app manda o Bearer
-  // da sessão, que nunca é o token de serviço; exigir os dois
-  // derrubava todo usuário logado com 401 quando o token existia.
+  // /solicitacoes (o Bearer é o da sessão do usuário).
   router.post('/api/v1/accessibility-requests', (Request request) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
@@ -3146,13 +3087,16 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Webhooks
 
   router.post('/api/v1/webhooks/bot-acess', (Request request) async {
-    if (effectiveWebhookToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveWebhookToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
+    // Fail-closed: sem SDUI_WEBHOOK_TOKEN configurado o webhook não
+    // aceita nada (antes, sem token, qualquer um gravava
+    // processedContent arbitrário como material processado). O
+    // poller do Core continua sincronizando os jobs enquanto o
+    // token não é definido na operação.
+    if (effectiveWebhookToken == null ||
+        !_bearerTokenMatches(request, effectiveWebhookToken)) {
+      return _jsonResponse(401, <String, dynamic>{
+        'error': 'Não autorizado.',
+      });
     }
     final data = await _readJsonObject(request);
     if (data == null) {
@@ -3216,14 +3160,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Institutions
   router.get('/api/v1/admin/institutions', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('instituicoes.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3242,14 +3178,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/institutions', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('instituicoes.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3278,14 +3206,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Campuses
   router.get('/api/v1/admin/campuses', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('campuses.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3305,14 +3225,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/campuses', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('campuses.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3350,14 +3262,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Departments
   router.get('/api/v1/admin/departments', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('departamentos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3377,14 +3281,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/departments', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('departamentos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3420,14 +3316,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Academic Periods
   router.get('/api/v1/admin/academic-periods', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('cursos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3446,14 +3334,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/academic-periods', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('cursos.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3503,14 +3383,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Roles & Permissions
   router.get('/api/v1/admin/roles', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3524,14 +3396,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/admin/permissions', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3551,14 +3415,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/admin/role-permissions', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3577,14 +3433,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/role-permissions', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3609,14 +3457,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.delete('/api/v1/admin/role-permissions', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3638,14 +3478,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Users & User Roles
   router.get('/api/v1/admin/users', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3665,14 +3497,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/users', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.criar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3716,14 +3540,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.get('/api/v1/admin/user-roles', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3744,14 +3560,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/user-roles', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.editar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3835,14 +3643,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   );
 
   router.delete('/api/v1/admin/user-roles', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('usuarios.editar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3864,14 +3664,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Audit Logs
   router.get('/api/v1/admin/audit-logs', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3890,14 +3682,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Logs gerais (todos os logs de auditoria)
   router.get('/api/v1/logs', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3911,14 +3695,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Export CSV de auditoria (LBI)
   router.get('/api/v1/admin/auditoria.csv', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -3950,14 +3726,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Export CSV de materiais (reporte de acessibilidade/materiais)
   router.get('/api/v1/admin/materiais.csv', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('materiais.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4008,14 +3776,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Relatório de Conformidade Legal (LBI) - HTML
   router.get('/api/v1/admin/conformidade-lbi.html', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4071,14 +3831,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Processing Jobs (bot-acess monitoring)
   router.get('/api/v1/admin/processing-jobs', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('processing_jobs.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4092,14 +3844,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // Backups
   router.get('/api/v1/admin/backups', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4112,14 +3856,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/backups', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('auditoria.visualizar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4178,14 +3914,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
 
   // System Config
   router.get('/api/v1/admin/system-config', (Request request) {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('configuracoes.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4198,14 +3926,6 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   });
 
   router.post('/api/v1/admin/system-config', (Request request) async {
-    if (effectiveApiToken != null) {
-      final authToken = request.headers['authorization'];
-      if (authToken != 'Bearer $effectiveApiToken') {
-        return _jsonResponse(401, <String, dynamic>{
-          'error': 'Não autorizado.',
-        });
-      }
-    }
     final identity = AcessiliaContext.identityOf(request);
     if (identity?.user.can('configuracoes.gerenciar') != true) {
       return _jsonResponse(403, <String, dynamic>{
@@ -4233,15 +3953,9 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   // Notifications stream
 
   router.get('/api/v1/notifications/stream', (Request request) {
-    // SSE exige identidade autenticada (sessão/bearer) ou o token de
-    // serviço configurado; sem nenhum dos dois, não abrir o stream.
-    final hasServiceToken =
-        effectiveApiToken != null &&
-        request.headers['authorization'] == 'Bearer $effectiveApiToken';
-    if (effectiveApiToken != null && !hasServiceToken) {
-      return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
-    }
-    if (!hasServiceToken && AcessiliaContext.identityOf(request) == null) {
+    // SSE exige identidade autenticada (sessão/bearer); sem ela, não
+    // abrir o stream.
+    if (AcessiliaContext.identityOf(request) == null) {
       return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
     }
 

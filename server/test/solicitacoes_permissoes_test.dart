@@ -12,8 +12,8 @@ import 'package:test/test.dart';
 /// Etapa 2 — solicitações 403: `solicitacoes.visualizar` no seed e
 /// nos papéis gestor/professor/revisor/aluno, GETs escopados
 /// (gerenciar vê tudo, demais só as próprias), alias
-/// accessibility-requests com lista real e sessão (sem exigir
-/// SDUI_API_TOKEN junto), formulário/botão Solicitar só para quem
+/// accessibility-requests com lista real e sessão, formulário/botão
+/// Solicitar só para quem
 /// cria e fila com botões de status só para quem gerencia.
 void main() {
   late AcessiliaDatabase database;
@@ -123,9 +123,6 @@ void main() {
       inner: createSduiRouter(
         database: database,
         sessionManager: sessions,
-        // Token de serviço configurado: a sessão do app tem de
-        // continuar valendo nas rotas de solicitações.
-        apiToken: 'token-de-servico',
       ).call,
       users: users,
       sessions: sessions,
@@ -257,7 +254,7 @@ void main() {
   });
 
   test(
-    'POST: sessão vale com SDUI_API_TOKEN configurado; criar é gate',
+    'POST: sessão vale nas rotas de solicitações; criar é gate',
     () async {
       final aluno = await tokenFor('aluno');
       final created = await call(

@@ -102,8 +102,7 @@ Key categories:
 | `DATA_FILE` | `data/acessilia_db.json` | JSON persistence file |
 | `SDUI_BIND_ADDRESS` | `0.0.0.0` | Bind address |
 | `SDUI_ALLOWED_ORIGINS` | `*` | CORS origins (comma-separated) |
-| `SDUI_API_TOKEN` | — | Bearer token for preferences/SSE |
-| `SDUI_WEBHOOK_TOKEN` | — | Bearer token for bot-acess webhook |
+| `SDUI_WEBHOOK_TOKEN` | — | Bearer token for bot-acess webhook (required: webhook is fail-closed without it) |
 
 ### Client Environment (via `--dart-define`)
 | Variable | Default (Dev) | Production |
@@ -151,7 +150,7 @@ expect(response.statusCode, 200);
 - IDOR prevention: scope checks per class/enrollment + `hasPermission()` on every route
 - Last admin protection: cannot remove final administrator
 - CORS: `SDUI_ALLOWED_ORIGINS` with `Vary: Origin`
-- Bearer tokens optional via `SDUI_API_TOKEN` / `SDUI_WEBHOOK_TOKEN`
+- Webhook Bearer token via `SDUI_WEBHOOK_TOKEN` (fail-closed when unset); API routes use the user session
 
 ## Documentation References
 - `docs/architecture/ARCHITECTURE.md` — Full architecture with Mermaid diagrams

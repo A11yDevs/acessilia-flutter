@@ -3708,7 +3708,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Token de autenticação (SDUI_API_TOKEN ou sessão)"
+        "description": "Token de sessão do usuário autenticado"
       }
     },
     "schemas": {

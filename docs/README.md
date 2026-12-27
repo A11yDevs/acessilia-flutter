@@ -74,7 +74,7 @@ O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor
 ```bash
 cp .env.example .env
 # Ajuste PORT se 8081 estiver em uso; SDUI_ALLOWED_ORIGINS,
-# SDUI_API_TOKEN e SDUI_WEBHOOK_TOKEN reforçam a segurança em produção
+# SDUI_WEBHOOK_TOKEN é obrigatório para o webhook do bot-acess em produção
 docker compose up -d --build
 ```
 
