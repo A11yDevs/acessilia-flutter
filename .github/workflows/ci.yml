@@ -972,7 +972,7 @@ jobs:
           name: acessilia-macos-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Create Release
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.version.outputs.tag_name }}
           name: "Acessilia v${{ needs.version.outputs.full_version }}"
