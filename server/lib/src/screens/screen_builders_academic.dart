@@ -269,6 +269,15 @@ widget contentState = ListView(
   );
 }
 
+/// Disciplinas fora do admin (paridade UFG): lista somente leitura
+/// das disciplinas no escopo de quem está logado (a rota filtra por
+/// permissão `disciplinas.visualizar` + vínculo, espelhando o escopo
+/// de materiais da etapa 5). Cada item é título de nível 3 (o nome
+/// aparece uma vez) e o botão nomeia a disciplina ao abrir as
+/// turmas dela; gerenciar continua no admin/REST com
+/// `disciplinas.gerenciar`, sem botão morto aqui. O nome aparece
+/// uma vez só: no botão-título de nível 3 ("Ver turmas de X"),
+/// nunca também como heading do card (leitura duplicada).
 RfwScreenPayload _buildSubjectsScreen(Map<String, Object> data) {
   return RfwScreenPayload(
     screenId: 'subjects',

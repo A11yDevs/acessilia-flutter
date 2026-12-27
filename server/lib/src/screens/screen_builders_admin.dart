@@ -892,6 +892,113 @@ widget contentState = ListView(
   );
 }
 
+/// Relatório de conformidade LBI em tela (etapa 13): antes só
+/// existia o HTML para baixar, que no aplicativo não abria como
+/// tela navegável por leitor de tela. Mesmos números e checklist
+/// do relatório HTML (`ReportService.lbiReportData`), com status
+/// em texto ("Conforme"/"Pendente" + evidência), nunca só cor, e
+/// o download do HTML continua oferecido para assinatura/arquivo.
+RfwScreenPayload _buildAdminLbiReportScreen(Map<String, Object> data) {
+  return RfwScreenPayload(
+    screenId: 'admin_lbi_report',
+    title: 'Relatório de Conformidade LBI',
+    initialData: _merge(<String, Object>{
+      'state': 'ready',
+      'errorMessage': '',
+      'errorAction': 'retry',
+      'heading': 'Conformidade com a Lei Brasileira de Inclusão',
+      'periodLabel': '',
+      'metricItems': <Map<String, Object>>[],
+      'categoryState': 'empty',
+      'categoryItems': <Map<String, Object>>[],
+      'categoryEmptyLabel':
+          'Nenhum material registrado no período do relatório.',
+      'checklistItems': <Map<String, Object>>[],
+      'downloadUrl': '/api/v1/reports/conformidade-lbi.html',
+      'downloadFilename': 'conformidade-lbi.html',
+    }, data),
+    rfwtxt:
+        '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar o relatório LBI')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.heading, level: 2),
+    SizedBox(height: 8.0),
+    Text(text: data.periodLabel),
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Sumário executivo", level: 3),
+    SizedBox(height: 8.0),
+    ...for item in data.metricItems: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        child: Text(text: item.label),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    SemanticHeader(text: "Materiais por categoria", level: 3),
+    SizedBox(height: 8.0),
+    switch data.categoryState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.categoryItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Text(text: item.label),
+            ),
+          ),
+        ],
+      ),
+      default: Text(text: data.categoryEmptyLabel),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Checklist de requisitos da LBI", level: 3),
+    SizedBox(height: 8.0),
+    ...for item in data.checklistItems: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            SemanticHeader(text: item.heading, level: 4),
+            SizedBox(height: 4.0),
+            Text(text: item.label),
+          ],
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    AccessibleButton(
+      label: "Baixar o relatório LBI em HTML",
+      variant: "outlined",
+      isLoading: data.isDownloading,
+      busyKey: data.downloadUrl,
+      onPressed: event "download" {
+        busyKey: data.downloadUrl,
+        url: data.downloadUrl,
+        filename: data.downloadFilename
+      },
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+  );
+}
+
 // ---------------------------------------------------------------------
 // Admin form screens. The route layer loads the entity being edited
 // into `form` (or reports an error state); creating starts blank.

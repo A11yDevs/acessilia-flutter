@@ -14,7 +14,6 @@ void _registerMaterialRoutes(_SduiContext c) {
   final materials = c.materials;
   final materialUpload = c.materialUpload;
   final botAcessService = c.botAcessService;
-  final processedDocumentService = c.processedDocumentService;
   final materialDownload = c.materialDownload;
   final unauthorizedResponse = c.unauthorizedResponse;
 
@@ -178,7 +177,7 @@ void _registerMaterialRoutes(_SduiContext c) {
   });
 
   // GET /api/v1/materials/<id> - Get material detail with scope check
-  router.get('/api/v1/materials/<id>', (Request request, String id) {
+  router.get('/api/v1/materials/<id>', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -212,6 +211,11 @@ void _registerMaterialRoutes(_SduiContext c) {
       });
     }
     final material = check.material!;
+    // Detalhe rico (etapa 13): audiodescrição das imagens e
+    // fórmulas verbalizadas da versão processada, as mesmas
+    // seções da tela material_detail. Material não processado
+    // não busca o Core; o vazio declara o motivo.
+    final richDetail = await c.richDetailScreenData(material);
     return _jsonResponse(200, {
       'success': true,
       'material': <String, Object?>{
@@ -219,6 +223,16 @@ void _registerMaterialRoutes(_SduiContext c) {
         'status': material.currentStatus,
         'subject': material.subjectName,
         'htmlContent': '',
+      },
+      'richDetail': <String, Object?>{
+        'images': richDetail['images'],
+        'imagesState': richDetail['imagesState'],
+        'imagesNotice': richDetail['imagesNotice'],
+        'imagesEmptyLabel': richDetail['imagesEmptyLabel'],
+        'formulas': richDetail['formulas'],
+        'formulasState': richDetail['formulasState'],
+        'formulasNotice': richDetail['formulasNotice'],
+        'formulasEmptyLabel': richDetail['formulasEmptyLabel'],
       },
       // Campos planos para as telas RFW (material_detail lê title direto).
       'materialId': material.id,
@@ -343,23 +357,11 @@ void _registerMaterialRoutes(_SduiContext c) {
             versions.map((v) => v.versionNumber).toList(),
       });
     }
-    Future<String?> versionText(MaterialVersion version) async {
-      final name = version.originalFilename.toLowerCase();
-      final textual = version.versionType != 'ORIGINAL' ||
-          version.mimeType.startsWith('text/') ||
-          name.endsWith('.txt') ||
-          name.endsWith('.html') ||
-          name.endsWith('.htm') ||
-          name.endsWith('.md');
-      if (!textual) return null;
-      return processedDocumentService.loadProcessedHtml(version);
-    }
-
     final result = const MaterialDiffService().diff(
       from: from,
       to: to,
-      fromText: await versionText(from),
-      toText: await versionText(to),
+      fromText: await c.versionDiffText(from),
+      toText: await c.versionDiffText(to),
     );
     return _jsonResponse(200, {
       'success': true,

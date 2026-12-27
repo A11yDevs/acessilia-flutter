@@ -87,6 +87,19 @@ widget contentState = ListView(
                   ),
                   SizedBox(height: 8.0),
                   Text(text: item.subtitle),
+                  switch item.compareState {
+                    "ready": Padding(
+                      padding: [0.0, 12.0, 0.0, 0.0],
+                      child: OutlinedButton(
+                        onPressed: event "navigate" {
+                          screenId: "review_compare",
+                          id: item.materialId
+                        },
+                        child: Text(text: item.compareLabel),
+                      ),
+                    ),
+                    default: SizedBox(height: 0.0),
+                  },
                 ],
               ),
             ),
@@ -153,6 +166,19 @@ widget contentState = ListView(
                     "ready": Padding(
                       padding: [0.0, 12.0, 0.0, 0.0],
                       child: Text(text: item.supersededNotice),
+                    ),
+                    default: SizedBox(height: 0.0),
+                  },
+                  switch item.compareState {
+                    "ready": Padding(
+                      padding: [0.0, 12.0, 0.0, 0.0],
+                      child: OutlinedButton(
+                        onPressed: event "navigate" {
+                          screenId: "review_compare",
+                          id: item.materialId
+                        },
+                        child: Text(text: item.compareLabel),
+                      ),
                     ),
                     default: SizedBox(height: 0.0),
                   },
@@ -582,12 +608,134 @@ widget contentState = ListView(
   );
 }
 
-/// Disciplinas fora do admin (paridade UFG): lista somente leitura
-/// das disciplinas no escopo de quem está logado (a rota filtra por
-/// permissão `disciplinas.visualizar` + vínculo, espelhando o escopo
-/// de materiais da etapa 5). Cada item é título de nível 3 (o nome
-/// aparece uma vez) e o botão nomeia a disciplina ao abrir as
-/// turmas dela; gerenciar continua no admin/REST com
-/// `disciplinas.gerenciar`, sem botão morto aqui. O nome aparece
-/// uma vez só: no botão-título de nível 3 ("Ver turmas de X"),
-/// nunca também como heading do card (leitura duplicada).
+/// Comparação de versões para revisão (etapa 13): o diff real da
+/// etapa 11 (`MaterialDiffService`) em tela, não só no REST.
+/// Resumo falado primeiro (quantas linhas entraram/saíram),
+/// metadados alterados e cada linha adicionada/removida nomeando
+/// versão e número da linha — sinal +/− sozinho não diz nada para
+/// quem ouve. Versão binária sem texto declara isso; comparação
+/// idêntica também. Os botões de outra comparação nomeiam as duas
+/// versões e marcam a atual no rótulo.
+RfwScreenPayload _buildReviewCompareScreen(
+  Map<String, String> queryParams,
+  Map<String, Object> data,
+) {
+  final materialId = queryParams['id'] ?? '';
+  return RfwScreenPayload(
+    screenId: 'review_compare',
+    title: 'Comparar versões',
+    initialData: _merge(<String, Object>{
+      'materialId': materialId,
+      'state': 'error',
+      'errorMessage': 'Material não encontrado.',
+      'errorAction': 'none',
+      'heading': 'Comparar versões do material',
+      'summaryLabel': '',
+      'metadataState': 'empty',
+      'metadataItems': <Map<String, Object>>[],
+      'metadataEmptyLabel': 'Nenhum metadado mudou entre as versões.',
+      'changesState': 'empty',
+      'changeItems': <Map<String, Object>>[],
+      'changesEmptyLabel': '',
+      'changesNotice': '',
+      'changesNoticeState': 'none',
+      'optionsState': 'empty',
+      'compareOptions': <Map<String, Object>>[],
+    }, data),
+    rfwtxt:
+        '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao comparar versões')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: data.heading, level: 2),
+    SizedBox(height: 8.0),
+    Text(text: data.summaryLabel),
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Metadados alterados", level: 3),
+    SizedBox(height: 8.0),
+    switch data.metadataState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.metadataItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Text(text: item.label),
+            ),
+          ),
+        ],
+      ),
+      default: Text(text: data.metadataEmptyLabel),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Linhas alteradas", level: 3),
+    SizedBox(height: 8.0),
+    switch data.changesState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for item in data.changeItems: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  SemanticHeader(text: item.heading, level: 4),
+                  SizedBox(height: 4.0),
+                  Text(text: item.text),
+                ],
+              ),
+            ),
+          ),
+          switch data.changesNoticeState {
+            "ready": Text(text: data.changesNotice),
+            default: SizedBox(height: 0.0),
+          },
+        ],
+      ),
+      default: Text(text: data.changesEmptyLabel),
+    },
+    switch data.optionsState {
+      "ready": Padding(
+        padding: [0.0, 24.0, 0.0, 0.0],
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            SemanticHeader(text: "Comparar com outra versão", level: 3),
+            SizedBox(height: 12.0),
+            ...for option in data.compareOptions: Padding(
+              padding: [0.0, 0.0, 0.0, 12.0],
+              child: OutlinedButton(
+                onPressed: event "navigate" {
+                  screenId: "review_compare",
+                  id: data.materialId,
+                  v1: option.v1,
+                  v2: option.v2
+                },
+                child: Text(text: option.label),
+              ),
+            ),
+          ],
+        ),
+      ),
+      default: SizedBox(height: 0.0),
+    },
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+  );
+}

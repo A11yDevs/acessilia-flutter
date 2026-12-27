@@ -25,6 +25,7 @@ import '../services/backup_service.dart';
 import '../services/certificate_service.dart';
 import '../services/download_service.dart';
 import '../services/material_diff_service.dart';
+import '../services/material_rich_detail_service.dart';
 import '../services/material_service.dart';
 import '../services/notification_sse_event.dart';
 import '../services/piper_tts_service.dart';

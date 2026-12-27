@@ -125,6 +125,8 @@ class ScreenBuilders {
         return _buildEnrollmentsScreen(queryParams, data);
       case 'reviews':
         return _buildReviewsScreen(data);
+      case 'review_compare':
+        return _buildReviewCompareScreen(queryParams, data);
       case 'certificates':
         return _buildCertificatesScreen(data);
       case 'certificate_detail':
@@ -175,6 +177,8 @@ class ScreenBuilders {
         return _buildAdminBackupsScreen(data);
       case 'admin_system_config':
         return _buildAdminSystemConfigScreen(data);
+      case 'admin_lbi_report':
+        return _buildAdminLbiReportScreen(data);
       default:
         return null;
     }

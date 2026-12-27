@@ -233,6 +233,26 @@ RfwScreenPayload _buildMaterialDetailScreen(
       'listenState': 'none',
       'statusMessage': '',
       'canRequestState': 'none',
+      // Detalhe rico (etapa 13): audiodescrição e matemática
+      // verbalizada da versão processada, compostas pela rota.
+      // Sem dados da rota, o vazio honesto é "ainda não
+      // processado" — nunca lista vazia sem explicação.
+      'images': <Map<String, Object>>[],
+      'imagesState': 'empty',
+      'imagesNotice': '',
+      'imagesNoticeState': 'none',
+      'imagesEmptyLabel':
+          'As descrições das imagens aparecem aqui depois do '
+          'processamento deste material.',
+      'formulas': <Map<String, Object>>[],
+      'formulasState': 'empty',
+      'formulasNotice': '',
+      'formulasNoticeState': 'none',
+      'formulasEmptyLabel':
+          'As fórmulas verbalizadas aparecem aqui depois do '
+          'processamento deste material.',
+      'compareState': 'none',
+      'compareLabel': '',
     }, data),
     rfwtxt:
         '''
@@ -266,6 +286,66 @@ widget contentState = ListView(
         child: Text(text: "Ouvir este material"),
       ),
       default: SizedBox(height: 0.0),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Audiodescrição das imagens", level: 3),
+    SizedBox(height: 8.0),
+    switch data.imagesState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for image in data.images: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  SemanticHeader(text: image.heading, level: 4),
+                  SizedBox(height: 4.0),
+                  Text(text: image.description),
+                  SizedBox(height: 4.0),
+                  Text(text: image.provenanceLabel),
+                ],
+              ),
+            ),
+          ),
+          switch data.imagesNoticeState {
+            "ready": Text(text: data.imagesNotice),
+            default: SizedBox(height: 0.0),
+          },
+        ],
+      ),
+      default: Text(text: data.imagesEmptyLabel),
+    },
+    SizedBox(height: 24.0),
+    SemanticHeader(text: "Matemática verbalizada", level: 3),
+    SizedBox(height: 8.0),
+    switch data.formulasState {
+      "ready": Column(
+        crossAxisAlignment: "start",
+        children: [
+          ...for formula in data.formulas: Padding(
+            padding: [0.0, 0.0, 0.0, 12.0],
+            child: AccessibleCard(
+              child: Column(
+                crossAxisAlignment: "start",
+                children: [
+                  SemanticHeader(text: formula.heading, level: 4),
+                  SizedBox(height: 4.0),
+                  Text(text: formula.original),
+                  SizedBox(height: 4.0),
+                  Text(text: formula.spokenLabel),
+                ],
+              ),
+            ),
+          ),
+          switch data.formulasNoticeState {
+            "ready": Text(text: data.formulasNotice),
+            default: SizedBox(height: 0.0),
+          },
+        ],
+      ),
+      default: Text(text: data.formulasEmptyLabel),
     },
     SizedBox(height: 24.0),
     SemanticHeader(text: "Baixar este material", level: 3),
@@ -305,6 +385,19 @@ widget contentState = ListView(
         ],
       ),
       default: Text(text: data.statusMessage),
+    },
+    switch data.compareState {
+      "ready": Padding(
+        padding: [0.0, 12.0, 0.0, 0.0],
+        child: OutlinedButton(
+          onPressed: event "navigate" {
+            screenId: "review_compare",
+            id: data.materialId
+          },
+          child: Text(text: data.compareLabel),
+        ),
+      ),
+      default: SizedBox(height: 0.0),
     },
     switch data.canRequestState {
       "ready": Padding(

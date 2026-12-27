@@ -540,4 +540,352 @@ extension _SduiScreenHelpers on _SduiContext {
         },
     ];
   }
+
+  // --- Etapa 13: detalhe rico, compare e relatório LBI em tela ---
+
+  /// Texto comparável de uma versão para o diff — mesma regra da
+  /// rota REST `/diff`: versão processada ou arquivo textual tem
+  /// texto; binário original (PDF) não, e o diff declara isso em
+  /// vez de inventar conteúdo.
+  Future<String?> versionDiffText(MaterialVersion version) async {
+    final name = version.originalFilename.toLowerCase();
+    final textual =
+        version.versionType != 'ORIGINAL' ||
+        version.mimeType.startsWith('text/') ||
+        name.endsWith('.txt') ||
+        name.endsWith('.html') ||
+        name.endsWith('.htm') ||
+        name.endsWith('.md');
+    if (!textual) return null;
+    return processedDocumentService.loadProcessedHtml(version);
+  }
+
+  /// Seções do detalhe rico (audiodescrição + matemática
+  /// verbalizada + botão de comparar) para `material_detail`.
+  /// O escopo já foi conferido por quem chama, antes de qualquer
+  /// leitura do documento processado — como no player TTS.
+  /// Material ainda processando não busca o Core: o vazio diz
+  /// que aparece depois do processamento.
+  Future<Map<String, Object>> richDetailScreenData(Material material) async {
+    final versions = materials.versions(material.id);
+    final compare = <String, Object>{
+      'compareState': versions.length >= 2 ? 'ready' : 'none',
+      // Sem repetir o título: ele já é o H2 da tela.
+      'compareLabel': versions.length >= 2
+          ? 'Comparar versões deste material'
+          : '',
+    };
+    if (!materialContentReady(material.currentStatus)) {
+      final waiting = material.currentStatus == 'FALHA_PROCESSAMENTO'
+          ? 'O processamento deste material falhou, por isso ainda '
+                'não há descrições nem fórmulas para mostrar aqui.'
+          : 'As descrições das imagens e as fórmulas verbalizadas '
+                'aparecem aqui quando o processamento terminar.';
+      return <String, Object>{
+        ...compare,
+        'images': const <Map<String, Object>>[],
+        'imagesState': 'empty',
+        'imagesNotice': '',
+        'imagesNoticeState': 'none',
+        'imagesEmptyLabel': waiting,
+        'formulas': const <Map<String, Object>>[],
+        'formulasState': 'empty',
+        'formulasNotice': '',
+        'formulasNoticeState': 'none',
+        'formulasEmptyLabel': waiting,
+      };
+    }
+    final processedVersion = processedDocumentService
+        .findProcessedVersionOrNull(material.id);
+    final html = processedVersion == null
+        ? null
+        : await processedDocumentService.loadProcessedHtml(processedVersion);
+    final rich = const MaterialRichDetailService().build(
+      processedHtml: html,
+      altTextRows: processedVersion == null
+          ? const []
+          : materials.listAltTexts(processedVersion.id),
+    );
+    final hasContent = rich['hasProcessedContent'] == true;
+    final images = rich['images']! as List<Map<String, Object>>;
+    final formulas = rich['formulas']! as List<Map<String, Object>>;
+    return <String, Object>{
+      ...compare,
+      'images': images,
+      'imagesState': images.isEmpty ? 'empty' : 'ready',
+      'imagesNotice': rich['imagesNotice']! as String,
+      'imagesNoticeState': (rich['imagesNotice']! as String).isEmpty
+          ? 'none'
+          : 'ready',
+      'imagesEmptyLabel': hasContent
+          ? 'Nenhuma imagem com descrição foi encontrada neste '
+                'material processado.'
+          : 'O conteúdo processado deste material ainda não está '
+                'disponível para mostrar as descrições das imagens.',
+      'formulas': formulas,
+      'formulasState': formulas.isEmpty ? 'empty' : 'ready',
+      'formulasNotice': rich['formulasNotice']! as String,
+      'formulasNoticeState': (rich['formulasNotice']! as String).isEmpty
+          ? 'none'
+          : 'ready',
+      'formulasEmptyLabel': hasContent
+          ? 'Nenhuma fórmula foi encontrada neste material processado.'
+          : 'O conteúdo processado deste material ainda não está '
+                'disponível para mostrar as fórmulas verbalizadas.',
+    };
+  }
+
+  /// Dados da tela `review_compare`: diff real entre duas versões
+  /// (padrão: penúltima × mais recente), com resumo falado,
+  /// metadados em português e linhas nomeando versão e número.
+  /// Escopo/permissão são conferidos por quem chama, espelhando a
+  /// rota REST `/diff`.
+  Future<Map<String, Object>> reviewCompareScreenData(
+    Material material,
+    Map<String, String> query,
+  ) async {
+    final versions = materials.versions(material.id)
+      ..sort((a, b) => a.versionNumber.compareTo(b.versionNumber));
+    final heading = 'Comparar versões de ${material.title}';
+    if (versions.length < 2) {
+      return <String, Object>{
+        'state': 'ready',
+        'heading': heading,
+        'summaryLabel':
+            'Este material tem só uma versão registrada, por isso '
+            'ainda não há o que comparar. Quando uma nova versão '
+            'for enviada ou processada, a comparação aparece aqui.',
+        'metadataState': 'empty',
+        'metadataItems': const <Map<String, Object>>[],
+        'metadataEmptyLabel': 'Sem uma segunda versão, nenhum metadado muda.',
+        'changesState': 'empty',
+        'changeItems': const <Map<String, Object>>[],
+        'changesEmptyLabel': 'Sem uma segunda versão, nenhuma linha muda.',
+        'changesNotice': '',
+        'changesNoticeState': 'none',
+        'optionsState': 'empty',
+        'compareOptions': const <Map<String, Object>>[],
+      };
+    }
+    MaterialVersion? byNumber(int number) {
+      for (final version in versions) {
+        if (version.versionNumber == number) return version;
+      }
+      return null;
+    }
+
+    final requestedV1 = int.tryParse(query['v1'] ?? '');
+    final requestedV2 = int.tryParse(query['v2'] ?? '');
+    if ((query.containsKey('v1') && requestedV1 == null) ||
+        (query.containsKey('v2') && requestedV2 == null)) {
+      return notFoundError(
+        'Informe o número das versões a comparar, por exemplo '
+        'a versão ${versions[versions.length - 2].versionNumber} '
+        'com a versão ${versions.last.versionNumber}.',
+      );
+    }
+    final from = requestedV1 == null
+        ? versions[versions.length - 2]
+        : byNumber(requestedV1);
+    final to = requestedV2 == null ? versions.last : byNumber(requestedV2);
+    if (from == null || to == null) {
+      return notFoundError(
+        'A versão ${from == null ? requestedV1 : requestedV2} não '
+        'existe neste material. Versões existentes: '
+        '${versions.map((v) => v.versionNumber).join(', ')}.',
+      );
+    }
+
+    final result = const MaterialDiffService().diff(
+      from: from,
+      to: to,
+      fromText: await versionDiffText(from),
+      toText: await versionDiffText(to),
+    );
+    final summary = result['summary']! as Map<String, Object?>;
+    final added = summary['addedLines']! as int;
+    final removed = summary['removedLines']! as int;
+    final unchanged = summary['unchangedLines']! as int;
+    final identical = result['identical'] == true;
+    final textAvailable = result['textAvailable'] == true;
+
+    String humanBytes(Object? raw) {
+      final bytes = raw is int ? raw : int.tryParse('$raw') ?? 0;
+      if (bytes < 1024) return '$bytes bytes';
+      if (bytes < 1024 * 1024) {
+        return '${(bytes / 1024).toStringAsFixed(1).replaceAll('.', ',')} KB';
+      }
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
+    }
+
+    String metadataValue(String field, Object? value) => switch (field) {
+      'fileSizeBytes' => humanBytes(value),
+      'sha256Hash' => () {
+        final hash = '$value';
+        return hash.length > 12 ? '${hash.substring(0, 12)}…' : hash;
+      }(),
+      'versionType' => switch ('$value') {
+        'ORIGINAL' => 'arquivo original',
+        'PROCESSADO_BOT' => 'processado pelo Core',
+        _ => statusLabelPt(value),
+      },
+      _ => '$value',
+    };
+    const metadataNames = <String, String>{
+      'originalFilename': 'Nome do arquivo',
+      'mimeType': 'Tipo do arquivo',
+      'fileSizeBytes': 'Tamanho do arquivo',
+      'sha256Hash': 'Impressão digital SHA-256',
+      'versionType': 'Tipo de versão',
+    };
+    final metadataItems = <Map<String, Object>>[
+      for (final change
+          in (result['metadataChanges']! as List<Map<String, Object?>>))
+        <String, Object>{
+          'label':
+              '${metadataNames[change['field']] ?? change['field']}: '
+              'de ${metadataValue('${change['field']}', change['from'])} '
+              'para ${metadataValue('${change['field']}', change['to'])}.',
+        },
+    ];
+
+    const maxChangeItems = 100;
+    final allChanges = result['changes']! as List<Map<String, Object?>>;
+    final changeItems = <Map<String, Object>>[
+      for (final change in allChanges.take(maxChangeItems))
+        <String, Object>{
+          'heading': change['type'] == 'added'
+              ? 'Linha adicionada na versão ${to.versionNumber}, '
+                    'linha ${change['toLine']}'
+              : 'Linha removida da versão ${from.versionNumber}, '
+                    'linha ${change['fromLine']}',
+          'text': '${change['text']}',
+        },
+    ];
+    final noticeParts = <String>[
+      if (allChanges.length > maxChangeItems)
+        'Mostrando as primeiras $maxChangeItems de '
+            '${allChanges.length} linhas alteradas.',
+      if (result['truncated'] == true)
+        'A comparação foi truncada pelo tamanho do documento; '
+            'o resumo acima conta só a parte comparada.',
+    ];
+
+    final latest = versions.last;
+    final compareOptions = <Map<String, Object>>[
+      for (final version in versions)
+        if (version.versionNumber != latest.versionNumber)
+          <String, Object>{
+            'v1': '${version.versionNumber}',
+            'v2': '${latest.versionNumber}',
+            'label':
+                'Comparar a versão ${version.versionNumber} com a '
+                'versão ${latest.versionNumber} (mais recente)'
+                '${version.versionNumber == from.versionNumber && latest.versionNumber == to.versionNumber ? ' — comparação atual' : ''}',
+          },
+    ];
+
+    return <String, Object>{
+      'state': 'ready',
+      'heading': heading,
+      'summaryLabel': identical
+          ? 'As versões ${from.versionNumber} e ${to.versionNumber} '
+                'são idênticas no conteúdo e nos metadados comparados.'
+          : textAvailable
+          ? 'Da versão ${from.versionNumber} para a versão '
+                '${to.versionNumber}: $added linhas adicionadas, '
+                '$removed linhas removidas, $unchanged linhas sem '
+                'alteração e ${metadataItems.length} itens de '
+                'metadado mudaram.'
+          : 'Da versão ${from.versionNumber} para a versão '
+                '${to.versionNumber}: ${metadataItems.length} itens '
+                'de metadado mudaram. O texto de uma das versões '
+                'não está disponível para comparar linha a linha.',
+      'metadataState': metadataItems.isEmpty ? 'empty' : 'ready',
+      'metadataItems': metadataItems,
+      'metadataEmptyLabel':
+          'Nenhum metadado mudou da versão ${from.versionNumber} '
+          'para a versão ${to.versionNumber}.',
+      'changesState': changeItems.isEmpty ? 'empty' : 'ready',
+      'changeItems': changeItems,
+      'changesEmptyLabel': !textAvailable
+          ? 'O texto de uma das versões não está disponível para '
+                'comparar linha a linha (arquivo binário). '
+                'Compare os metadados acima.'
+          : 'Nenhuma linha mudou da versão ${from.versionNumber} '
+                'para a versão ${to.versionNumber}.',
+      'changesNotice': noticeParts.join(' '),
+      'changesNoticeState': noticeParts.isEmpty ? 'none' : 'ready',
+      'optionsState': compareOptions.isEmpty ? 'empty' : 'ready',
+      'compareOptions': compareOptions,
+    };
+  }
+
+  /// Dados da tela `admin_lbi_report`: mesmos números/checklist
+  /// do relatório HTML, compostos como textos únicos por item
+  /// (status em palavras, nunca só cor).
+  Map<String, Object> lbiReportScreenData() {
+    final report = reportService.lbiReportData();
+    String percent(Object? raw) {
+      final value = raw is num ? raw.toDouble() : 0.0;
+      return '${value.toStringAsFixed(1).replaceAll('.', ',')}%';
+    }
+
+    final byCategory = report['byCategory']! as List<Map<String, Object?>>;
+    final checklist = report['checklist']! as List<Map<String, Object?>>;
+    return <String, Object>{
+      'state': 'ready',
+      'heading': 'Conformidade com a Lei Brasileira de Inclusão',
+      'periodLabel':
+          'Instituição: ${report['institutionName']}. '
+          'Período: ${report['periodLabel']}.',
+      'metricItems': <Map<String, Object>>[
+        {'label': 'Total de materiais: ${report['totalMaterials']}'},
+        {
+          'label':
+              'Materiais processados pelo Core: '
+              '${report['processedMaterials']}',
+        },
+        {
+          'label':
+              'Materiais revisados humanamente: '
+              '${report['reviewedMaterials']}',
+        },
+        {'label': 'Materiais aprovados: ${report['approvedMaterials']}'},
+        {'label': 'Materiais certificados: ${report['certifiedMaterials']}'},
+        {
+          'label':
+              'Taxa de conformidade: '
+              '${percent(report['complianceRate'])} '
+              '(certificados sobre o total de materiais)',
+        },
+      ],
+      'categoryState': byCategory.isEmpty ? 'empty' : 'ready',
+      'categoryItems': <Map<String, Object>>[
+        for (final category in byCategory)
+          <String, Object>{
+            'label':
+                'Categoria ${statusLabelPt(category['category'])}: '
+                '${category['total']} materiais no total, '
+                '${category['processed']} processados, '
+                '${category['reviewed']} revisados, '
+                '${category['approved']} aprovados e '
+                '${category['certified']} certificados; taxa de '
+                'aprovação de ${percent(category['approvalRate'])}.',
+          },
+      ],
+      'categoryEmptyLabel':
+          'Nenhum material registrado no período do relatório.',
+      'checklistItems': <Map<String, Object>>[
+        for (final item in checklist)
+          <String, Object>{
+            'heading': '${item['requirement']}',
+            'label':
+                '${item['description']}. Situação: '
+                '${item['compliant'] == true ? 'Conforme' : 'Pendente'}. '
+                'Evidência: ${item['evidence']}.',
+          },
+      ],
+    };
+  }
 }

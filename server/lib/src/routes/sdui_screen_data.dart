@@ -85,6 +85,8 @@ extension _SduiScreenData on _SduiContext {
               menuEntry('admin_users', 'Usuários'),
             if (user.can('auditoria.visualizar'))
               menuEntry('admin_audit_logs', 'Logs de Auditoria'),
+            if (user.can('auditoria.visualizar'))
+              menuEntry('admin_lbi_report', 'Relatório de Conformidade LBI'),
             if (user.can('processing_jobs.gerenciar'))
               menuEntry('admin_processing_jobs', 'Processamentos de Materiais'),
             if (user.can('backups.gerenciar'))
@@ -234,6 +236,9 @@ extension _SduiScreenData on _SduiContext {
           );
           return <String, Object>{
             'state': 'ready',
+            // Audiodescrição, matemática verbalizada e comparar
+            // versões (etapa 13), depois do escopo conferido.
+            ...await richDetailScreenData(material),
             'materialTitle': material.title,
             'subjectLabel': material.subjectName ?? material.category,
             'description': material.description ?? '',
@@ -385,6 +390,11 @@ extension _SduiScreenData on _SduiContext {
                     'startEndpoint':
                         '/api/v1/reviews/iniciar'
                         '?materialVersionId=${q.materialVersionId}',
+                    'materialId': q.materialId.toString(),
+                    'compareLabel': 'Comparar versões de ${q.title}',
+                    'compareState': user.can('materiais.visualizar')
+                        ? 'ready'
+                        : 'none',
                   };
                 }).toList();
           // Em andamento: concluir com justificativa. Correção para
@@ -435,6 +445,12 @@ extension _SduiScreenData on _SduiContext {
                         'revisada.'
                   : '',
               'supersededNoticeState': r.superseded ? 'ready' : 'none',
+              'materialId': '${r.materialId ?? ''}',
+              'compareLabel': 'Comparar versões de $title',
+              'compareState':
+                  r.materialId != null && user.can('materiais.visualizar')
+                  ? 'ready'
+                  : 'none',
               'concludeActions': r.superseded
                   ? <Map<String, Object>>[
                       if (canEvaluate && (own || canApprove))
@@ -527,6 +543,31 @@ extension _SduiScreenData on _SduiContext {
                       'para avaliar.',
             'form': <String, Object>{'reviewNotes': ''},
           };
+        case 'review_compare':
+          final deniedCompare = deniedUnless(request, [
+            'materiais.visualizar',
+          ]);
+          if (deniedCompare != null) return deniedCompare;
+          final compareMaterialId = int.tryParse(query['id'] ?? '');
+          if (compareMaterialId == null) {
+            return notFoundError('Material não encontrado.');
+          }
+          final compareCheck = materials.checkScope(
+            materialId: compareMaterialId,
+            userId: identity!.user.id,
+            users: users,
+            requirePublished: identity.user.roles.contains('ALUNO'),
+          );
+          if (!compareCheck.allowed || compareCheck.material == null) {
+            return compareCheck.reason == 'Material não encontrado'
+                ? notFoundError('Material não encontrado.')
+                : forbiddenError();
+          }
+          return await reviewCompareScreenData(compareCheck.material!, query);
+        case 'admin_lbi_report':
+          final deniedLbi = deniedUnless(request, ['auditoria.visualizar']);
+          if (deniedLbi != null) return deniedLbi;
+          return lbiReportScreenData();
         case 'certificates':
           if (identity == null) return loginRequiredError();
           if (!admin.hasPermission(identity.user.id, 'certificate_access')) {
