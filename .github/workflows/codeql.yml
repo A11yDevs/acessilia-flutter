@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Nenhum passo faz push nem usa git autenticado; o upload
           # do SARIF usa o token próprio do codeql-action. Não
@@ -115,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Nenhum passo faz push nem usa git autenticado; o upload
           # do SARIF usa o token próprio do codeql-action. Não
@@ -137,7 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Nenhum passo faz push nem usa git autenticado; o upload
           # do SARIF usa o token próprio do codeql-action. Não
@@ -244,7 +244,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Nenhum passo faz push nem usa git autenticado; o upload
           # do SARIF usa o token próprio do codeql-action. Não
