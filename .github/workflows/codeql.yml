@@ -33,11 +33,14 @@
 #   do ci.yml (dart analyze --fatal-infos / flutter analyze +
 #   testes), não deste workflow — não ler "CodeQL verde" como
 #   "app inteiro analisado".
-# - swift: flutter build macos compila o Runner macOS
-#   (AppDelegate/MainFlutterWindow/GeneratedPluginRegistrant).
-#   NÃO cobre app/ios/*.swift nem os RunnerTests (alvos iOS/teste não
-#   são compilados aqui); cobrir iOS exigiria um build de simulador
-#   separado em runner macOS — fica como possível passo futuro.
+# - swift: xcodebuild direto (clean build, DerivedData novo) compila
+#   o Runner macOS (AppDelegate/MainFlutterWindow/
+#   GeneratedPluginRegistrant), com grep de SwiftCompile no log e
+#   guard de extração do AppDelegate.swift no src.zip, igual ao
+#   guard Kotlin. NÃO cobre app/ios/*.swift nem os RunnerTests
+#   (alvos iOS/teste não são compilados aqui); cobrir iOS exigiria
+#   um build de simulador separado em runner macOS — fica como
+#   possível passo futuro.
 #
 # IMPORTANTE — não duplicar com o default setup:
 # Depois que este workflow estiver mergeado na main e verde, desligar
@@ -254,27 +257,120 @@ jobs:
         with:
           channel: stable
           cache: true
+      # pub get ANTES do init: só gera os arquivos gitignored que o
+      # Xcode exige — ephemeral/Flutter-Generated.xcconfig,
+      # GeneratedPluginRegistrant.swift e o pacote SwiftPM local dos
+      # plugins. O --config-only completa a geração que o
+      # `flutter build` faria antes do xcodebuild (xcconfig em modo
+      # debug e os FlutterInputs/FlutterOutputs.xcfilelist vazios
+      # que a fase "Flutter Assemble" referencia) e retorna sem
+      # compilar nada: nenhum swiftc roda fora do rastreio. A única
+      # compilação Swift é o xcodebuild do passo seguinte, já depois
+      # do init, sob o rastreio do CodeQL.
+      - name: Generate macOS config (Flutter)
+        working-directory: app
+        run: |
+          flutter config --enable-macos-desktop
+          flutter pub get
+          flutter build macos --debug --config-only
       - name: Initialize CodeQL
+        id: codeql-init
         uses: github/codeql-action/init@v4
         with:
           languages: swift
           build-mode: manual
-      # Mesmo caminho do ci.yml (enable + pub get gera o ephemeral/
-      # Generated.xcconfig que o Xcode exige), em debug e sem
-      # assinatura: sem conta Apple Developer/team, o CodeSign do
-      # flutter build falha (ver comentário no build-macos do
-      # ci.yml); as variáveis FLUTTER_XCODE_* desligam a assinatura
-      # sem afetar a compilação Swift rastreada.
-      - name: Build macOS (Flutter/Xcode)
-        working-directory: app
-        env:
-          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
-          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
+      # Build rastreado direto no xcodebuild, não via flutter build:
+      # - o flutter build esconde o xcodebuild (roda com -quiet, sem
+      #   linhas SwiftCompile no log) e reaproveita o cache
+      #   incremental de app/build/macos; se nada recompilar, nenhum
+      #   swiftc roda sob o rastreio e o banco sai vazio com o
+      #   analyze verde — o mesmo risco do guard Kotlin.
+      # - DerivedData novo (mktemp -d, garantido vazio) + clean
+      #   build: nenhuma tarefa SwiftCompile pode ser pulada por
+      #   cache/up-to-date.
+      # - CODE_SIGNING_ALLOWED=NO (+ REQUIRED=NO): sem conta Apple
+      #   Developer/team o CodeSign falha (ver comentário no
+      #   build-macos do ci.yml); como build settings de linha de
+      #   comando vencem pbxproj/xcconfig sem afetar a compilação
+      #   Swift rastreada.
+      # - destination platform=macOS,arch do host: mesmo destino que
+      #   o flutter build --debug usa; sem ele o xcodebuild pode
+      #   cair em destino genérico/universal.
+      # - grep SwiftCompile no log prova no próprio passo que houve
+      #   compilação Swift de verdade, não só build verde; a prova
+      #   final de extração é o guard do src.zip abaixo.
+      - name: Build macOS (xcodebuild)
         run: |
-          flutter config --enable-macos-desktop
-          flutter pub get
-          flutter build macos --debug
+          set -euo pipefail
+          derived_data="$(mktemp -d "${RUNNER_TEMP:-/tmp}/codeql-swift-derived-data.XXXXXX")"
+          log="${RUNNER_TEMP:-/tmp}/codeql-swift-xcodebuild.log"
+          echo "DerivedData (novo): $derived_data"
+          echo "Log do xcodebuild: $log"
+          xcodebuild clean build \
+            -workspace app/macos/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Debug \
+            -destination "platform=macOS,arch=$(uname -m)" \
+            -derivedDataPath "$derived_data" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee "$log"
+          swift_compile_count="$(grep -c "SwiftCompile" "$log" || true)"
+          echo "Linhas SwiftCompile no log: $swift_compile_count"
+          if [ "$swift_compile_count" -eq 0 ]; then
+            echo "FALHA: nenhuma tarefa SwiftCompile no log do xcodebuild;" \
+              "nenhum swiftc rodou sob o rastreio e o banco swift sairia vazio" >&2
+            exit 1
+          fi
+          grep -m 20 "SwiftCompile" "$log"
       - name: Perform CodeQL Analysis
+        id: codeql-analyze
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:swift"
+      # Guard de extração, espelho do guard Kotlin: analyze verde
+      # NÃO prova que o Swift foi extraído (swiftc fora do rastreio
+      # ou tarefa pulada geram banco vazio e zero alertas). Prova
+      # com os outputs oficiais do codeql-action v4 — db-locations
+      # (analyze) e codeql-path (init) — e as estatísticas do
+      # próprio banco finalizado: print-baseline (linhas de código
+      # vistas) e o src.zip, arquivo-fonte de tudo que o extrator
+      # capturou. Falha se o AppDelegate.swift do Runner macOS não
+      # estiver lá.
+      - name: Verify Swift extraction (AppDelegate)
+        env:
+          CODEQL_PATH: ${{ steps.codeql-init.outputs.codeql-path }}
+          DB_LOCATIONS: ${{ steps.codeql-analyze.outputs.db-locations }}
+        run: |
+          set -euo pipefail
+          db="$(python3 -c '
+          import json, os, sys
+          locations = json.loads(os.environ["DB_LOCATIONS"])
+          db = locations.get("swift") or next(iter(locations.values()), "")
+          if not db:
+              sys.exit("db-locations vazio: analyze nao reportou banco swift")
+          print(db)
+          ')"
+          echo "Banco swift: $db"
+          "$CODEQL_PATH" database print-baseline -- "$db"
+          python3 - "$db" <<'PYEOF'
+          import sys, zipfile
+          from pathlib import Path
+
+          db = Path(sys.argv[1])
+          src_zip = db / "src.zip"
+          if not src_zip.is_file():
+              sys.exit(f"FALHA: {src_zip} nao existe; banco nao finalizado/extraido")
+          with zipfile.ZipFile(src_zip) as zf:
+              names = zf.namelist()
+          swift = [n for n in names if n.endswith(".swift")]
+          target = "app/macos/Runner/AppDelegate.swift"
+          hits = [n for n in names if n.endswith("/" + target) or n == target]
+          print(f"src.zip: {len(names)} arquivos, {len(swift)} .swift, "
+                f"AppDelegate do Runner macOS: {len(hits)}")
+          for hit in hits:
+              print(f"  extraido: {hit}")
+          if not hits:
+              sys.exit("FALHA: AppDelegate.swift nao foi extraido pelo CodeQL "
+                       "(zero ocorrencias no src.zip); nao confiar no analyze verde")
+          PYEOF
