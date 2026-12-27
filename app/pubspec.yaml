@@ -46,7 +46,7 @@ dependencies:
   # registra Linux/Windows por padrão — sem media_kit_libs_macos.
   # Download de arquivo da tela SDUI (backup): salvar na pasta de
   # downloads e abrir no aplicativo padrão do sistema.
-  path_provider: ^2.1.5
+  path_provider: ^2.1.7
   open_filex: ^4.7.0
   # Download no navegador (substitui o dart:html descontinuado).
   web: ^1.1.1
