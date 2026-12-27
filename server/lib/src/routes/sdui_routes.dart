@@ -8,6 +8,7 @@ import 'package:shelf_router/shelf_router.dart';
 import '../auth/auth_service.dart';
 import '../auth/middleware.dart';
 import '../auth/password.dart';
+import '../auth/password_policy.dart';
 import '../auth/sessions.dart';
 import '../data/database.dart';
 import '../data/repositories/academic_repository.dart';
@@ -23,6 +24,7 @@ import '../screens/screen_builders.dart';
 import '../services/backup_service.dart';
 import '../services/certificate_service.dart';
 import '../services/download_service.dart';
+import '../services/material_diff_service.dart';
 import '../services/material_service.dart';
 import '../services/notification_sse_event.dart';
 import '../services/piper_tts_service.dart';
@@ -258,6 +260,73 @@ Router createSduiRouter({
     audit: audit,
     hasher: hasher,
   );
+
+  // --- Etapa 11: contrato e senha ---
+  // Toda definição de senha passa pela mesma política, e hash
+  // pré-calculado pelo cliente nunca é aceito: quem define a senha
+  // manda a senha (TLS), o servidor hasheia com Argon2id. Aceitar
+  // `passwordHash` permitia plantar hash com parâmetros absurdos
+  // (DoS no login) ou hash de senha conhecida.
+  Response? passwordRejection(
+    String password, {
+    String? email,
+    String? name,
+    String field = 'password',
+  }) {
+    final errors = const PasswordPolicy().validate(
+      password,
+      email: email,
+      name: name,
+    );
+    if (errors.isEmpty) return null;
+    return _jsonResponse(400, <String, dynamic>{
+      'success': false,
+      'error': 'weak_password',
+      'message': errors.first,
+      'field': field,
+      'errors': errors,
+      'policy': PasswordPolicy.description,
+    });
+  }
+
+  Response? preHashedRejection(Map<String, dynamic> data) {
+    if (!data.containsKey('passwordHash')) return null;
+    return _jsonResponse(400, <String, dynamic>{
+      'success': false,
+      'error': 'password_hash_not_accepted',
+      'message':
+          'Envie a senha no campo password. Hash pré-calculado '
+          'não é aceito.',
+      'field': 'password',
+    });
+  }
+
+  bool plausibleEmail(String email) =>
+      email.length <= 254 &&
+      RegExp(r'^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$').hasMatch(email);
+
+  /// Códigos de função que não existem no banco. Criar usuário com
+  /// função fantasma gerava conta que entra sem permissão nenhuma
+  /// (o bug do `DISCENTE` literal); agora é erro de contrato.
+  List<String> unknownRoleCodes(List<String> codes) {
+    if (codes.isEmpty) return const [];
+    final known = db.db
+        .select('SELECT code FROM roles')
+        .map((row) => row['code'] as String)
+        .toSet();
+    return codes.where((code) => !known.contains(code)).toList();
+  }
+
+  Response unknownRolesRejection(List<String> unknown) =>
+      _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'unknown_role',
+        'message':
+            'Função não encontrada: ${unknown.join(', ')}. '
+            'Confira o código da função.',
+        'field': 'roleCodes',
+        'unknownRoles': unknown,
+      });
 
   // --- SSE Notifications Stream ---
   // Canal interno tipado: cada evento carrega os destinatários e a
@@ -1232,6 +1301,9 @@ Router createSduiRouter({
                   (prefs['preferredDownloadFormat'] as String? ?? 'HTML')
                       .toUpperCase(),
               'readingRuler': prefs['readingRuler'] == true,
+              'currentPassword': '',
+              'newPassword': '',
+              'confirmPassword': '',
             },
           };
         case 'materials':
@@ -2417,6 +2489,38 @@ Router createSduiRouter({
     return _jsonResponse(200, body);
   });
 
+  // Troca de senha self-service (etapa 11): prova a senha atual,
+  // aplica a política e revoga as outras sessões. Cookie exige
+  // CSRF pelo middleware; bearer é isento como nas demais mutações.
+  router.post('/api/v1/auth/change-password', (Request request) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, <String, dynamic>{
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    final data = await _readJsonObject(request);
+    if (data == null) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_body',
+        'message': 'Dados inválidos ou vazios.',
+      });
+    }
+    final outcome = authService.changePassword(
+      session: identity.session,
+      currentPassword: _stringValue(data, 'currentPassword') ?? '',
+      newPassword: _stringValue(data, 'newPassword') ?? '',
+      confirmPassword: _stringValue(data, 'confirmPassword') ?? '',
+      ipAddress: clientIp(request),
+      userAgent: request.headers['user-agent'],
+    );
+    return _jsonResponse(outcome.status, outcome.body)
+        .change(headers: const {'cache-control': 'no-store'});
+  });
+
   // Web login/logout used by the browser-facing shell (cookie session + CSRF).
 
   router.get('/login', (Request request) {
@@ -2599,8 +2703,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         coordenação do seu curso, informando o seu e-mail
         institucional.</li>
       <li>Você recebe uma senha temporária.</li>
-      <li>Entre com a senha temporária e troque a senha nas
-        suas preferências.</li>
+      <li>Entre com a senha temporária e troque a senha em
+        Preferências de Acessibilidade, na seção Senha.</li>
     </ol>
     $contact
     <p><a href="${_loginUrl(request)}">Voltar para a página de entrada</a></p>
@@ -2735,27 +2839,86 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'Dados inválidos ou vazios.',
       });
     }
+    final preHashed = preHashedRejection(data);
+    if (preHashed != null) return preHashed;
 
-    final name = _stringValue(data, 'name') ?? '';
-    final email = _stringValue(data, 'email') ?? '';
-    final roleCode = _stringValue(data, 'roleCode') ?? 'DISCENTE';
-
+    // Etapa 11: antes esta rota gravava o literal 'hashed_password'
+    // e a função inexistente DISCENTE — usuário criado nunca logava.
+    // Agora exige senha de verdade (política + Argon2id no servidor)
+    // e função existente; DISCENTE/ESTUDANTE normalizam para ALUNO.
+    final name = (_stringValue(data, 'name') ?? '').trim();
+    final email = (_stringValue(data, 'email') ?? '').trim().toLowerCase();
+    final password = _stringValue(data, 'password') ?? '';
+    final roleCodes = _roleCodesValue(<String, dynamic>{
+      'roleCodes': data['roleCodes'] ?? data['roleCode'] ?? 'ALUNO',
+    });
+    if (name.isEmpty) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Informe o nome do usuário.',
+        'field': 'name',
+      });
+    }
+    if (!plausibleEmail(email)) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Informe um e-mail válido.',
+        'field': 'email',
+      });
+    }
+    if (roleCodes.isEmpty) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Informe a função do usuário.',
+        'field': 'roleCodes',
+      });
+    }
+    final unknown = unknownRoleCodes(roleCodes);
+    if (unknown.isNotEmpty) return unknownRolesRejection(unknown);
+    final weak = passwordRejection(password, email: email, name: name);
+    if (weak != null) return weak;
+    if (users.findByEmail(email) != null) {
+      return _jsonResponse(409, <String, dynamic>{
+        'success': false,
+        'error': 'email_already_exists',
+        'message': 'Já existe um usuário com esse e-mail.',
+        'field': 'email',
+      });
+    }
     try {
       final userId = users.create(
         name: name,
         email: email,
-        passwordHash: 'hashed_password',
-        roles: roleCode.isNotEmpty ? [roleCode] : [],
+        passwordHash: hasher.hash(password),
+        roles: roleCodes,
+      );
+      audit.add(
+        userId: identity!.user.id,
+        action: 'USER_CREATED',
+        resource: 'users',
+        resourceId: userId,
+        ipAddress: clientIp(request),
+        userAgent: request.headers['user-agent'],
+        details: {'roles': roleCodes},
       );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
+        'id': userId,
         'userId': userId.toString(),
         'name': name,
         'email': email,
-        'role': roleCode,
+        'role': roleCodes.first,
+        'roles': roleCodes,
       });
-    } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
+    } catch (_) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Não foi possível criar o usuário. Confira os dados.',
+      });
     }
   });
 
@@ -3905,33 +4068,68 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'Dados inválidos ou vazios.',
       });
     }
+    final preHashed = preHashedRejection(data);
+    if (preHashed != null) return preHashed;
+    final name = (_stringValue(data, 'name') ?? '').trim();
+    final email = (_stringValue(data, 'email') ?? '').trim().toLowerCase();
+    final plainPassword = _stringValue(data, 'password') ?? '';
+    final roleCodes = _roleCodesValue(data);
+    if (name.isEmpty || !plausibleEmail(email)) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': name.isEmpty
+            ? 'Informe o nome do usuário.'
+            : 'Informe um e-mail válido.',
+        'field': name.isEmpty ? 'name' : 'email',
+      });
+    }
+    final unknown = unknownRoleCodes(roleCodes);
+    if (unknown.isNotEmpty) return unknownRolesRejection(unknown);
+    final weak = passwordRejection(plainPassword, email: email, name: name);
+    if (weak != null) return weak;
+    if (users.findByEmail(email) != null) {
+      return _jsonResponse(409, <String, dynamic>{
+        'success': false,
+        'error': 'email_already_exists',
+        'message': 'Já existe um usuário com esse e-mail.',
+        'field': 'email',
+      });
+    }
     try {
-      // The admin form sends a plain `password`; hash it here instead
-      // of storing a placeholder. `passwordHash` stays accepted for
-      // API clients that pre-hash.
-      final plainPassword = _stringValue(data, 'password') ?? '';
-      final passwordHash =
-          _stringValue(data, 'passwordHash') ??
-          (plainPassword.isNotEmpty ? hasher.hash(plainPassword) : null);
-      if (passwordHash == null || passwordHash.isEmpty) {
-        return _jsonResponse(400, <String, dynamic>{
-          'error': 'Informe a senha do novo usuário.',
-        });
-      }
       final userId = admin.createUser(
-        name: _stringValue(data, 'name') ?? '',
-        email: _stringValue(data, 'email') ?? '',
-        passwordHash: passwordHash,
+        name: name,
+        email: email,
+        passwordHash: hasher.hash(plainPassword),
         status: _stringValue(data, 'status') ?? 'ACTIVE',
       );
-      admin.setUserRoles(userId, _roleCodesValue(data));
+      admin.setUserRoles(userId, roleCodes);
+      audit.add(
+        userId: identity!.user.id,
+        action: 'USER_CREATED',
+        resource: 'users',
+        resourceId: userId,
+        ipAddress: clientIp(request),
+        userAgent: request.headers['user-agent'],
+        details: {'roles': roleCodes},
+      );
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
         'id': userId,
         'userId': userId.toString(),
       });
-    } catch (e) {
-      return _jsonResponse(400, <String, dynamic>{'error': e.toString()});
+    } on ArgumentError catch (e) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': e.message?.toString() ?? 'Dados inválidos.',
+      });
+    } catch (_) {
+      return _jsonResponse(400, <String, dynamic>{
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Não foi possível criar o usuário. Confira os dados.',
+      });
     }
   });
 
@@ -4680,8 +4878,11 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     });
   });
 
-  // GET /api/v1/materials/<id>/diff - Diff between versions (placeholder)
-  router.get('/api/v1/materials/<id>/diff', (Request request, String id) {
+  // GET /api/v1/materials/<id>/diff?v1=<n>&v2=<n> - Diff real
+  // entre duas versões (n = version_number) do mesmo material:
+  // metadados sempre, linhas quando há texto acessível dos dois
+  // lados. Mesmo gate de escopo do detalhe/versions.
+  router.get('/api/v1/materials/<id>/diff', (Request request, String id) async {
     final identity = AcessiliaContext.identityOf(request);
     if (identity == null) {
       return _jsonResponse(401, unauthorizedResponse());
@@ -4703,14 +4904,14 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     }
     final v1 = int.tryParse(request.url.queryParameters['v1'] ?? '');
     final v2 = int.tryParse(request.url.queryParameters['v2'] ?? '');
-    if (v1 == null || v2 == null) {
+    if (v1 == null || v2 == null || v1 < 1 || v2 < 1) {
       return _jsonResponse(400, {
         'success': false,
         'error': 'invalid_params',
-        'message': 'v1 e v2 são obrigatórios',
+        'message':
+            'Informe v1 e v2 com o número das versões a comparar.',
       });
     }
-    // Mesmo gate do detalhe/versions para aluno (ver acima).
     final check = materials.checkScope(
       materialId: materialId,
       userId: identity.user.id,
@@ -4718,19 +4919,58 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       requirePublished: identity.user.roles.contains('ALUNO'),
     );
     if (!check.allowed) {
-      return _jsonResponse(403, {
+      final notFound = materials.findById(materialId) == null;
+      return _jsonResponse(notFound ? 404 : 403, {
         'success': false,
-        'error': 'forbidden',
+        'error': notFound ? 'not_found' : 'forbidden',
         'message': check.reason ?? 'Sem acesso a este material',
       });
     }
-    // TODO: Implement actual diff logic
+    final versions = materials.versions(materialId);
+    MaterialVersion? byNumber(int number) {
+      for (final version in versions) {
+        if (version.versionNumber == number) return version;
+      }
+      return null;
+    }
+
+    final from = byNumber(v1);
+    final to = byNumber(v2);
+    if (from == null || to == null) {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'version_not_found',
+        'message':
+            'Versão ${from == null ? v1 : v2} não existe neste material.',
+        'availableVersions':
+            versions.map((v) => v.versionNumber).toList(),
+      });
+    }
+    Future<String?> versionText(MaterialVersion version) async {
+      final name = version.originalFilename.toLowerCase();
+      final textual = version.versionType != 'ORIGINAL' ||
+          version.mimeType.startsWith('text/') ||
+          name.endsWith('.txt') ||
+          name.endsWith('.html') ||
+          name.endsWith('.htm') ||
+          name.endsWith('.md');
+      if (!textual) return null;
+      return processedDocumentService.loadProcessedHtml(version);
+    }
+
+    final result = const MaterialDiffService().diff(
+      from: from,
+      to: to,
+      fromText: await versionText(from),
+      toText: await versionText(to),
+    );
     return _jsonResponse(200, {
       'success': true,
       'materialId': materialId,
       'v1': v1,
       'v2': v2,
-      'diff': 'Diff functionality to be implemented',
+      'versions': {'v1': from.toJson(), 'v2': to.toJson()},
+      ...result,
     });
   });
 
@@ -5687,16 +5927,63 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
-    final id = academic.createCourse(
-      departmentId: data['departmentId'] as int,
-      code: data['code'] as String,
-      name: data['name'] as String,
-      modality: data['modality'] as String? ?? 'PRESENCIAL',
-      durationSemesters:
-          int.tryParse(data['durationSemesters']?.toString() ?? '8') ?? 8,
-      status: data['status'] as String? ?? 'ACTIVE',
+    // Etapa 11: esta rota criava um CURSO (cópia da rota de cursos,
+    // com cast direto que virava 500 em corpo inválido). Instituição
+    // é code/name (+ tradeName/cnpj/status opcionais), como no admin.
+    final code = (_stringValue(data, 'code') ?? '').trim();
+    final name = (_stringValue(data, 'name') ?? '').trim();
+    if (code.isEmpty || name.isEmpty) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Informe o código e o nome da instituição.',
+        'field': code.isEmpty ? 'code' : 'name',
+      });
+    }
+    final status = _stringValue(data, 'status')?.trim().toUpperCase();
+    if (status != null &&
+        status.isNotEmpty &&
+        status != 'ACTIVE' &&
+        status != 'INACTIVE' &&
+        status != 'ATIVO' &&
+        status != 'INATIVO') {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Status inválido. Use ACTIVE ou INACTIVE.',
+        'field': 'status',
+      });
+    }
+    final duplicate = db.db.select(
+      'SELECT id FROM institutions WHERE code = ?',
+      [code],
     );
-    return _jsonResponse(201, {'success': true, 'id': id});
+    if (duplicate.isNotEmpty) {
+      return _jsonResponse(409, {
+        'success': false,
+        'error': 'code_already_exists',
+        'message': 'Já existe uma instituição com esse código.',
+        'field': 'code',
+      });
+    }
+    try {
+      final id = admin.createInstitution(
+        code: code,
+        name: name,
+        isActive: data['isActive'] is bool ? data['isActive'] as bool : true,
+        status: (status == null || status.isEmpty) ? null : status,
+        tradeName: _stringValue(data, 'tradeName'),
+        cnpj: _stringValue(data, 'cnpj'),
+      );
+      return _jsonResponse(201, {'success': true, 'id': id});
+    } catch (_) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message':
+            'Não foi possível criar a instituição. Confira os dados.',
+      });
+    }
   });
 
   // Departments
@@ -6812,15 +7099,42 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (uid == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
     }
+    final target = users.findById(uid);
+    if (target == null) {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Usuário não encontrado.',
+      });
+    }
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
+    }
+    final preHashed = preHashedRejection(data);
+    if (preHashed != null) return preHashed;
+    // Valida tudo antes de gravar: senha fraca ou função fantasma
+    // não pode deixar nome/e-mail já alterados pela metade.
+    final plainPassword = _stringValue(data, 'password') ?? '';
+    if (plainPassword.isNotEmpty) {
+      final weak = passwordRejection(
+        plainPassword,
+        email: _stringValue(data, 'email') ?? target.email,
+        name: _stringValue(data, 'name') ?? target.name,
+      );
+      if (weak != null) return weak;
+    }
+    List<String>? roleCodes;
+    if (data.containsKey('roleCodes')) {
+      roleCodes = _roleCodesValue(data);
+      final unknown = unknownRoleCodes(roleCodes);
+      if (unknown.isNotEmpty) return unknownRolesRejection(unknown);
     }
     try {
       admin.updateUser(
         uid,
         name: _stringValue(data, 'name'),
-        email: _stringValue(data, 'email'),
+        email: _stringValue(data, 'email')?.trim().toLowerCase(),
         status: _stringValue(data, 'status'),
       );
     } on ArgumentError catch (e) {
@@ -6829,18 +7143,36 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'error': 'invalid_params',
         'message': e.message,
       });
+    } catch (_) {
+      return _jsonResponse(400, {
+        'success': false,
+        'error': 'invalid_params',
+        'message': 'Não foi possível editar o usuário. Confira os dados.',
+      });
     }
-    // Optional new password from the edit form (blank = keep current).
-    final plainPassword = _stringValue(data, 'password') ?? '';
+    var revokedSessions = 0;
     if (plainPassword.isNotEmpty) {
-      admin.resetUserPassword(uid, hasher.hash(plainPassword));
+      // Senha nova pelo admin = reset: cai toda sessão do alvo,
+      // inclusive a do próprio admin se ele editar a si mesmo.
+      users.updatePassword(uid, hasher.hash(plainPassword));
+      revokedSessions = sessions.deleteForUser(uid);
+      audit.add(
+        userId: identity.user.id,
+        action: 'PASSWORD_RESET_BY_ADMIN',
+        resource: 'users',
+        resourceId: uid,
+        ipAddress: clientIp(request),
+        userAgent: request.headers['user-agent'],
+        details: {'revokedSessions': revokedSessions, 'via': 'edit_user'},
+      );
     }
-    // Role codes from the form (comma-separated string or list)
-    // replace the user's roles when the field is present.
-    if (data.containsKey('roleCodes')) {
-      admin.setUserRoles(uid, _roleCodesValue(data));
+    if (roleCodes != null) {
+      admin.setUserRoles(uid, roleCodes);
     }
-    return _jsonResponse(200, {'success': true});
+    return _jsonResponse(200, {
+      'success': true,
+      if (plainPassword.isNotEmpty) 'revokedSessions': revokedSessions,
+    });
   });
 
   router.delete('/api/v1/admin/users/<id>', (Request request, String id) {
@@ -6882,23 +7214,45 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     if (uid == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_id'});
     }
+    final target = users.findById(uid);
+    if (target == null) {
+      return _jsonResponse(404, {
+        'success': false,
+        'error': 'not_found',
+        'message': 'Usuário não encontrado.',
+      });
+    }
     final data = await _readJsonObject(request);
     if (data == null) {
       return _jsonResponse(400, {'success': false, 'error': 'invalid_body'});
     }
+    final preHashed = preHashedRejection(data);
+    if (preHashed != null) return preHashed;
     final plainPassword = _stringValue(data, 'password') ?? '';
-    final newHash =
-        _stringValue(data, 'passwordHash') ??
-        (plainPassword.isNotEmpty ? hasher.hash(plainPassword) : null);
-    if (newHash == null || newHash.isEmpty) {
-      return _jsonResponse(400, {
-        'success': false,
-        'error': 'invalid_params',
-        'message': 'password é obrigatório',
-      });
-    }
-    admin.resetUserPassword(uid, newHash);
-    return _jsonResponse(200, {'success': true});
+    final weak = passwordRejection(
+      plainPassword,
+      email: target.email,
+      name: target.name,
+    );
+    if (weak != null) return weak;
+    // Reset revoga TODAS as sessões do alvo e limpa o bloqueio de
+    // tentativas: senha temporária nova não convive com sessão velha.
+    users.updatePassword(uid, hasher.hash(plainPassword));
+    final revokedSessions = sessions.deleteForUser(uid);
+    audit.add(
+      userId: identity.user.id,
+      action: 'PASSWORD_RESET_BY_ADMIN',
+      resource: 'users',
+      resourceId: uid,
+      ipAddress: clientIp(request),
+      userAgent: request.headers['user-agent'],
+      details: {'revokedSessions': revokedSessions, 'via': 'reset_password'},
+    );
+    return _jsonResponse(200, {
+      'success': true,
+      'message': 'Senha redefinida. As sessões do usuário foram encerradas.',
+      'revokedSessions': revokedSessions,
+    });
   });
 
   // User Roles assignment

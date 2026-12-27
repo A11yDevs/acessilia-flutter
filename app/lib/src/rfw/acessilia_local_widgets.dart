@@ -2924,7 +2924,17 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
     final lowerLabel = widget.label.toLowerCase();
     return widget.obscureText ||
         widget.kind == 'password' ||
+        widget.kind == 'newpassword' ||
         lowerLabel.contains('senha');
+  }
+
+  /// Campo de senha NOVA (troca/reset): o gerenciador de senhas
+  /// deve oferecer gerar/salvar, não preencher a senha atual.
+  bool get _isNewPassword {
+    final lowerLabel = widget.label.toLowerCase();
+    return widget.kind == 'newpassword' ||
+        lowerLabel.contains('nova senha') ||
+        lowerLabel.contains('confirmar');
   }
 
   bool get _isName =>
@@ -3141,7 +3151,9 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
       autofillHints = const <String>[AutofillHints.email];
     } else if (_isPassword) {
       keyboardType = TextInputType.visiblePassword;
-      autofillHints = const <String>[AutofillHints.password];
+      autofillHints = _isNewPassword
+          ? const <String>[AutofillHints.newPassword]
+          : const <String>[AutofillHints.password];
     } else if (_isName) {
       keyboardType = TextInputType.name;
       autofillHints = const <String>[AutofillHints.name];
@@ -3253,9 +3265,12 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
                     children: <Widget>[
                       if (widget.suffixIcon != null) widget.suffixIcon!,
                       NamedIconButton(
-                        name: _passwordVisible
-                            ? 'Ocultar senha'
-                            : 'Mostrar senha',
+                        // Nome por campo: tela com senha atual + nova
+                        // + confirmação não pode ter três botões
+                        // "Mostrar senha" idênticos no leitor.
+                        name:
+                            '${_passwordVisible ? 'Ocultar' : 'Mostrar'} '
+                            '${widget.label.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim().toLowerCase()}',
                         icon: ExcludeSemantics(
                           child: Icon(
                             _passwordVisible

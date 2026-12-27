@@ -204,7 +204,9 @@ void main() {
         body: {
           'name': 'Nova Usuária',
           'email': 'nova@example.com',
-          'password': 'Temp@123456',
+          // Etapa 11: a senha demo conhecida é recusada para conta
+          // nova pela política de senha.
+          'password': 'NovaSenha@2026',
           'status': 'ATIVO',
           'roleCodes': 'PROFESSOR, ALUNO',
         },
@@ -224,7 +226,7 @@ void main() {
           Uri.parse('http://localhost/api/v1/auth/login'),
           body: jsonEncode({
             'email': 'nova@example.com',
-            'password': 'Temp@123456',
+            'password': 'NovaSenha@2026',
           }),
           headers: {'content-type': 'application/json'},
         ),

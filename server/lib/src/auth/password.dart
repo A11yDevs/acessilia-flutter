@@ -28,11 +28,11 @@ class PasswordHasher {
   static const PasswordHasher defaultHasher = PasswordHasher();
 
   Argon2Security get _security => Argon2Security(
-        'acessilia-ufg',
-        m: memoryKb,
-        p: parallelism,
-        t: iterations,
-      );
+    'acessilia-ufg',
+    m: memoryKb,
+    p: parallelism,
+    t: iterations,
+  );
 
   /// Hashes [password] with a fresh random salt and returns a PHC string.
   String hash(String password) {
@@ -168,16 +168,32 @@ class _ParsedPhc {
     final memoryKb = params['m'] ?? 65536;
     final iterations = params['t'] ?? 3;
     final parallelism = params['p'] ?? 1;
-    if (memoryKb <= 0 || iterations <= 0 || parallelism <= 0) {
+    // Teto nos parâmetros gravados: um hash adulterado com m/t/p
+    // gigantes não pode transformar o login em DoS de memória/CPU.
+    // Os limites ficam bem acima da política atual (64 MiB, t=3).
+    if (memoryKb <= 0 ||
+        memoryKb > 262144 ||
+        iterations <= 0 ||
+        iterations > 10 ||
+        parallelism <= 0 ||
+        parallelism > 8) {
       return null;
     }
     try {
+      final salt = PasswordHasher._b64Decode(parts[4]);
+      final hash = PasswordHasher._b64Decode(parts[5]);
+      if (salt.length < 8 ||
+          salt.length > 64 ||
+          hash.length < 16 ||
+          hash.length > 64) {
+        return null;
+      }
       return _ParsedPhc(
         memoryKb: memoryKb,
         iterations: iterations,
         parallelism: parallelism,
-        salt: PasswordHasher._b64Decode(parts[4]),
-        hash: PasswordHasher._b64Decode(parts[5]),
+        salt: salt,
+        hash: hash,
       );
     } catch (_) {
       return null;

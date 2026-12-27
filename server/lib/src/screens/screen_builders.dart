@@ -849,6 +849,9 @@ widget contentState = ListView(
           'fontSize': 16.0,
           'preferredDownloadFormat': 'HTML',
           'readingRuler': false,
+          'currentPassword': '',
+          'newPassword': '',
+          'confirmPassword': '',
         },
       }, data),
       rfwtxt:
@@ -942,6 +945,56 @@ widget contentState = ListView(
       isLoading: data.isSubmitting,
       busyKey: "/api/v1/usuarios/preferencias",
       onPressed: event "submit" { endpoint: "/api/v1/usuarios/preferencias", busyKey: "/api/v1/usuarios/preferencias" },
+    ),
+    SizedBox(height: 24.0),
+    AccessibleCard(
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          SemanticHeader(
+            text: "Senha",
+            level: 3,
+          ),
+          SizedBox(height: 8.0),
+          Text(
+            text: "Troque a sua senha aqui. Use pelo menos 10 caracteres, com letras, números e uma letra maiúscula ou símbolo, ou uma frase-senha de pelo menos 16 caracteres. Ao trocar, as outras sessões da sua conta são encerradas.",
+          ),
+          SizedBox(height: 16.0),
+          AccessibleTextField(
+            label: "Senha atual",
+            hint: "Digite a sua senha atual",
+            kind: "password",
+            obscureText: true,
+            initialValue: data.form.currentPassword,
+            onChanged: event "fieldChanged" { key: "currentPassword" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Nova senha",
+            hint: "Digite a nova senha",
+            kind: "newPassword",
+            obscureText: true,
+            initialValue: data.form.newPassword,
+            onChanged: event "fieldChanged" { key: "newPassword" },
+          ),
+          SizedBox(height: 12.0),
+          AccessibleTextField(
+            label: "Confirmar senha",
+            hint: "Digite a nova senha de novo",
+            kind: "newPassword",
+            obscureText: true,
+            initialValue: data.form.confirmPassword,
+            onChanged: event "fieldChanged" { key: "confirmPassword" },
+          ),
+          SizedBox(height: 16.0),
+          AccessibleButton(
+            label: "Alterar senha",
+            isLoading: data.isSubmitting,
+            busyKey: "/api/v1/auth/change-password",
+            onPressed: event "submit" { endpoint: "/api/v1/auth/change-password", busyKey: "/api/v1/auth/change-password" },
+          ),
+        ],
+      ),
     ),
     SizedBox(height: 12.0),
     OutlinedButton(
@@ -3763,7 +3816,7 @@ widget contentState = ListView(
         'passwordLabel': isEditing ? 'Nova senha (opcional)' : 'Senha',
         'passwordHint': isEditing
             ? 'Deixe em branco para não alterar'
-            : 'Crie uma senha temporária forte e informe ao usuário',
+            : 'Senha temporária: pelo menos 10 caracteres com letras, números e maiúscula ou símbolo',
         'passwordRequired': !isEditing,
         'statusOptions': _statusOptions,
         'roleOptions': _roleOptions,

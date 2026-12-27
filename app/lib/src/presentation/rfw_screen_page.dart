@@ -2108,6 +2108,69 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       }
     }
 
+    // Troca de senha (etapa 11): só os três campos de senha vão
+    // para o servidor — nunca o formulário inteiro de preferências
+    // junto — e os campos são limpos ao fim da tentativa, dê certo
+    // ou não, para a senha não ficar morando no estado da tela.
+    if (endpoint == '/api/v1/auth/change-password') {
+      final current = (_formValues['currentPassword'] as String?) ?? '';
+      final next = (_formValues['newPassword'] as String?) ?? '';
+      final confirm = (_formValues['confirmPassword'] as String?) ?? '';
+      void clearPasswordFields() {
+        for (final key in const [
+          'currentPassword',
+          'newPassword',
+          'confirmPassword',
+        ]) {
+          _formValues[key] = '';
+          _initialFormValues[key] = '';
+        }
+        _data.update('form', Map<String, Object>.from(_formValues));
+      }
+
+      if (current.isEmpty || next.isEmpty || confirm.isEmpty) {
+        _showMessage(
+          'Informe a senha atual, a nova senha e a confirmação.',
+          assertive: true,
+        );
+        _setSubmitting(false);
+        return;
+      }
+      if (next != confirm) {
+        _showMessage(
+          'A confirmação não é igual à nova senha. '
+          'Confira e tente de novo.',
+          assertive: true,
+        );
+        _setSubmitting(false);
+        return;
+      }
+      try {
+        final message = await widget.repository.submitForm(endpoint, {
+          'currentPassword': current,
+          'newPassword': next,
+          'confirmPassword': confirm,
+        });
+        if (mounted) {
+          _markFormSaved();
+          _showMessage(message, focusContent: true);
+        }
+      } catch (error) {
+        if (mounted) {
+          final message = error is RfwSubmitException
+              ? error.message
+              : error is ArgumentError
+              ? 'Este envio não é permitido pelo aplicativo.'
+              : _friendlyError(error, 'alterar a senha');
+          _showMessage(message, assertive: true, focusContent: true);
+        }
+      } finally {
+        clearPasswordFields();
+        _setSubmitting(false);
+      }
+      return;
+    }
+
     try {
       final message = await widget.repository.submitForm(endpoint, _formValues);
       if ((isRequestStatus || reviewAction != null) && mounted) {
@@ -2803,8 +2866,9 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             'por e-mail. Para redefinir a sua senha, peça ajuda à '
             'administração do sistema ou à coordenação do seu curso, '
             'informando o seu e-mail institucional. Depois da '
-            'redefinição, você recebe uma senha temporária e pode '
-            'entrar normalmente.',
+            'redefinição, você recebe uma senha temporária, entra '
+            'normalmente e troca a senha em Preferências de '
+            'Acessibilidade, na seção Senha.',
           ),
         ),
         actions: <Widget>[

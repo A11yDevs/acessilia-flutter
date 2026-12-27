@@ -16,7 +16,7 @@ locais do servidor. Fluxos autenticados **não** foram exercitados.
 | materials/index | materials | 200 | upload com progresso não comprovado |
 | materials/detail | material_detail, tts_player | 200 | Web Reader raso (audiodescrição, matemática, régua) |
 | reviews/index | reviews | 200 | — |
-| reviews/compare | — | — | diff lado a lado sem tela própria |
+| reviews/compare | — | — | diff de versões real na API (etapa 11: GET /api/v1/materials/<id>/diff), ainda sem tela própria |
 | requests/index | accessibility_requests | 200 | — |
 | academic/courses | courses | 200 | — |
 | academic/course-detail | course_detail | 200 | — |
@@ -37,6 +37,16 @@ Todas as 28 telas SDUI testadas em produção responderam 200 sem autenticação
 (são shells; os dados vêm de endpoints protegidos). Tela inexistente: 404 JSON.
 
 ## Endpoints (OpenAPI × código × produção)
+
+> **Etapa 11 (27/12/2026):** OpenAPI regenerado das rotas reais por
+> `server/tool/generate_openapi.dart` — 165 operações em 119 caminhos,
+> conjuntos idênticos aos do código, travado por
+> `server/test/etapa11_contrato_senha_test.dart`. Os números abaixo são
+> o retrato histórico de 25/12/2026. A mesma etapa entregou troca de
+> senha self-service (`POST /api/v1/auth/change-password`, seção Senha
+> em Preferências) com política de senha e revogação de sessões, e
+> corrigiu `POST /api/v1/academic/institutions` (criava curso) e
+> `POST /api/v1/usuarios` (hash literal + função inexistente).
 
 - OpenAPI documenta 113 operações; o código registra 149 rotas únicas.
 - **21 operações documentadas não existem** (404 em produção): /api/v1/health,
@@ -144,5 +154,5 @@ Mescla aplicada em `server/lib/src/routes/sdui_routes.dart`:
    organização (rotas duplicadas, materials público e SSE já corrigidos
    localmente; produção continua com o comportamento antigo até o deploy).
    Decidir também o httpGet autenticado das telas RFW.
-3. Regenerar o OpenAPI a partir das rotas reais (ou corrigir os 21 caminhos).
+3. ~~Regenerar o OpenAPI a partir das rotas reais~~ — feito na etapa 11 (ver acima).
 4. Confirmar TTS/Piper em produção e teste com leitores de tela reais.
