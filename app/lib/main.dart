@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/data/api_service.dart';
+import 'src/data/notification_stream.dart';
 import 'src/data/rfw_repository.dart';
 import 'src/presentation/accessibility_preferences.dart';
 import 'src/presentation/rfw_screen_page.dart';
@@ -60,14 +62,40 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
   AccessibilityPreferences _preferences = const AccessibilityPreferences();
   String? _userId;
 
+  /// Uma conexão SSE por app (não uma por tela da pilha): anuncia
+  /// notificação nova ao leitor de tela sem roubar foco e republica
+  /// o evento para a tela de notificações aberta se atualizar.
+  late final NotificationStreamClient _notificationStream;
+  final GlobalKey<NavigatorState> _navigatorKey =
+      GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
+    _notificationStream = NotificationStreamClient(
+      baseUrl: widget.repository.baseUrl,
+    );
+    _notificationStream.start(_onNotificationEvent);
     _loadAccessibilityPreferences();
+  }
+
+  void _onNotificationEvent(NotificationEvent event) {
+    widget.repository.publishNotificationEvent(event);
+    final announcement = event.announcement;
+    if (announcement == null) return;
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    if (!MediaQuery.supportsAnnounceOf(context)) return;
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      announcement,
+      Directionality.of(context),
+    );
   }
 
   @override
   void dispose() {
+    _notificationStream.stop();
     widget.repository.dispose();
     widget.apiService.dispose();
     super.dispose();
@@ -151,6 +179,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     final highContrast = prefs.highContrast || osFeatures.highContrast;
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       onGenerateTitle: (context) => 'Acessília',
       debugShowCheckedModeBanner: false,
       // Português brasileiro de verdade: textos internos do Flutter

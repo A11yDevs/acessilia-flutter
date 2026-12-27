@@ -10,8 +10,8 @@ locais do servidor. Fluxos autenticados **não** foram exercitados.
 | UFG (view) | Flutter (screenId) | Produção sem auth | Observação |
 |---|---|---|---|
 | auth/login | login | 200 | — |
-| auth/forbidden | — | — | sem tela equivalente |
-| auth/not-found | — (404 JSON) | 404 JSON | cliente precisa tratar |
+| auth/forbidden | forbidden | 403 com tela SDUI | etapa 8: destino de recusa por permissão/escopo, saída acessível |
+| auth/not-found | not_found | 404 com tela SDUI | etapa 8: tela desconhecida e detalhe inexistente; cliente renderiza |
 | dashboard/index | dashboard, home | 200 | métrica de cobertura/gráfico não verificados |
 | materials/index | materials | 200 | upload com progresso não comprovado |
 | materials/detail | material_detail, tts_player | 200 | Web Reader raso (audiodescrição, matemática, régua) |
@@ -21,7 +21,7 @@ locais do servidor. Fluxos autenticados **não** foram exercitados.
 | academic/courses | courses | 200 | — |
 | academic/course-detail | course_detail | 200 | — |
 | academic/classes | classes | 200 | — |
-| academic/subjects | — (admin) | — | sem tela de disciplinas fora do admin |
+| academic/subjects | subjects | 200 (login se anônimo) | etapa 8: fora do admin, permissão + escopo por vínculo; turmas por subjectId |
 | users/index | admin_users (+form) | 200 | — |
 | audit/index | admin_audit_logs | 200 | — |
 | monitoring/index | admin_backups, admin_processing_jobs, admin_system_config | 200 | — |

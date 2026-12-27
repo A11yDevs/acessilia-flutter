@@ -103,6 +103,7 @@ void main() {
       containsAll([
         'materials',
         'courses',
+        'subjects',
         'notifications',
         'reviews',
         'certificates',
@@ -164,6 +165,7 @@ void main() {
       containsAll([
         'materials',
         'courses',
+        'subjects',
         'notifications',
         'accessibility_requests',
         'preferences',
@@ -177,7 +179,7 @@ void main() {
   });
 
   test(
-    'todas as 36 telas são alcançáveis a partir de home/dashboard',
+    'todas as telas navegáveis são alcançáveis a partir de home/dashboard',
     () async {
       final dashboard = await screen(
         '/api/v1/screens/dashboard',
@@ -203,6 +205,10 @@ void main() {
         'certificate_detail',
         'accessibility_requests',
         'notifications',
+        'subjects',
+        // forbidden/not_found não são destino de navegação: são
+        // alcançadas pelo roteamento de erro da rota de telas
+        // (403/404 com a tela dedicada), coberto no teste da etapa 8.
         'admin_institutions',
         'admin_institutions_form',
         'admin_campuses',

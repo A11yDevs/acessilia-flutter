@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 
-/// Gera as fixtures das 36 telas SDUI consumidas pelos testes de
+/// Gera as fixtures das 39 telas SDUI consumidas pelos testes de
 /// semântica do cliente (`app/test/fixtures/sdui_screens.json`).
 ///
 /// As fixtures são GERADAS a partir do servidor de verdade
@@ -27,7 +27,7 @@ import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 /// quando há `switch data.listState`; `errorAnonymous` junto de
 /// `error` (`errorAction: login`: botão "Entrar", sem loop de retry).
 
-/// As 36 telas do switch de [ScreenBuilders.buildScreen]. O teste de
+/// As 39 telas do switch de [ScreenBuilders.buildScreen]. O teste de
 /// sincronia confere esta lista contra o código-fonte, para tela nova
 /// não ficar fora da cobertura de semântica em silêncio.
 const List<String> sduiFixtureScreenIds = <String>[
@@ -49,6 +49,9 @@ const List<String> sduiFixtureScreenIds = <String>[
   'certificate_detail',
   'accessibility_requests',
   'notifications',
+  'subjects',
+  'forbidden',
+  'not_found',
   'admin_institutions',
   'admin_institutions_form',
   'admin_campuses',
@@ -335,6 +338,27 @@ List<Map<String, Object>> _itemsFor(String screenId) {
           'label': 'Nova turma disponível, lida',
         },
       ];
+    case 'subjects':
+      return <Map<String, Object>>[
+        <String, Object>{
+          'id': '13',
+          'name': 'Algoritmos e Estruturas de Dados',
+          'subtitle':
+              'Código: INF101 - Instituto de Informática - '
+              'Carga horária: 64 horas',
+          'classesLabel': 'Ver turmas de Algoritmos e Estruturas de Dados',
+          'label': 'Algoritmos e Estruturas de Dados, código INF101',
+        },
+        <String, Object>{
+          'id': '14',
+          'name': 'Banco de Dados Relacionais',
+          'subtitle':
+              'Código: INF202 - Instituto de Informática - '
+              'Carga horária: 64 horas',
+          'classesLabel': 'Ver turmas de Banco de Dados Relacionais',
+          'label': 'Banco de Dados Relacionais, código INF202',
+        },
+      ];
     case 'admin_institutions':
       return <Map<String, Object>>[
         <String, Object>{
@@ -581,6 +605,7 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'menuItems': <Map<String, Object>>[
         {'screenId': 'materials', 'label': 'Materiais Acadêmicos'},
         {'screenId': 'courses', 'label': 'Meus Cursos'},
+        {'screenId': 'subjects', 'label': 'Disciplinas'},
         {'screenId': 'notifications', 'label': 'Notificações'},
         {'screenId': 'reviews', 'label': 'Avaliações'},
         {'screenId': 'certificates', 'label': 'Certificados'},
@@ -631,6 +656,28 @@ Map<String, Object> _dataFor(String screenId, String variant) {
             'Um limite descreve o comportamento da função perto de um ponto.',
       },
     ];
+  }
+  if (screenId == 'forbidden') {
+    data.addAll(<String, Object>{
+      'state': 'error',
+      'errorKind': 'forbidden',
+      'errorAction': 'none',
+      'errorMessage':
+          'Você não tem permissão para acessar esta tela. '
+          'Se você acha que isso é um erro, fale com a administração.',
+      'authState': 'authenticated',
+    });
+  }
+  if (screenId == 'not_found') {
+    data.addAll(<String, Object>{
+      'state': 'error',
+      'errorKind': 'not_found',
+      'errorAction': 'none',
+      'errorMessage':
+          'O que você procura não existe ou foi movido. '
+          'Confira o caminho ou use uma das opções abaixo.',
+      'authState': 'authenticated',
+    });
   }
   if (screenId == 'materials' || screenId == 'material_detail') {
     data['canRequestState'] = 'ready';

@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
 
 import '../data/repositories/request_notification_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../data/repositories/audit_repository.dart';
+import 'notification_sse_event.dart';
 
 /// Service for accessibility requests and user notifications with SSE.
 class RequestNotificationService {
@@ -14,18 +14,18 @@ class RequestNotificationService {
     required UserRepository users,
     required RequestNotificationRepository repo,
     required AuditRepository audit,
-    required StreamController<String>? sseController,
-  })  : _db = db,
-        _users = users,
-        _repo = repo,
-        _audit = audit,
-        _sse = sseController;
+    required StreamController<NotificationSseEvent>? sseController,
+  }) : _db = db,
+       _users = users,
+       _repo = repo,
+       _audit = audit,
+       _sse = sseController;
 
   final Database _db;
   final UserRepository _users;
   final RequestNotificationRepository _repo;
   final AuditRepository _audit;
-  final StreamController<String>? _sse;
+  final StreamController<NotificationSseEvent>? _sse;
 
   // ──────────────────────────────────────────────────────────────
   // Accessibility Requests
@@ -92,12 +92,16 @@ class RequestNotificationService {
       },
     );
 
-    // Notify gestors/revisores
+    // Notify gestors/revisores (banco + SSE só para eles, sem
+    // ecoar para o próprio solicitante se ele também for gestor).
     _notifyGestors(
       title: 'Nova solicitação de acessibilidade',
-      message: '${user.name} solicitou melhorias de acessibilidade (${priority.toLowerCase()})',
+      message:
+          '${user.name} solicitou melhorias de acessibilidade '
+          '(${priority.toLowerCase()})',
       targetResource: 'accessibility_request',
       targetResourceId: id,
+      excludeUserId: requesterUserId,
     );
 
     return _repo.findRequestById(id)!;
@@ -133,10 +137,15 @@ class RequestNotificationService {
       targetResourceId: id,
     );
 
-    _broadcastSse('accessibility_request.status', {
-      'id': id,
-      'status': status,
-    });
+    _broadcastSse(
+      'accessibility_request.status',
+      recipientUserIds: {
+        if (actorId != request.requesterUserId) request.requesterUserId,
+      },
+      title: 'Solicitação atualizada',
+      message: 'Sua solicitação de acessibilidade foi ${status.toLowerCase()}',
+      data: {'id': id, 'status': status},
+    );
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -178,6 +187,7 @@ class RequestNotificationService {
     required String message,
     required String targetResource,
     required int targetResourceId,
+    int? excludeUserId,
   }) {
     final gestors = _db.select(
       'SELECT DISTINCT u.id FROM users u '
@@ -186,21 +196,50 @@ class RequestNotificationService {
       "WHERE r.code IN ('ADMINISTRADOR', 'GESTOR_ACESSIBILIDADE', 'REVISOR') "
       "AND u.status = 'ACTIVE'",
     );
+    final recipientIds = <int>{};
     for (final row in gestors) {
+      final userId = row['id'] as int;
       _repo.addNotification(
-        userId: row['id'] as int,
+        userId: userId,
         title: title,
         message: message,
         targetResource: targetResource,
         targetResourceId: targetResourceId,
       );
+      if (userId != excludeUserId) recipientIds.add(userId);
     }
+    _broadcastSse(
+      'notification',
+      recipientUserIds: recipientIds,
+      title: title,
+      message: message,
+      data: {
+        'targetResource': targetResource,
+        'targetResourceId': targetResourceId,
+      },
+    );
   }
 
-  void _broadcastSse(String event, Map<String, Object?> data) {
+  /// Emite só para [recipientUserIds]; conjunto vazio não emite
+  /// nada (fail-closed, nunca broadcast para todo autenticado).
+  void _broadcastSse(
+    String event, {
+    required Set<int> recipientUserIds,
+    String? title,
+    String? message,
+    Map<String, Object?> data = const <String, Object?>{},
+  }) {
     final controller = _sse;
-    if (controller != null && !controller.isClosed) {
-      controller.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
-    }
+    if (controller == null || controller.isClosed) return;
+    if (recipientUserIds.isEmpty) return;
+    controller.add(
+      NotificationSseEvent(
+        type: event,
+        recipientUserIds: recipientUserIds,
+        title: title,
+        message: message,
+        data: data,
+      ),
+    );
   }
 }

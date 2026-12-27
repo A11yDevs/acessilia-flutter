@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sdui_test_harness.dart';
 
-/// Semântica das 36 telas SDUI reais, renderizadas via RemoteWidget
+/// Semântica das 39 telas SDUI reais, renderizadas via RemoteWidget
 /// a partir das fixtures geradas do servidor
 /// (`test/fixtures/sdui_screens.json`, ver support/sdui_test_harness).
 ///
@@ -32,11 +32,11 @@ import 'support/sdui_test_harness.dart';
 void main() {
   final screens = loadSduiFixtures();
 
-  test('fixtures cobrem as 36 telas', () {
-    expect(screens, hasLength(36));
+  test('fixtures cobrem as 39 telas', () {
+    expect(screens, hasLength(39));
     expect(
       screens.map((SduiFixtureScreen s) => s.screenId).toSet(),
-      hasLength(36),
+      hasLength(39),
       reason: 'screenId duplicado nas fixtures',
     );
     for (final screen in screens) {

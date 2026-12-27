@@ -13,6 +13,7 @@ import '../data/api_service.dart';
 import '../data/audio_source_uri.dart';
 import '../data/file_download.dart';
 import '../data/file_pick.dart';
+import '../data/notification_stream.dart';
 import 'accessibility_preferences.dart';
 import '../data/rfw_repository.dart';
 import '../rfw/acessilia_local_widgets.dart';
@@ -116,6 +117,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   /// anunciar cada passo do arrasto).
   double? _seekDragSeconds;
   StreamSubscription<PlayerState>? _playerStateSubscription;
+
+  /// Na tela de notificações, evento SSE novo atualiza a lista em
+  /// silêncio (sem roubar foco; o anúncio é do app, uma vez só).
+  StreamSubscription<NotificationEvent>? _notificationSubscription;
   bool _isGeneratingAudio = false;
 
   /// Chave (`busyKey`) do botão cuja ação está em andamento, por
@@ -192,6 +197,14 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     // Alt+H/F1/F5 morriam. Handler global com guarda de rota.
     HardwareKeyboard.instance.addHandler(_hardwareKeyHandler);
     _contentFocusNode.addListener(_onContentFocusChanged);
+    if (widget.screenId == 'notifications') {
+      _notificationSubscription = widget.repository.notificationEvents
+          .listen((event) {
+            if (!mounted || event.type == 'CONNECTED') return;
+            if (ModalRoute.of(context)?.isCurrent != true) return;
+            unawaited(_loadScreen(silent: true));
+          });
+    }
     unawaited(_refreshSession());
     _loadScreen();
   }
@@ -228,6 +241,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     HardwareKeyboard.instance.removeHandler(_hardwareKeyHandler);
     _contentFocusNode.removeListener(_onContentFocusChanged);
     _playerStateSubscription?.cancel();
+    _notificationSubscription?.cancel();
     unawaited(
       _audioPlayer
           .dispose()
@@ -710,6 +724,21 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
         } else {
           _scheduleProcessingRefresh();
         }
+        return;
+      }
+
+      // Polling silencioso que cai em forbidden/not_found (permissão
+      // revogada no meio): não trocar a tela em silêncio nem seguir
+      // buscando — anunciar e parar, mantendo o que está na tela.
+      if (silent &&
+          (result.screen.screenId == 'forbidden' ||
+              result.screen.screenId == 'not_found')) {
+        _processingRefreshTimer?.cancel();
+        _announce(
+          'Você não tem mais acesso a esta tela. '
+          'Volte e entre novamente se precisar.',
+          assertive: true,
+        );
         return;
       }
 

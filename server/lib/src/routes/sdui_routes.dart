@@ -24,6 +24,7 @@ import '../services/backup_service.dart';
 import '../services/certificate_service.dart';
 import '../services/download_service.dart';
 import '../services/material_service.dart';
+import '../services/notification_sse_event.dart';
 import '../services/piper_tts_service.dart';
 import '../services/processed_document_service.dart';
 import '../services/report_service.dart';
@@ -259,7 +260,10 @@ Router createSduiRouter({
   );
 
   // --- SSE Notifications Stream ---
-  final notificationsStream = StreamController<String>.broadcast();
+  // Canal interno tipado: cada evento carrega os destinatários e a
+  // rota do stream filtra pelo usuário da sessão (sem broadcast).
+  final notificationsStream =
+      StreamController<NotificationSseEvent>.broadcast();
 
   // --- Phase 2: Services ---
   final materials = MaterialRepository(db.db);
@@ -276,6 +280,7 @@ Router createSduiRouter({
     config: uploadConfig ?? UploadConfig(uploadDir: effectiveUploadDir),
   );
   final reviewService = ReviewService(
+    db: db.db,
     users: users,
     reviews: reviews,
     audit: audit,
@@ -593,12 +598,16 @@ Router createSduiRouter({
   /// Error state for a screen. [action] picks the primary button the
   /// template renders: 'login' (anonymous: "Entrar", no retry loop),
   /// 'none' (retrying cannot help) or 'retry' (transient failure).
-  Map<String, Object> screenError(String message, {String action = 'retry'}) =>
-      <String, Object>{
-        'state': 'error',
-        'errorMessage': message,
-        'errorAction': action,
-      };
+  Map<String, Object> screenError(
+    String message, {
+    String action = 'retry',
+    String? kind,
+  }) => <String, Object>{
+    'state': 'error',
+    'errorMessage': message,
+    'errorAction': action,
+    if (kind != null) 'errorKind': kind,
+  };
 
   /// Anonymous visitor on a protected screen.
   Map<String, Object> loginRequiredError() => screenError(
@@ -612,7 +621,14 @@ Router createSduiRouter({
     'Você não tem permissão para acessar esta tela. '
     'Se você acha que isso é um erro, fale com a administração.',
     action: 'none',
+    kind: 'forbidden',
   );
+
+  /// Detalhe inexistente: vira a tela dedicada `not_found` na rota
+  /// de telas (com esta mensagem específica), não o erro genérico
+  /// da tela alvo.
+  Map<String, Object> notFoundError(String message) =>
+      screenError(message, action: 'none', kind: 'not_found');
 
   bool canAny(Request request, List<String> permissions) {
     final user = AcessiliaContext.identityOf(request)?.user;
@@ -625,6 +641,142 @@ Router createSduiRouter({
       return loginRequiredError();
     }
     return forbiddenError();
+  }
+
+  /// Disciplinas no escopo de [user] — mesmo desenho do escopo de
+  /// materiais (etapa 5): supervisão (admin/gestor/revisor/
+  /// coordenador) vê o catálogo; professor, as que leciona; monitor,
+  /// as que monitora (ACTIVE); aluno, as das turmas em que está
+  /// matriculado (MATRICULADO). Papéis acumulam (união). Sem vínculo
+  /// nenhum, lista vazia — nunca o catálogo inteiro por ter só a
+  /// permissão `disciplinas.visualizar`. Vale para a tela `subjects`
+  /// e para `GET /api/v1/academic/subjects`, para a tela não mostrar
+  /// o que o REST recusaria (nem o contrário).
+  /// Supervisão (etapa 5): vê o catálogo inteiro de disciplinas e
+  /// turmas. Um só lugar para [scopedSubjects] e [scopedClasses]
+  /// nunca divergirem sobre quem é supervisão.
+  bool hasSupervisionScope(AppUser user) =>
+      user.isAdmin ||
+      user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+      user.roles.contains('REVISOR') ||
+      user.roles.contains('COORDENADOR');
+
+  List<Subject> scopedSubjects(
+    AppUser user, {
+    int? departmentId,
+    String? status,
+  }) {
+    final supervision = hasSupervisionScope(user);
+    // Busca larga e corta depois do filtro de escopo: cortar em 200
+    // antes faria a disciplina vinculada sumir se ela estivesse
+    // além das 200 primeiras do catálogo em ordem alfabética.
+    final all = academic.listSubjects(
+      departmentId: departmentId,
+      status: status,
+      limit: 1000,
+    );
+    if (supervision) return all.take(200).toList();
+    final links = <String>[];
+    final params = <Object?>[];
+    if (user.roles.contains('PROFESSOR')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM classes c '
+        'JOIN class_teachers ct ON ct.class_id = c.id '
+        'WHERE c.subject_id = s.id AND ct.teacher_user_id = ?)',
+      );
+      params.add(user.id);
+    }
+    if (user.roles.contains('MONITOR')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM classes c '
+        'JOIN class_monitors cm ON cm.class_id = c.id '
+        "WHERE c.subject_id = s.id AND cm.monitor_user_id = ? "
+        "AND cm.status = 'ACTIVE')",
+      );
+      params.add(user.id);
+    }
+    if (user.roles.contains('ALUNO')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM classes c '
+        'JOIN class_students cs ON cs.class_id = c.id '
+        "WHERE c.subject_id = s.id AND cs.student_user_id = ? "
+        "AND cs.status = 'MATRICULADO')",
+      );
+      params.add(user.id);
+    }
+    if (links.isEmpty) return const <Subject>[];
+    final ids = db.db
+        .select(
+          'SELECT s.id FROM subjects s WHERE (${links.join(' OR ')})',
+          params,
+        )
+        .map((row) => row['id'] as int)
+        .toSet();
+    return all.where((subject) => ids.contains(subject.id)).take(200).toList();
+  }
+
+  /// Turmas no escopo de [user] — o mesmo vínculo/supervisão de
+  /// [scopedSubjects], mas o vínculo é com a própria turma (como no
+  /// escopo de materiais): supervisão vê todas; professor, as que
+  /// leciona; monitor, as que monitora (ACTIVE); aluno, as em que
+  /// está matriculado (MATRICULADO). Papéis acumulam (união). Sem
+  /// vínculo, lista vazia — a permissão `turmas.visualizar` sozinha
+  /// não enumera turma de disciplina alheia por `subjectId`/`courseId`
+  /// nem na listagem sem filtro. Vale para a tela `classes`, para os
+  /// itens de `course_detail` e para `GET /api/v1/academic/classes`,
+  /// para nenhuma via mostrar o que outra recusaria.
+  List<Class> scopedClasses(
+    AppUser user, {
+    int? courseId,
+    int? subjectId,
+    int? academicPeriodId,
+    String? status,
+  }) {
+    // Busca larga e corta depois do filtro de escopo, como em
+    // scopedSubjects: cortar em 200 antes faria a turma vinculada
+    // sumir se ela estivesse além das 200 primeiras por código.
+    final all = academic.listClasses(
+      courseId: courseId,
+      subjectId: subjectId,
+      academicPeriodId: academicPeriodId,
+      status: status,
+      limit: 1000,
+    );
+    if (hasSupervisionScope(user)) return all.take(200).toList();
+    final links = <String>[];
+    final params = <Object?>[];
+    if (user.roles.contains('PROFESSOR')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM class_teachers ct '
+        'WHERE ct.class_id = c.id AND ct.teacher_user_id = ?)',
+      );
+      params.add(user.id);
+    }
+    if (user.roles.contains('MONITOR')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM class_monitors cm '
+        'WHERE cm.class_id = c.id AND cm.monitor_user_id = ? '
+        "AND cm.status = 'ACTIVE')",
+      );
+      params.add(user.id);
+    }
+    if (user.roles.contains('ALUNO')) {
+      links.add(
+        'EXISTS (SELECT 1 FROM class_students cs '
+        'WHERE cs.class_id = c.id AND cs.student_user_id = ? '
+        "AND cs.status = 'MATRICULADO')",
+      );
+      params.add(user.id);
+    }
+    if (links.isEmpty) return const <Class>[];
+    final ids = db.db
+        .select(
+          'SELECT c.id FROM classes c WHERE (${links.join(' OR ')})',
+          params,
+        )
+        .map((row) => row['id'] as int)
+        .toSet();
+    return all.where((cls) => ids.contains(cls.id)).take(200).toList();
   }
 
   /// Escopo das solicitações: quem pode gerenciar vê a fila inteira
@@ -997,6 +1149,8 @@ Router createSduiRouter({
               'usuarios.visualizar',
             ]))
               menuEntry('courses', 'Meus Cursos'),
+            if (canAnyOf(['disciplinas.visualizar']))
+              menuEntry('subjects', 'Disciplinas'),
             menuEntry('notifications', 'Notificações'),
             if (user.can('revisoes.visualizar'))
               menuEntry('reviews', 'Avaliações'),
@@ -1113,7 +1267,7 @@ Router createSduiRouter({
           if (identity == null) return loginRequiredError();
           final materialId = int.tryParse(query['id'] ?? '');
           if (materialId == null) {
-            return screenError('Material não encontrado.', action: 'none');
+            return notFoundError('Material não encontrado.');
           }
           final check = materials.checkScope(
             materialId: materialId,
@@ -1123,7 +1277,7 @@ Router createSduiRouter({
           );
           if (!check.allowed || check.material == null) {
             return check.reason == 'Material não encontrado'
-                ? screenError('Material não encontrado.', action: 'none')
+                ? notFoundError('Material não encontrado.')
                 : forbiddenError();
           }
           final material = check.material!;
@@ -1226,7 +1380,7 @@ Router createSduiRouter({
               ? null
               : academic.findCourseById(courseId);
           if (course == null) {
-            return screenError('Curso não encontrado.', action: 'none');
+            return notFoundError('Curso não encontrado.');
           }
           return <String, Object>{
             'state': 'ready',
@@ -1238,8 +1392,9 @@ Router createSduiRouter({
               if (course.departmentName != null) course.departmentName!,
               statusLabelPt(course.status),
             ].join(' - '),
-            'items': academic
-                .listClasses(courseId: course.id)
+            // Turmas do curso no mesmo escopo da tela classes:
+            // enumerar courseId não lista turma sem vínculo.
+            'items': scopedClasses(identity!.user, courseId: course.id)
                 .map(
                   (cls) => <String, Object>{
                     'id': cls.id.toString(),
@@ -1256,8 +1411,16 @@ Router createSduiRouter({
           final denied = deniedUnless(request, ['turmas.visualizar']);
           if (denied != null) return denied;
           final courseId = int.tryParse(query['courseId'] ?? query['id'] ?? '');
+          final subjectId = int.tryParse(query['subjectId'] ?? '');
+          // Mesmo escopo de disciplinas: subjectId/courseId enumerado
+          // (ou listagem sem filtro) só entrega turma com vínculo,
+          // ou todas para supervisão.
           return listData(
-            academic.listClasses(courseId: courseId).map((cls) {
+            scopedClasses(
+              identity!.user,
+              courseId: courseId,
+              subjectId: subjectId,
+            ).map((cls) {
               final name = cls.subjectName ?? cls.code;
               final teachers = (cls.teacherNames ?? const []).join(', ');
               final schedule = cls.scheduleDescription ?? '';
@@ -1487,7 +1650,7 @@ Router createSduiRouter({
               ? null
               : certificates.findById(certificateId);
           if (cert == null) {
-            return screenError('Certificado não encontrado.', action: 'none');
+            return notFoundError('Certificado não encontrado.');
           }
           return <String, Object>{
             'state': 'ready',
@@ -1610,6 +1773,46 @@ Router createSduiRouter({
                 )
                 .toList(),
           );
+        case 'subjects':
+          // Disciplinas fora do admin: permissão de visualizar +
+          // escopo por vínculo (scopedSubjects). Só ativas na tela:
+          // disciplina encerrada não é caminho de navegação do aluno
+          // nem do professor (o catálogo completo, com status, segue
+          // no REST para quem tem escopo de supervisão).
+          final denied = deniedUnless(request, ['disciplinas.visualizar']);
+          if (denied != null) return denied;
+          return listData(
+            scopedSubjects(identity!.user, status: 'ACTIVE')
+                .map(
+                  (subject) => <String, Object>{
+                    'id': subject.id.toString(),
+                    'name': subject.name,
+                    'subtitle': <String>[
+                      'Código: ${subject.code}',
+                      if (subject.departmentName != null)
+                        subject.departmentName!,
+                      'Carga horária: ${subject.workloadHours} horas',
+                      if (subject.description != null &&
+                          subject.description!.trim().isNotEmpty)
+                        subject.description!.trim(),
+                    ].join(' - '),
+                    'classesLabel': 'Ver turmas de ${subject.name}',
+                  },
+                )
+                .toList(),
+          );
+        case 'forbidden':
+        case 'not_found':
+          // Telas dedicadas de erro: alcançáveis direto (link/deep
+          // link) e como destino das recusas das outras telas. A
+          // mensagem é a padrão da tela; authState decide a saída
+          // oferecida (painel x entrar/início).
+          return <String, Object>{
+            'state': 'error',
+            'errorKind': screenId,
+            'errorAction': 'none',
+            'authState': identity == null ? 'anonymous' : 'authenticated',
+          };
         case 'admin_institutions':
           final denied = deniedUnless(request, ['instituicoes.gerenciar']);
           if (denied != null) return denied;
@@ -1767,7 +1970,7 @@ Router createSduiRouter({
             [targetUserId],
           );
           if (target.isEmpty) {
-            return screenError('Usuário não encontrado.', action: 'none');
+            return notFoundError('Usuário não encontrado.');
           }
           final targetName = '${target.first['name']}';
           final targetEmail = '${target.first['email']}';
@@ -1895,7 +2098,7 @@ Router createSduiRouter({
             id,
           ]);
           if (rows.isEmpty) {
-            return screenError('Instituição não encontrada.', action: 'none');
+            return notFoundError('Instituição não encontrada.');
           }
           final institution = rows.first;
           return <String, Object>{
@@ -1920,7 +2123,7 @@ Router createSduiRouter({
           }
           final rows = screenRows('SELECT * FROM campuses WHERE id = ?', [id]);
           if (rows.isEmpty) {
-            return screenError('Campus não encontrado.', action: 'none');
+            return notFoundError('Campus não encontrado.');
           }
           final campus = rows.first;
           return <String, Object>{
@@ -1953,7 +2156,7 @@ Router createSduiRouter({
             id,
           ]);
           if (rows.isEmpty) {
-            return screenError('Departamento não encontrado.', action: 'none');
+            return notFoundError('Departamento não encontrado.');
           }
           final department = rows.first;
           return <String, Object>{
@@ -1982,10 +2185,7 @@ Router createSduiRouter({
           }
           final period = academic.findPeriodById(id);
           if (period == null) {
-            return screenError(
-              'Período acadêmico não encontrado.',
-              action: 'none',
-            );
+            return notFoundError('Período acadêmico não encontrado.');
           }
           return <String, Object>{
             'state': 'ready',
@@ -2007,7 +2207,7 @@ Router createSduiRouter({
           if (id == null) return const <String, Object>{};
           final rows = screenRows('SELECT * FROM roles WHERE id = ?', [id]);
           if (rows.isEmpty) {
-            return screenError('Função não encontrada.', action: 'none');
+            return notFoundError('Função não encontrada.');
           }
           final role = rows.first;
           return <String, Object>{
@@ -2034,7 +2234,7 @@ Router createSduiRouter({
             [id],
           );
           if (rows.isEmpty) {
-            return screenError('Usuário não encontrado.', action: 'none');
+            return notFoundError('Usuário não encontrado.');
           }
           final user = rows.first;
           final roleCodes = screenRows(
@@ -2066,19 +2266,46 @@ Router createSduiRouter({
     String screenId,
   ) async {
     final query = request.url.queryParameters;
+    final identity = AcessiliaContext.identityOf(request);
+    final authState = identity == null ? 'anonymous' : 'authenticated';
+
+    // Tela desconhecida: 404 com a tela dedicada not_found
+    // renderizável (o cliente mostra heading/mensagem/saída, não um
+    // erro genérico de conexão). Nunca ecoa o screenId pedido.
+    if (ScreenBuilders.buildScreen(screenId) == null) {
+      final notFound = ScreenBuilders.buildScreen(
+        'not_found',
+        data: <String, Object>{'authState': authState},
+      )!;
+      return _jsonResponse(404, notFound.toJson());
+    }
+
+    final data = await screenData(request, screenId, query);
+
+    // Recusa por permissão/escopo ou detalhe inexistente: a resposta
+    // é a tela dedicada forbidden/not_found (403/404), com a
+    // mensagem específica da rota — não o estado de erro genérico
+    // da tela alvo, que escondia o que aconteceu atrás de "Erro ao
+    // carregar X". Anônimo em tela protegida continua no fluxo de
+    // login da própria tela (errorAction: login), sem virar 403.
+    final errorKind = data['errorKind'];
+    if ((errorKind == 'forbidden' || errorKind == 'not_found') &&
+        screenId != errorKind) {
+      final errorScreen = ScreenBuilders.buildScreen(
+        errorKind as String,
+        data: <String, Object>{...data, 'authState': authState},
+      )!;
+      return _jsonResponse(
+        errorKind == 'forbidden' ? 403 : 404,
+        errorScreen.toJson(),
+      );
+    }
+
     final screen = ScreenBuilders.buildScreen(
       screenId,
       queryParams: query,
-      data: await screenData(request, screenId, query),
-    );
-
-    if (screen == null) {
-      return _jsonResponse(404, <String, dynamic>{
-        'error': 'Tela não encontrada.',
-        'screenId': screenId,
-      });
-    }
-
+      data: data,
+    )!;
     return _jsonResponse(200, screen.toJson());
   });
 
@@ -2648,7 +2875,10 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final departmentId = int.tryParse(
       request.url.queryParameters['departmentId'] ?? '',
     );
-    final subjects = academic.listSubjects(
+    // Mesmo escopo da tela subjects: permissão sozinha não entrega o
+    // catálogo inteiro a aluno/professor sem vínculo.
+    final subjects = scopedSubjects(
+      identity!.user,
       departmentId: departmentId,
       status: request.url.queryParameters['status'],
     );
@@ -2711,7 +2941,10 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     final academicPeriodId = int.tryParse(
       request.url.queryParameters['academicPeriodId'] ?? '',
     );
-    final classes = academic.listClasses(
+    // Mesmo escopo da tela classes/disciplinas: permissão sozinha
+    // não enumera turma alheia por subjectId/courseId, nem sem filtro.
+    final classes = scopedClasses(
+      identity!.user,
       courseId: courseId,
       subjectId: subjectId,
       academicPeriodId: academicPeriodId,
@@ -3183,12 +3416,16 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
       });
     }
     try {
-      final requestId = reqNotif.createRequest(
+      // Pelo serviço (não direto no repositório): é ele que grava
+      // auditoria, notifica gestors/revisores no banco e emite o
+      // SSE filtrado por usuário. O alias direto pulava tudo isso.
+      final created = reqNotifService.createRequest(
         materialId: materialId,
         requesterUserId: identity.user.id,
         priority: _stringValue(data, 'priority') ?? 'NORMAL',
         specificNotes: _stringValue(data, 'description'),
       );
+      final requestId = created.id;
       return _jsonResponse(201, <String, dynamic>{
         'success': true,
         'message': 'Solicitação de acessibilidade submetida.',
@@ -4103,31 +4340,42 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
   router.get('/api/v1/notifications/stream', (Request request) {
     // SSE exige identidade autenticada (sessão/bearer); sem ela, não
     // abrir o stream.
-    if (AcessiliaContext.identityOf(request) == null) {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
       return _jsonResponse(401, <String, dynamic>{'error': 'Não autorizado.'});
     }
+    final userId = identity.user.id;
 
     final controller = StreamController<List<int>>();
-    late final StreamSubscription<String> sub;
+    late final StreamSubscription<NotificationSseEvent> sub;
     late final Timer heartbeat;
 
     controller.add(
       utf8.encode(
-        'data: ${jsonEncode(<String, dynamic>{'type': 'CONNECTED', 'message': 'Canal de notificações conectado'})}\n\n',
+        NotificationSseEvent(
+          type: 'CONNECTED',
+          recipientUserIds: {userId},
+          message: 'Canal de notificações conectado',
+        ).encode(),
       ),
     );
 
-    sub = notificationsStream.stream.listen(
-      (event) {
-        if (!controller.isClosed) {
-          controller.add(utf8.encode('data: ${jsonEncode(event)}\n\n'));
-        }
-      },
-      onDone: () {
-        heartbeat.cancel();
-        if (!controller.isClosed) controller.close();
-      },
-    );
+    // Filtro por usuário no servidor: evento de outra pessoa nem
+    // entra neste stream (título/mensagem/dados não vazam para
+    // quem só está autenticado). Codificação única via encode().
+    sub = notificationsStream.stream
+        .where((event) => event.recipientUserIds.contains(userId))
+        .listen(
+          (event) {
+            if (!controller.isClosed) {
+              controller.add(utf8.encode(event.encode()));
+            }
+          },
+          onDone: () {
+            heartbeat.cancel();
+            if (!controller.isClosed) controller.close();
+          },
+        );
 
     heartbeat = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (controller.isClosed) {
@@ -4148,6 +4396,8 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache',
         'connection': 'keep-alive',
+        // Proxy reverso não pode segurar o stream em buffer.
+        'x-accel-buffering': 'no',
       },
     );
   });

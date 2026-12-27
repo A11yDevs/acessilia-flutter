@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
+import 'notification_stream.dart';
 
 Object? _sanitizeValue(Object? value) {
   if (value is Map) {
@@ -178,7 +180,21 @@ class RfwRepository {
   final http.Client _httpClient;
   final Future<SharedPreferences> Function() _prefsProvider;
 
+  /// Eventos SSE de notificação republicados para as telas abertas
+  /// (a tela de notificações se atualiza sem roubar foco; o anúncio
+  /// ao leitor de tela é feito uma vez, no nível do app).
+  final StreamController<NotificationEvent> _notificationEvents =
+      StreamController<NotificationEvent>.broadcast();
+
+  Stream<NotificationEvent> get notificationEvents =>
+      _notificationEvents.stream;
+
+  void publishNotificationEvent(NotificationEvent event) {
+    if (!_notificationEvents.isClosed) _notificationEvents.add(event);
+  }
+
   void dispose() {
+    unawaited(_notificationEvents.close());
     _httpClient.close();
   }
 
@@ -230,6 +246,18 @@ class RfwRepository {
           .get(uri, headers: await _authHeaders())
           .timeout(const Duration(seconds: 5));
 
+      if (response.statusCode == 403 || response.statusCode == 404) {
+        // Tela dedicada de erro (forbidden/not_found): o servidor
+        // responde 403/404 COM a tela renderizável (heading,
+        // mensagem e saída acessíveis). Mostrar essa tela, nunca
+        // servir cache nem cair no erro genérico de conexão.
+        final errorScreen = _parseErrorScreen(response.body);
+        if (errorScreen != null) {
+          return RfwFetchResult(screen: errorScreen);
+        }
+        // 404 sem tela dedicada: segue o caminho comum abaixo
+        // (cache/offline ou erro genérico), como antes.
+      }
       if (response.statusCode == 401 || response.statusCode == 403) {
         // Negativa explícita do servidor: não servir a cópia em cache
         // de uma sessão anterior/outro usuário.
@@ -269,6 +297,26 @@ class RfwRepository {
       'Não foi possível carregar a tela. Verifique sua conexão com a '
       'internet e tente novamente.',
     );
+  }
+
+  /// Payload de tela dedicada de erro (`forbidden`/`not_found`)
+  /// vindo com 403/404, ou `null` se o corpo não for essa tela
+  /// (ex.: JSON de erro comum de um servidor antigo).
+  RfwScreenData? _parseErrorScreen(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final screen = RfwScreenData.fromJson(decoded);
+        if ((screen.screenId == 'forbidden' ||
+                screen.screenId == 'not_found') &&
+            screen.rfwtxt.isNotEmpty) {
+          return screen;
+        }
+      }
+    } on FormatException {
+      // Corpo não-JSON: não é tela de erro.
+    }
+    return null;
   }
 
   Future<String> submitForm(

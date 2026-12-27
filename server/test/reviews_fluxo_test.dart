@@ -267,10 +267,22 @@ void main() {
     );
     expect(screen['activeItems'], isEmpty);
 
-    // Aluno nem visualizar tem: tela em erro, sem fila.
+    // Aluno nem visualizar tem: 403 com a tela dedicada forbidden,
+    // sem fila nem dado de revisão vazando no payload.
     final aluno = await tokenFor('aluno');
-    final alunoScreen = await screenData(aluno);
-    expect(alunoScreen['state'], 'error');
+    final alunoResponse = await call(
+      'GET',
+      '/api/v1/screens/reviews',
+      token: aluno,
+    );
+    expect(alunoResponse.statusCode, 403);
+    final alunoBody = await jsonBody(alunoResponse);
+    expect(alunoBody['screenId'], 'forbidden');
+    expect(
+      (alunoBody['initialData'] as Map)['state'],
+      'error',
+    );
+    expect(alunoBody['rfwtxt'], isNot(contains('Materiais aguardando')));
   });
 
   test('iniciar: versão inexistente 400, sem permissão 403, '

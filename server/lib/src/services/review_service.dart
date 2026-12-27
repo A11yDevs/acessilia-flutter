@@ -1,26 +1,31 @@
 import 'dart:async';
-import 'dart:convert';
+
+import 'package:sqlite3/sqlite3.dart';
 
 import '../data/repositories/review_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../data/repositories/audit_repository.dart';
+import 'notification_sse_event.dart';
 
 /// Review service orchestrating the human review flow with SSE and audit.
 class ReviewService {
   ReviewService({
+    required Database db,
     required UserRepository users,
     required ReviewRepository reviews,
     required AuditRepository audit,
-    required StreamController<String>? sseController,
-  }) : _users = users,
+    required StreamController<NotificationSseEvent>? sseController,
+  }) : _db = db,
+       _users = users,
        _reviews = reviews,
        _audit = audit,
        _sse = sseController;
 
+  final Database _db;
   final UserRepository _users;
   final ReviewRepository _reviews;
   final AuditRepository _audit;
-  final StreamController<String>? _sse;
+  final StreamController<NotificationSseEvent>? _sse;
 
   /// Starts a review for [materialVersionId] by [reviewerUserId].
   ///
@@ -53,11 +58,20 @@ class ReviewService {
       details: {'materialVersionId': materialVersionId, 'notes': notes},
     );
 
-    _broadcastSse('review.started', {
-      'reviewId': review.id,
-      'materialVersionId': materialVersionId,
-      'reviewerId': reviewerUserId,
-    });
+    _broadcastSse(
+      'review.started',
+      recipientUserIds: _reviewRecipients(
+        materialVersionId: materialVersionId,
+        excludeUserId: reviewerUserId,
+      ),
+      title: 'Revisão iniciada',
+      message: 'A revisão de um material foi iniciada.',
+      data: {
+        'reviewId': review.id,
+        'materialVersionId': materialVersionId,
+        'reviewerId': reviewerUserId,
+      },
+    );
 
     return review;
   }
@@ -113,11 +127,20 @@ class ReviewService {
       },
     );
 
-    _broadcastSse('review.concluded', {
-      'reviewId': reviewId,
-      'status': review.status.value,
-      'materialVersionId': review.materialVersionId,
-    });
+    _broadcastSse(
+      'review.concluded',
+      recipientUserIds: _reviewRecipients(
+        materialVersionId: review.materialVersionId,
+        excludeUserId: actorId,
+      ),
+      title: 'Revisão concluída',
+      message: 'Uma revisão foi concluída.',
+      data: {
+        'reviewId': reviewId,
+        'status': review.status.value,
+        'materialVersionId': review.materialVersionId,
+      },
+    );
 
     return review;
   }
@@ -183,10 +206,51 @@ class ReviewService {
     return _reviews.listComments(reviewId);
   }
 
-  void _broadcastSse(String event, Map<String, Object?> data) {
+  /// Quem acompanha a revisão: o professor dono do material e a
+  /// supervisão (admin/gestor/revisor ativos), menos quem fez a
+  /// ação (a tela dele já confirma o envio; ecoar duplicaria o
+  /// anúncio). Aluno e demais professores não recebem nada.
+  Set<int> _reviewRecipients({
+    required int materialVersionId,
+    int? excludeUserId,
+  }) {
+    final rows = _db.select(
+      'SELECT m.teacher_user_id AS id FROM material_versions mv '
+      'JOIN materials m ON m.id = mv.material_id WHERE mv.id = ? '
+      'UNION '
+      'SELECT DISTINCT u.id FROM users u '
+      'JOIN user_roles ur ON ur.user_id = u.id '
+      'JOIN roles r ON r.id = ur.role_id '
+      "WHERE r.code IN ('ADMINISTRADOR', 'GESTOR_ACESSIBILIDADE', "
+      "'REVISOR') AND u.status = 'ACTIVE'",
+      [materialVersionId],
+    );
+    return <int>{
+      for (final row in rows)
+        if (row['id'] is int && row['id'] != excludeUserId) row['id'] as int,
+    };
+  }
+
+  /// Emite só para [recipientUserIds]; conjunto vazio não emite
+  /// nada (fail-closed, nunca broadcast para todo autenticado).
+  void _broadcastSse(
+    String event, {
+    required Set<int> recipientUserIds,
+    String? title,
+    String? message,
+    Map<String, Object?> data = const <String, Object?>{},
+  }) {
     final controller = _sse;
-    if (controller != null && !controller.isClosed) {
-      controller.add('event: $event\ndata: ${jsonEncode(data)}\n\n');
-    }
+    if (controller == null || controller.isClosed) return;
+    if (recipientUserIds.isEmpty) return;
+    controller.add(
+      NotificationSseEvent(
+        type: event,
+        recipientUserIds: recipientUserIds,
+        title: title,
+        message: message,
+        data: data,
+      ),
+    );
   }
 }

@@ -128,7 +128,9 @@ void main() {
       ),
     );
     final text = await response.readAsString();
-    expect(response.statusCode, 200, reason: text);
+    // 200 na tela do player; 403 com a tela forbidden quando o
+    // escopo recusa (material não publicado para o aluno).
+    expect(response.statusCode, anyOf(200, 403), reason: text);
     final body = jsonDecode(text) as Map<String, dynamic>;
     return body['initialData'] as Map<String, dynamic>;
   }
@@ -158,6 +160,7 @@ void main() {
     );
 
     expect(data['state'], 'error');
+    expect(data['errorKind'], 'forbidden');
     expect(data['errorMessage'], contains('não tem permissão'));
     expect(data['materialText'], isNot(contains(ocrSentinel)));
     expect(data['materialText'], isNot(contains(descriptionSentinel)));

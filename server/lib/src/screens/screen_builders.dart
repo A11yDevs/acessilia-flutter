@@ -124,6 +124,12 @@ class ScreenBuilders {
         return _buildAccessibilityRequestsScreen(queryParams, data);
       case 'notifications':
         return _buildNotificationsScreen(data);
+      case 'subjects':
+        return _buildSubjectsScreen(data);
+      case 'forbidden':
+        return _buildForbiddenScreen(data);
+      case 'not_found':
+        return _buildNotFoundScreen(data);
       case 'admin_institutions':
         return _buildAdminInstitutionsScreen(data);
       case 'admin_institutions_form':
@@ -2037,6 +2043,174 @@ widget contentState = ListView(
         ),
       ),
     ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  /// Disciplinas fora do admin (paridade UFG): lista somente leitura
+  /// das disciplinas no escopo de quem está logado (a rota filtra por
+  /// permissão `disciplinas.visualizar` + vínculo, espelhando o escopo
+  /// de materiais da etapa 5). Cada item é título de nível 3 (o nome
+  /// aparece uma vez) e o botão nomeia a disciplina ao abrir as
+  /// turmas dela; gerenciar continua no admin/REST com
+  /// `disciplinas.gerenciar`, sem botão morto aqui. O nome aparece
+  /// uma vez só: no botão-título de nível 3 ("Ver turmas de X"),
+  /// nunca também como heading do card (leitura duplicada).
+  static RfwScreenPayload _buildSubjectsScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'subjects',
+      title: 'Disciplinas',
+      initialData: _merge(<String, Object>{
+        'state': 'empty',
+        'errorMessage': '',
+        'errorAction': 'retry',
+        'items': <Map<String, Object>>[],
+      }, data),
+      rfwtxt:
+          '''
+$_importsForms
+widget root = switch data.state {
+  "error": errorState(),
+  "empty": emptyState(),
+  "loading": loadingState(),
+  default: contentState(),
+};
+
+${_errorState('Erro ao carregar disciplinas', backScreen: 'dashboard', backLabel: 'Voltar ao Painel')}
+${_emptyState('Nenhuma disciplina disponível', 'Não há disciplinas vinculadas à sua conta no momento. Se você acha que isso é um erro, fale com a coordenação do seu curso.', actionScreen: 'dashboard', actionLabel: 'Voltar ao Painel')}
+$_loadingState
+widget contentState = ListView(
+  padding: [16.0],
+  children: [
+    SemanticHeader(text: "Disciplinas vinculadas à sua conta", level: 2),
+    SizedBox(height: 16.0),
+    ...for item in data.items: Padding(
+      padding: [0.0, 0.0, 0.0, 12.0],
+      child: AccessibleCard(
+        child: Column(
+          crossAxisAlignment: "start",
+          children: [
+            AccessibleButton(
+              label: item.classesLabel,
+              headingLevel: 3,
+              onPressed: event "navigate" {
+                screenId: "classes",
+                subjectId: item.id
+              },
+            ),
+            SizedBox(height: 8.0),
+            Text(text: item.subtitle),
+          ],
+        ),
+      ),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  /// Tela dedicada de acesso negado (paridade `auth/forbidden` do
+  /// UFG): destino de qualquer tela que a rota recusa por permissão
+  /// ou escopo, em vez do estado de erro genérico da tela alvo. O
+  /// título anuncia o que aconteceu, a mensagem da rota explica sem
+  /// código interno e há sempre saída: voltar, e ir ao painel (logado)
+  /// ou entrar (anônimo) conforme `data.authState`. Sem "tentar
+  /// novamente": repetir não muda a permissão.
+  static RfwScreenPayload _buildForbiddenScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'forbidden',
+      title: 'Acesso não permitido',
+      initialData: _merge(<String, Object>{
+        'state': 'error',
+        'errorKind': 'forbidden',
+        'errorAction': 'none',
+        'errorMessage':
+            'Você não tem permissão para acessar esta tela. '
+            'Se você acha que isso é um erro, fale com a administração.',
+        'authState': 'authenticated',
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "Acesso não permitido", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: data.errorMessage),
+    SizedBox(height: 24.0),
+    switch data.authState {
+      "anonymous": ElevatedButton(
+        onPressed: event "navigate" { screenId: "login" },
+        child: Text(text: "Entrar na sua conta"),
+      ),
+      default: ElevatedButton(
+        onPressed: event "navigate" { screenId: "dashboard" },
+        child: Text(text: "Ir para o painel"),
+      ),
+    },
+    SizedBox(height: 12.0),
+    OutlinedButton(
+      onPressed: event "back" {},
+      child: Text(text: "Voltar"),
+    ),
+  ],
+);
+''',
+    );
+  }
+
+  /// Tela dedicada de não encontrado (paridade `not-found` do UFG):
+  /// destino de tela desconhecida e de detalhe inexistente (material,
+  /// curso, certificado, registro admin), com a mensagem específica
+  /// da rota. Nunca ecoa o endereço/id pedido. Saída sempre presente:
+  /// voltar, e ir ao painel (logado) ou à página inicial (anônimo).
+  static RfwScreenPayload _buildNotFoundScreen(Map<String, Object> data) {
+    return RfwScreenPayload(
+      screenId: 'not_found',
+      title: 'Não encontrado',
+      initialData: _merge(<String, Object>{
+        'state': 'error',
+        'errorKind': 'not_found',
+        'errorAction': 'none',
+        'errorMessage':
+            'O que você procura não existe ou foi movido. '
+            'Confira o caminho ou use uma das opções abaixo.',
+        'authState': 'authenticated',
+      }, data),
+      rfwtxt:
+          '''
+$_imports
+widget root = ListView(
+  padding: [24.0],
+  children: [
+    SemanticHeader(text: "Não encontrado", level: 2),
+    SizedBox(height: 16.0),
+    Text(text: data.errorMessage),
+    SizedBox(height: 24.0),
+    switch data.authState {
+      "anonymous": ElevatedButton(
+        onPressed: event "navigate" { screenId: "home" },
+        child: Text(text: "Ir para a página inicial"),
+      ),
+      default: ElevatedButton(
+        onPressed: event "navigate" { screenId: "dashboard" },
+        child: Text(text: "Ir para o painel"),
+      ),
+    },
     SizedBox(height: 12.0),
     OutlinedButton(
       onPressed: event "back" {},
