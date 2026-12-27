@@ -12,12 +12,18 @@ Handler buildAcessiliaPipeline({
   required UserRepository users,
   required SessionManager sessions,
   RateLimiter? rateLimiter,
-  int maxBodyBytes = 1024 * 1024,
+  int maxBodyBytes = defaultBodyLimitBytes,
+  int multipartMaxBodyBytes = multipartUploadBodyLimitBytes,
 }) {
   return const Pipeline()
       .addMiddleware(securityHeaders())
       .addMiddleware(exposeHeaders())
-      .addMiddleware(bodyLimit(maxBytes: maxBodyBytes))
+      .addMiddleware(
+        bodyLimit(
+          maxBytes: maxBodyBytes,
+          multipartMaxBytes: multipartMaxBodyBytes,
+        ),
+      )
       .addMiddleware(rateLimit(rateLimiter ?? RateLimiter()))
       .addMiddleware(identity(users: users, sessions: sessions))
       .addMiddleware(csrf(sessions: sessions))

@@ -64,11 +64,11 @@ void main() {
     );
   }
 
-  test('professor demo tem disciplina vinculada e upload retorna 201',
+  test('professor demo tem disciplina vinculada e upload retorna 202',
       () async {
     final prof = ctx('carlos.professor@acessilia.ufg.br', 'PROFESSOR');
     final res = await handler(upload(prof, database.db.select("SELECT id FROM subjects WHERE code = 'ACESS101'").first['id'] as int));
-    expect(res.statusCode, 201,
+    expect(res.statusCode, 202,
         reason: await res.readAsString());
   });
 

@@ -54,27 +54,138 @@ Middleware securityHeaders() {
   };
 }
 
-/// Rejects requests whose declared body exceeds [maxBytes] with HTTP 413.
-Middleware bodyLimit({int maxBytes = 1024 * 1024}) {
+/// Limite padrão (JSON/formulário): 1 MB.
+const int defaultBodyLimitBytes = 1024 * 1024;
+
+/// Limite da rota de upload multipart: arquivo de até 50 MB
+/// (`UploadConfig.maxBytes`) mais até 1 MB de enquadramento
+/// multipart (campos de texto e boundaries). Sem a folga, um
+/// arquivo legítimo de 50 MB nunca caberia no corpo.
+const int multipartUploadBodyLimitBytes = 51 * 1024 * 1024;
+
+/// Lançada pela contagem em streaming quando o corpo passa do
+/// limite da rota. O middleware a converte em HTTP 413; handlers
+/// que capturam exceções genéricas devem relançá-la.
+class BodyTooLargeException implements Exception {
+  BodyTooLargeException(this.maxBytes);
+  final int maxBytes;
+  @override
+  String toString() => 'BodyTooLargeException(maxBytes: $maxBytes)';
+}
+
+/// Estado da contagem do corpo, compartilhado via contexto da
+/// requisição. O stream contado NÃO lança erro no meio: o parser
+/// multipart engole erro da fonte e travaria a requisição. Em
+/// vez disso ele fecha truncado, marca [exceeded] e quem grava
+/// efeito colateral (upload) confere antes de confirmar; o
+/// middleware troca qualquer resposta/erro por 413.
+class BodyLimitState {
+  BodyLimitState(this.limit);
+  final int limit;
+  bool exceeded = false;
+
+  static const String contextKey = 'acessilia.bodyLimitState';
+
+  static BodyLimitState? of(Request request) =>
+      request.context[contextKey] as BodyLimitState?;
+}
+
+/// Quanto do corpo excedente é drenado/descartado antes de
+/// abortar a conexão (ver [bodyLimit]).
+const int _maxDrainBytes = 16 * 1024 * 1024;
+
+Response _payloadTooLarge(int maxBytes) => Response(
+      413,
+      body: jsonEncode({
+        'success': false,
+        'error': 'payload_too_large',
+        'message': 'O corpo da requisição excede o limite de '
+            '${(maxBytes / (1024 * 1024)).toStringAsFixed(0)} MB.',
+      }),
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+/// Limite por rota com contagem em streaming (etapa 6):
+///
+/// * `POST /api/v1/materials` multipart (upload) aceita até
+///   [multipartMaxBytes]; todo o resto (JSON/form) até [maxBytes].
+/// * `Content-Length` declarado acima do limite é recusado na
+///   hora, sem ler o corpo.
+/// * Sem `Content-Length` (chunked) ou com declaração mentirosa,
+///   os bytes são contados conforme chegam e a leitura é abortada
+///   ao passar do limite — chunked não fura mais o teto nem
+///   enche o disco. O corpo nunca é bufferizado por inteiro aqui.
+Middleware bodyLimit({
+  int maxBytes = defaultBodyLimitBytes,
+  int multipartMaxBytes = multipartUploadBodyLimitBytes,
+}) {
   return (Handler inner) {
-    return (Request request) {
+    return (Request request) async {
+      final contentType =
+          (request.headers['content-type'] ?? '').toLowerCase();
+      final isUpload = request.method == 'POST' &&
+          request.url.path == 'api/v1/materials' &&
+          contentType.startsWith('multipart/form-data');
+      final limit = isUpload ? multipartMaxBytes : maxBytes;
       final raw = request.headers['content-length'];
-      if (raw != null) {
-        final length = int.tryParse(raw);
-        if (length != null && length > maxBytes) {
-          return Response(
-            413,
-            body: jsonEncode({
-              'success': false,
-              'error': 'payload_too_large',
-              'message': 'O corpo da requisição excede o limite de '
-                  '${(maxBytes / (1024 * 1024)).toStringAsFixed(0)} MB.',
-            }),
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
+      final declared = raw == null ? null : int.tryParse(raw);
+      if (declared != null && declared > limit) {
+        return _payloadTooLarge(limit);
+      }
+      final state = BodyLimitState(limit);
+      // Boundary do multipart de upload, para fechar o corpo
+      // truncado de forma que o parser termine (ver abaixo).
+      String? boundary;
+      if (isUpload) {
+        final match = RegExp(r'boundary="?([^";]+)"?')
+            .firstMatch(request.headers['content-type'] ?? '');
+        boundary = match?.group(1);
+      }
+      Stream<List<int>> counted() async* {
+        var total = 0;
+        var drained = 0;
+        await for (final chunk in request.read()) {
+          total += chunk.length;
+          if (total > limit) {
+            // Passou do limite: nada mais é entregue ao handler
+            // (nem gravado), mas o resto é drenado e descartado
+            // até um teto para o cliente conseguir receber o 413
+            // em vez de travar escrevendo num socket fechado.
+            // Corpo infinito/muito maior que o teto de drenagem
+            // para de ser lido e a conexão fecha com o 413.
+            state.exceeded = true;
+            drained += chunk.length;
+            if (drained > _maxDrainBytes) break;
+            continue;
+          }
+          yield chunk;
+        }
+        if (state.exceeded && boundary != null) {
+          // O parser multipart não encerra a parte em EOF
+          // truncado (travaria a requisição): injeta o fechamento
+          // para ele concluir com o arquivo parcial, que o
+          // serviço recusa pelo BodyLimitState sem confirmar nada.
+          yield '\r\n--$boundary--\r\n'.codeUnits;
         }
       }
-      return inner(request);
+
+      try {
+        final response = await inner(
+          request.change(
+            body: counted(),
+            context: {BodyLimitState.contextKey: state},
+          ),
+        );
+        // Handler pode ter "aceitado" o corpo truncado (JSON
+        // inválido vira 400, multipart parcial…): quem estourou
+        // o limite recebe 413 de qualquer forma.
+        return state.exceeded ? _payloadTooLarge(limit) : response;
+      } on BodyTooLargeException {
+        return _payloadTooLarge(limit);
+      } catch (_) {
+        if (state.exceeded) return _payloadTooLarge(limit);
+        rethrow;
+      }
     };
   };
 }

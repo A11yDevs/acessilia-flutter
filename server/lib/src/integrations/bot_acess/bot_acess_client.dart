@@ -79,6 +79,42 @@ class BotAcessClient {
     return _parse(response);
   }
 
+  /// Como [submitJob], mas o arquivo vai em streaming do disco:
+  /// material de 50 MB não é carregado inteiro na memória.
+  Future<Map<String, dynamic>> submitJobFile({
+    required File file,
+    required String filename,
+    String? mimeType,
+    String? email,
+    String source = 'acessilia-flutter',
+  }) async {
+    if (testMode) {
+      return submitJob(
+        fileBytes: const [],
+        filename: filename,
+        mimeType: mimeType,
+        email: email,
+        source: source,
+      );
+    }
+    final request = http.MultipartRequest('POST', _uri('/api/v1/jobs'))
+      ..headers.addAll(_headers)
+      ..fields['mode'] = 'normal'
+      ..fields['thinking_mode'] = 'false'
+      ..fields['source'] = source;
+    if (email != null && email.isNotEmpty) request.fields['email'] = email;
+    request.files.add(http.MultipartFile(
+      'document_file',
+      file.openRead(),
+      await file.length(),
+      filename: filename,
+      contentType: _mediaType(mimeType, filename),
+    ));
+    final streamed = await _httpClient.send(request).timeout(timeout);
+    final response = await http.Response.fromStream(streamed);
+    return _parse(response);
+  }
+
   /// Compat: lê o arquivo local e submete ao Core.
   Future<Map<String, dynamic>> sendDocumentForProcessing({
     required String documentId,

@@ -1172,6 +1172,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     String? titleError;
     String? fileError;
     String? serverError;
+    // Progresso do envio (0.0 a 1.0); null = ainda não enviando.
+    double? uploadProgress;
     const categories = <String, String>{
       'SLIDE': 'Slides',
       'LIVRO': 'Livro',
@@ -1221,6 +1223,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 titleError = null;
                 fileError = null;
                 serverError = null;
+                uploadProgress = 0;
               });
               try {
                 await api.uploadMaterial(
@@ -1230,6 +1233,18 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                   filename: picked!.name,
                   bytes: await picked!.readAsBytes(),
                   description: descriptionController.text,
+                  onProgress: (fraction) {
+                    // Só reconstrói quando o percentual inteiro
+                    // muda: progresso fino não vira enxurrada de
+                    // rebuild nem de anúncio ao leitor de tela.
+                    final percent = (fraction * 100).round();
+                    if (!dialogContext.mounted ||
+                        percent ==
+                            ((uploadProgress ?? 0) * 100).round()) {
+                      return;
+                    }
+                    setDialogState(() => uploadProgress = fraction);
+                  },
                 );
                 if (dialogContext.mounted) {
                   Navigator.of(dialogContext).pop();
@@ -1242,6 +1257,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                 if (!dialogContext.mounted) return;
                 setDialogState(() {
                   sending = false;
+                  uploadProgress = null;
                   // Nunca a exceção crua: mensagem do servidor
                   // escrita para a pessoa, ou a tradução amigável.
                   serverError = _friendlyError(error, 'enviar o material');
@@ -1446,6 +1462,34 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                         if (fileError != null) ...[
                           const SizedBox(height: 8),
                           fieldError(fileError!),
+                        ],
+                        if (sending && uploadProgress != null) ...[
+                          const SizedBox(height: 16),
+                          // Progresso visível e consultável pelo
+                          // leitor (valor semântico), sem live
+                          // region: anunciar cada percentual
+                          // atropelaria quem usa leitor de tela.
+                          Semantics(
+                            label: 'Progresso do envio do material',
+                            value:
+                                '${(uploadProgress! * 100).round()} por cento',
+                            child: ExcludeSemantics(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  LinearProgressIndicator(
+                                    value: uploadProgress,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Enviando material: '
+                                    '${(uploadProgress! * 100).round()}%',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                         if (serverError != null) ...[
                           const SizedBox(height: 16),

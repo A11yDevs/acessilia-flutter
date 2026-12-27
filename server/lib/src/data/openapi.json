@@ -1578,8 +1578,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Material enviado",
+          "202": {
+            "description": "Material recebido; processamento no Core agendado (assíncrono)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1595,7 +1595,8 @@
           },
           "400": { "description": "Erro no upload" },
           "401": { "description": "Não autorizado" },
-          "403": { "description": "Sem permissão: materiais.enviar" }
+          "403": { "description": "Sem permissão: materiais.enviar" },
+          "413": { "description": "Arquivo ou corpo acima do limite (50 MB)" }
         }
       }
     },

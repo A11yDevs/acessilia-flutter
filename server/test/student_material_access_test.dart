@@ -178,7 +178,7 @@ void main() {
   }) async {
     final res = await upload(withClassId: withClassId, publishAt: publishAt);
     final text = await res.readAsString();
-    expect(res.statusCode, 201, reason: text);
+    expect(res.statusCode, 202, reason: text);
     return jsonDecode(text) as Map<String, dynamic>;
   }
 

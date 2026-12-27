@@ -394,6 +394,10 @@ class ApiService {
   }
 
   /// Envia material (multipart) como Professor/admin/gestor.
+  ///
+  /// [onProgress] recebe a fração enviada (0.0 a 1.0) conforme os
+  /// bytes saem; o servidor responde 202 (recebido, processamento
+  /// agendado) — 200/201 antigos também são aceitos.
   Future<void> uploadMaterial({
     required String title,
     required int subjectId,
@@ -401,9 +405,10 @@ class ApiService {
     required String filename,
     required List<int> bytes,
     String? description,
+    void Function(double fraction)? onProgress,
   }) async {
     final uri = Uri.parse('$baseUrl${AppApiEndpoints.materiais}');
-    final request = http.MultipartRequest('POST', uri)
+    final multipart = http.MultipartRequest('POST', uri)
       ..headers.addAll(await _authHeaders())
       ..fields['title'] = title
       ..fields['subjectId'] = subjectId.toString()
@@ -412,12 +417,33 @@ class ApiService {
         http.MultipartFile.fromBytes('file', bytes, filename: filename),
       );
     if (description != null && description.trim().isNotEmpty) {
-      request.fields['description'] = description.trim();
+      multipart.fields['description'] = description.trim();
     }
-    request.headers.remove('Content-Type');
+    multipart.headers.remove('Content-Type');
+    // Finaliza o multipart e conta os bytes em streaming para
+    // reportar progresso sem montar o corpo de novo.
+    final total = multipart.contentLength;
+    var sent = 0;
+    final counted = multipart.finalize().map((chunk) {
+      sent += chunk.length;
+      if (onProgress != null && total > 0) {
+        onProgress((sent / total).clamp(0.0, 1.0));
+      }
+      return chunk;
+    });
+    final request = http.StreamedRequest('POST', uri)
+      ..headers.addAll(multipart.headers)
+      ..contentLength = total;
+    counted.listen(
+      request.sink.add,
+      onError: request.sink.addError,
+      onDone: request.sink.close,
+    );
     final streamed = await _httpClient.send(request);
     final body = await streamed.stream.bytesToString();
-    if (streamed.statusCode != 201) {
+    if (streamed.statusCode != 200 &&
+        streamed.statusCode != 201 &&
+        streamed.statusCode != 202) {
       var message = 'Não foi possível enviar o material. Tente novamente.';
       try {
         message =

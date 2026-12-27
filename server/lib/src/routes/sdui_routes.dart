@@ -42,6 +42,45 @@ final Map<String, dynamic> openApiSpec =
 String? _configuredToken(String? value) =>
     value != null && value.isNotEmpty ? value : null;
 
+/// Agenda o dispatch sem deixar exceção pós-commit virar 500
+/// duplicável (juiz etapa 6): upload já gravou material/versão —
+/// responder 500 faria o cliente reenviar e duplicar o material.
+/// Falhando o agendamento, devolve estado reprocessável para a
+/// rota responder 202: se um job ativo nasceu antes da falha, o
+/// poller o submete; se não nasceu, `/process` agenda de novo
+/// (idempotente, sem duplicar job nem material).
+Map<String, dynamic> _scheduleDispatchSafe(
+  BotAcessService service,
+  MaterialRepository materials, {
+  required int materialId,
+  String? email,
+}) {
+  try {
+    return service.scheduleDispatch(materialId: materialId, email: email);
+  } catch (e) {
+    stderr.writeln(
+      '[core] scheduleDispatch falhou p/ material '
+      '$materialId (reprocessável): $e',
+    );
+    Map<String, Object?>? active;
+    try {
+      active = materials.findProcessingJobByMaterial(materialId);
+    } catch (_) {}
+    return {
+      'success': false,
+      'queued': active != null,
+      'reprocessable': true,
+      'error': 'dispatch_schedule_failed',
+      'message':
+          'Material salvo; o processamento pode ser '
+          'disparado novamente.',
+      if (active != null) 'jobId': active['id'],
+      if (active != null) 'status': active['status'],
+      'materialId': materialId,
+    };
+  }
+}
+
 /// True quando o `Authorization: Bearer` da requisição é exatamente
 /// [expected]. A comparação percorre todos os bytes sem sair no
 /// primeiro divergente, para não vazar o token por timing.
@@ -193,6 +232,10 @@ Router createSduiRouter({
   bool? seed,
   String? coreBaseUrl,
   bool enableCorePoller = false,
+  String? uploadDir,
+  UploadConfig? uploadConfig,
+  BotAcessClient? coreClient,
+  Duration? coreJobDeadline,
 }) {
   final router = Router();
   final startedAt = DateTime.now().toUtc();
@@ -222,10 +265,15 @@ Router createSduiRouter({
   final materials = MaterialRepository(db.db);
   final reviews = ReviewRepository(db.db);
   final reqNotif = RequestNotificationRepository(db.db);
+  // Diretório único de uploads (original, processado e temporário
+  // no mesmo filesystem: a promoção do upload é rename atômico).
+  final effectiveUploadDir =
+      uploadDir ?? Platform.environment['SDUI_UPLOAD_DIR'] ?? 'uploads';
   final materialUpload = MaterialUploadService(
     database: db,
     users: users,
     materials: materials,
+    config: uploadConfig ?? UploadConfig(uploadDir: effectiveUploadDir),
   );
   final reviewService = ReviewService(
     users: users,
@@ -259,19 +307,30 @@ Router createSduiRouter({
       'https://www.acessilia3.inf.ufg.br';
 
   // --- Bot-acess (Core) integration ---
-  final botAcessClient = BotAcessClient(
-    baseUrl: coreUrl,
-    apiKey: Platform.environment['BOT_ACESS_API_KEY'],
-    // Banco em memória = testes: nunca chamar o Core real.
-    testMode:
-        (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() ==
-            'true' ||
-        (db.path == ':memory:' && coreBaseUrl == null),
+  final botAcessClient =
+      coreClient ??
+      BotAcessClient(
+        baseUrl: coreUrl,
+        apiKey: Platform.environment['BOT_ACESS_API_KEY'],
+        // Banco em memória = testes: nunca chamar o Core real.
+        testMode:
+            (Platform.environment['BOT_ACESS_TEST_MODE'] ?? '').toLowerCase() ==
+                'true' ||
+            (db.path == ':memory:' && coreBaseUrl == null),
+      );
+  final deadlineMinutes = int.tryParse(
+    Platform.environment['BOT_ACESS_JOB_DEADLINE_MINUTES'] ?? '',
   );
   final botAcessService = BotAcessService(
     client: botAcessClient,
     materials: materials,
     pollIntervalSeconds: 10,
+    uploadDir: effectiveUploadDir,
+    jobDeadline:
+        coreJobDeadline ??
+        (deadlineMinutes != null && deadlineMinutes > 0
+            ? Duration(minutes: deadlineMinutes)
+            : const Duration(hours: 2)),
   );
   if (enableCorePoller &&
       (Platform.environment['BOT_ACESS_DISABLE_POLLER'] ?? '').toLowerCase() !=
@@ -282,7 +341,7 @@ Router createSduiRouter({
   final processedDocumentService = ProcessedDocumentService(
     materials: materials,
     botAcessClient: botAcessClient,
-    uploadDir: 'uploads',
+    uploadDir: effectiveUploadDir,
   );
   final materialDownload = MaterialDownloadService(
     users: users,
@@ -3011,14 +3070,65 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
         'message': check.reason ?? 'Sem acesso a este material',
       });
     }
-    final result = await botAcessService.dispatchJob(
+    // Assíncrono (etapa 6): agenda e responde 202 sem esperar o
+    // Core; o poller acompanha até concluir/falhar/cancelar.
+    // Exceção pós-commit também é 202 reprocessável, nunca 500.
+    final result = _scheduleDispatchSafe(
+      botAcessService,
+      materials,
       materialId: materialId,
       email: identity.user.email,
     );
-    if (result['success'] == true) {
+    if (result['success'] == true || result['reprocessable'] == true) {
       return _jsonResponse(202, result);
     }
     return _jsonResponse(502, result);
+  });
+
+  /// Cancela o processamento ativo do material no Core e aqui.
+  /// Mesmo gate do /process: permissão de envio + escopo.
+  router.post('/api/v1/materials/<id>/process/cancel', (
+    Request request,
+    String id,
+  ) async {
+    final identity = AcessiliaContext.identityOf(request);
+    if (identity == null) {
+      return _jsonResponse(401, {
+        'success': false,
+        'error': 'unauthorized',
+        'message': 'Autenticação necessária.',
+      });
+    }
+    if (!identity.user.can('materiais.enviar')) {
+      return _jsonResponse(403, {
+        'success': false,
+        'error': 'forbidden',
+        'message': 'Sem permissão para processar materiais',
+      });
+    }
+    final materialId = int.tryParse(id);
+    if (materialId == null) {
+      return _jsonResponse(400, {'error': 'ID de material inválido.'});
+    }
+    final check = materials.checkScope(
+      materialId: materialId,
+      userId: identity.user.id,
+      users: users,
+      requirePublished: false,
+    );
+    if (!check.allowed) {
+      final notFound = materials.findById(materialId) == null;
+      return _jsonResponse(notFound ? 404 : 403, {
+        'success': false,
+        'error': notFound ? 'not_found' : 'forbidden',
+        'message': check.reason ?? 'Sem acesso a este material',
+      });
+    }
+    final result = await botAcessService.cancelActiveJobForMaterial(materialId);
+    if (result['success'] == true) {
+      return _jsonResponse(200, result);
+    }
+    return _jsonResponse(409, result);
   });
 
   // Accessibility requests
@@ -4100,32 +4210,46 @@ ${hasError ? '  <script>document.getElementById(\'login-error\').focus();</scrip
     }
     try {
       final result = await materialUpload.handleUpload(request, identity);
-      audit.add(
-        userId: identity.user.id,
-        action: 'MATERIAL_UPLOADED',
-        resource: 'material',
-        resourceId: result.material.id.toString(),
-        details: {
-          'title': result.material.title,
-          'category': result.material.category,
-          'version': result.version.versionNumber,
-          'sha256': result.version.sha256Hash,
-        },
-      );
-      // Dispatch automático ao Core: upload não fica parado em
-      // AGUARDANDO_PROCESSAMENTO. Falha do Core não desfaz o upload;
+      // Pós-commit: nem auditoria nem agendamento podem virar 500
+      // (cliente reenviaria e duplicaria o material já salvo).
+      try {
+        audit.add(
+          userId: identity.user.id,
+          action: 'MATERIAL_UPLOADED',
+          resource: 'material',
+          resourceId: result.material.id.toString(),
+          details: {
+            'title': result.material.title,
+            'category': result.material.category,
+            'version': result.version.versionNumber,
+            'sha256': result.version.sha256Hash,
+          },
+        );
+      } catch (e) {
+        stderr.writeln('[upload] auditoria falhou pós-commit: $e');
+      }
+      // Dispatch assíncrono ao Core (etapa 6): o job nasce PENDING
+      // no banco e a submissão roda em segundo plano; a resposta
+      // 202 não espera o Core, então timeout de proxy não vira
+      // 502 com o job andando. Falha do Core não desfaz o upload;
       // material vai a FALHA_PROCESSAMENTO e pode reprocessar.
-      final processing = await botAcessService.dispatchJob(
+      // Exceção ao agendar idem: 202 reprocessável (ver helper).
+      final processing = _scheduleDispatchSafe(
+        botAcessService,
+        materials,
         materialId: result.material.id,
         email: identity.user.email,
       );
       final materialNow = materials.findById(result.material.id);
-      return _jsonResponse(201, {
+      return _jsonResponse(202, {
         'success': true,
         'material': (materialNow ?? result.material).toJson(),
         'version': result.version.toJson(),
         'processing': processing,
       });
+    } on BodyTooLargeException {
+      // Contagem em streaming estourou: o middleware traduz em 413.
+      rethrow;
     } on UploadError catch (e) {
       return _jsonResponse(e.statusCode, {
         'success': false,

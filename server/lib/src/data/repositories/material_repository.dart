@@ -843,6 +843,55 @@ class MaterialRepository {
     _db.execute('UPDATE processing_jobs SET ${sets.join(', ')} WHERE id = ?', params);
   }
 
+  /// Transição condicional atômica de job (etapa 6, corrida de
+  /// cancelamento): só aplica se o status atual estiver em
+  /// [fromStatuses]. É a única forma segura de mudar o status
+  /// depois de um `await` (Core/rede/disco): quem transiciona
+  /// primeiro vence — cancelamento, conclusão, falha e deadline
+  /// concorrem sem sobrescrever um status terminal alheio.
+  /// Retorna `true` se esta chamada fez a transição; `false` se
+  /// outro caminho já encerrou/mudou o job (re-ler para saber).
+  bool transitionJob({
+    required int jobId,
+    required List<String> fromStatuses,
+    required String status,
+    String? externalJobId,
+    String? jobToken,
+    DateTime? startedAt,
+    DateTime? finishedAt,
+    String? errorMessage,
+  }) {
+    final sets = <String>['status = ?'];
+    final params = <Object?>[status];
+    void add(String column, Object? value) {
+      if (value == null) return;
+      sets.add('$column = ?');
+      params.add(value);
+    }
+
+    add('external_job_id', externalJobId);
+    add('job_token', jobToken);
+    add('started_at', startedAt?.toIso8601String());
+    add('finished_at', finishedAt?.toIso8601String());
+    add('error_message', errorMessage);
+    sets.add('updated_at = CURRENT_TIMESTAMP');
+    params.add(jobId);
+    params.addAll(fromStatuses);
+    final placeholders = List.filled(fromStatuses.length, '?').join(', ');
+    _db.execute(
+      'UPDATE processing_jobs SET ${sets.join(', ')} '
+      'WHERE id = ? AND status IN ($placeholders)',
+      params,
+    );
+    return _db.updatedRows > 0;
+  }
+
+  /// Remove uma versão (compensação: versão PROCESSADO_BOT criada
+  /// numa corrida perdida para o cancelamento não pode ficar).
+  void deleteVersion(int versionId) {
+    _db.execute('DELETE FROM material_versions WHERE id = ?', [versionId]);
+  }
+
   Map<String, Object?>? findJobByIdempotencyKey(String key) {
     final rows = _db.select(
       'SELECT * FROM processing_jobs WHERE idempotency_key = ?',
