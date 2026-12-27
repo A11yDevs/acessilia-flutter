@@ -67,9 +67,8 @@ on:
       - "**/*.md"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+    # Sem paths-ignore: Analyze (...) são required checks do ruleset da main;
+    # PR só-docs precisa reportá-los para não travar o merge.
   schedule:
     # Semanal, segunda 03:27 UTC (fora do pico do minuto 0).
     - cron: "27 3 * * 1"
