@@ -526,14 +526,27 @@ Router createSduiRouter({
   // O OpenAPI documenta /api/v1/health e /api/v1/healthz; as rotas
   // históricas são /health e /healthz. Registrar os dois caminhos.
   Response healthHandler(Request request) {
-    const String commitHash = String.fromEnvironment(
+    // Etapa 9: `dart build cli` (bundle com native assets do sqlite3)
+    // não aceita --define, então commit/build chegam por variável de
+    // ambiente (ENV da imagem, a partir dos build args do compose).
+    // O --define continua como fallback para `dart run --define=...`
+    // em desenvolvimento.
+    const String definedCommit = String.fromEnvironment(
       'GIT_COMMIT_HASH',
       defaultValue: 'unknown',
     );
-    const String buildTime = String.fromEnvironment(
+    const String definedBuildTime = String.fromEnvironment(
       'BUILD_TIME',
       defaultValue: 'unknown',
     );
+    final envCommit = Platform.environment['GIT_COMMIT_HASH'];
+    final envBuildTime = Platform.environment['BUILD_TIME'];
+    final commitHash = (envCommit != null && envCommit.isNotEmpty)
+        ? envCommit
+        : definedCommit;
+    final buildTime = (envBuildTime != null && envBuildTime.isNotEmpty)
+        ? envBuildTime
+        : definedBuildTime;
     return _jsonResponse(200, <String, dynamic>{
       'status': 'ok',
       'service': 'acessilia-rfw-server',

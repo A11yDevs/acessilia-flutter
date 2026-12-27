@@ -105,9 +105,9 @@ sequenceDiagram
 ┌────────────────────────────────────────────────────────────────────────┐
 │                         SERVICE LAYER                                  │
 │  ┌──────────────────────┐  ┌──────────────────────┐                   │
-│  │ ScreenBuilders       │  │ AcessiliaStore       │                   │
-│  │ (screens/screen_     │  │ (store/acessilia_    │                   │
-│  │  builders.dart)      │  │  store.dart)         │                   │
+│  │ ScreenBuilders       │  │ AcessiliaDatabase    │                   │
+│  │ (screens/screen_     │  │ (data/               │                   │
+│  │  builders.dart)      │  │  database.dart)      │                   │
 │  │  • buildScreen()     │  │  • CRUD: users,      │                   │
 │  │  • 30+ screens       │  │    materials,        │                   │
 │  │  • .rfwtxt templates │  │    courses, classes, │                   │
@@ -157,7 +157,7 @@ sequenceDiagram
 |--------|---------------|-----------|
 | **Server-Driven UI (SDUI)** | Flutter Client + SDUI Server | Zero deploys mobile para mudança de UI; templates versionados no backend |
 | **Remote Flutter Widgets (RFW)** | `screen_builders.dart` → `.rfwtxt` | Payload declarativo, seguro, versionável |
-| **Repository Pattern** | `AcessiliaStore` | Abstração de persistência; testeável |
+| **Repository Pattern** | `AcessiliaDatabase` | Abstração de persistência; testeável |
 | **Middleware Pipeline** | `createSduiRouter()` (CORS, ErrorHandler, Auth) | Separação de preocupações cross-cutting |
 | **Event Sourcing (SSE)** | `/api/v1/notifications/stream` | Notificações em tempo real sem polling |
 | **Webhook Pattern** | `/api/v1/webhooks/bot-acess` | Integração assíncrona desacoplada |
@@ -231,12 +231,11 @@ server/
 │       │   └── sdui_routes.dart    # createSduiRouter() — 58 rotas
 │       ├── screens/
 │       │   └── screen_builders.dart# ScreenBuilders — 30+ screens RFW
-│       └── store/
-│           └── acessilia_store.dart# AcessiliaStore — CRUD + SSE + Webhook
+│       └── data/
+│           └── database.dart# AcessiliaDatabase — SQLite + migrations
 ├── data/
-│   └── acessilia_db.json           # Persistência JSON (dev)
-├── database/
-│   └── database.sqlite             # SQLite WAL (prod)
+│   └── database.sqlite             # SQLite WAL (bind mount em prod)
+├── migrations/                     # Migrations SQL (checksum, etapa 9)
 ├── Dockerfile
 ├── pubspec.yaml
 └── analysis_options.yaml

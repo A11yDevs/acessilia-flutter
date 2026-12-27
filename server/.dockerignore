@@ -1,6 +1,55 @@
+# Etapa 9: nada de dado de runtime, upload, banco ou binário no
+# contexto/imagem. O Dockerfile copia só pubspec, bin/, lib/ e
+# migrations/ explicitamente; isto é a segunda barreira (um COPY .
+# futuro não vaza produção para dentro da imagem).
+
+# Runtime / persistência (bind mounts em produção)
+data/
+uploads/
+scratch/
+coverage/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+acessilia_db.json
+
+# Binários e artefatos (server.exe commitado, modelos Piper, zips)
+*.exe
+*.dll
+*.so
+*.dylib
+*.zip
+*.tar
+*.tar.gz
+*.onnx
+bin/piper/
+
+# Build / testes / ferramentas
 .dart_tool/
 build/
 .packages
+test/
+analysis_options.yaml
+*.md
+
+# Segredos e VCS
+.env
+.env.*
+*.key
+*.pem
+*.jks
+*.keystore
+key.properties
 .git/
 .gitignore
-test/
+.dockerignore
+Dockerfile
+
+# openapi.json é lido em runtime e precisa estar no contexto.
+!lib/src/data/openapi.json

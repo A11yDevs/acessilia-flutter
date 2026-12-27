@@ -3,17 +3,26 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
+      # Viram ENV da imagem (dart build cli não aceita --define);
+      # o /health lê GIT_COMMIT_HASH/BUILD_TIME do ambiente.
       args:
         GIT_COMMIT_HASH: ${GIT_COMMIT_HASH:-unknown}
         BUILD_TIME: ${BUILD_TIME:-unknown}
     container_name: acessilia-rfw-server
+    # Etapa 9: processo não-root (mesmo uid/gid da imagem). Se os bind
+    # mounts do host pertencerem a outro usuário, ajuste SDUI_UID/GID
+    # no .env do servidor; o auto-deploy.sh faz chown para esse par
+    # antes do up.
+    user: "${SDUI_UID:-10001}:${SDUI_GID:-10001}"
     # Publicado apenas em localhost: o Apache do host faz o reverse proxy
     # (https://www.acessilia3.inf.ufg.br/app/ -> http://127.0.0.1:8080/).
     ports:
       - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
     environment:
       - PORT=${PORT:-8080}
-      - DATA_FILE=/app/data/acessilia_db.json
+      - DATABASE_PATH=/app/data/database.sqlite
+      - MIGRATIONS_DIR=/app/migrations
+      - SDUI_UPLOAD_DIR=/app/uploads
       - SDUI_BIND_ADDRESS=${SDUI_BIND_ADDRESS:-0.0.0.0}
       - SDUI_ALLOWED_ORIGINS=${SDUI_ALLOWED_ORIGINS:-}
       - SDUI_WEBHOOK_TOKEN=${SDUI_WEBHOOK_TOKEN:-}
@@ -25,4 +34,24 @@ services:
       # sumiam a cada deploy que recriava o serviço. A migração inicial
       # dos arquivos do container antigo é feita pelo auto-deploy.sh.
       - ./server/uploads:/app/uploads
+    # Raiz somente leitura: escrita só nos bind mounts acima e nos
+    # tmpfs abaixo (cache de áudio do Piper/espeak e temporários do
+    # ffmpeg). mode=1777 porque o uid pode ser sobrescrito via .env.
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /app/scratch:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Mesmo probe do HEALTHCHECK da imagem (binário sonda /healthz,
+    # que checa o banco). Declarado aqui também para `docker compose
+    # ps` mostrar o estado de saúde do serviço.
+    healthcheck:
+      test: ["CMD", "/app/bin/server", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     restart: unless-stopped

@@ -104,8 +104,17 @@ HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-30}"
 HEALTH_INTERVAL_SEC="${HEALTH_INTERVAL_SEC:-1}"
 CI_JSON_PARSER="${CI_JSON_PARSER:-auto}"
 DATA_BACKUP_KEEP="${DATA_BACKUP_KEEP:-3}"
+# Etapa 9: a imagem roda como não-root; os bind mounts precisam
+# pertencer a esse uid/gid (arquivos da imagem antiga são do root).
+SDUI_UID="${SDUI_UID:-10001}"
+SDUI_GID="${SDUI_GID:-10001}"
 
-mkdir -p "$STATE_DIR" server/uploads
+mkdir -p "$STATE_DIR" server/data server/uploads
+# Backup agendado (etapa 9) é instalado manualmente uma vez; avisa em
+# todo deploy enquanto o timer não existir no servidor.
+if [[ ! -f /etc/systemd/system/acessilia-backup.timer ]]; then
+  alert "timer de backup não instalado (/etc/systemd/system/acessilia-backup.timer); ver deploy/README.md (backup agendado)."
+fi
 LAST_DEPLOYED="$(cat "$STATE_FILE" 2>/dev/null || true)"
 
 # ---------------------------------------------------------------------------
@@ -520,6 +529,25 @@ snapshot_data() {
   return 0
 }
 
+# Etapa 9 (não-root): garante que data/uploads pertencem ao uid/gid
+# do processo no container. Roda com o serviço parado, depois da
+# migração de uploads (que copia como root). Rollback para a imagem
+# antiga (root) continua funcionando com arquivos de outro dono.
+# Falha de chown não aborta: o healthcheck + rollback protegem, e o
+# alerta fica no journal.
+fix_bind_mount_permissions() {
+  if [[ ! "$SDUI_UID" =~ ^[0-9]+$ || ! "$SDUI_GID" =~ ^[0-9]+$ ]]; then
+    alert "SDUI_UID/SDUI_GID inválidos ($SDUI_UID/$SDUI_GID); pulando chown dos bind mounts."
+    return 0
+  fi
+  mkdir -p server/data server/uploads
+  if chown -R "$SDUI_UID:$SDUI_GID" server/data server/uploads 2>/dev/null; then
+    log "Bind mounts server/data e server/uploads ajustados para $SDUI_UID:$SDUI_GID (processo não-root)."
+  else
+    alert "não consegui chown $SDUI_UID:$SDUI_GID em server/data e server/uploads; o container não-root pode não conseguir escrever."
+  fi
+}
+
 # Volta para a imagem anterior saudável. Usa o docker-compose.yml do commit
 # anterior (se conhecido) para não misturar imagem antiga com compose novo,
 # e restaura a branch ao final para o próximo ciclo poder dar pull.
@@ -674,6 +702,8 @@ if [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null ||
     exit 1
   fi
 fi
+
+fix_bind_mount_permissions
 
 if ! snapshot_data "$REMOTE_HASH"; then
   alert "snapshot de server/data falhou; abortando sem recriar o container."

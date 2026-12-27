@@ -1,0 +1,13 @@
+[Unit]
+Description=Acessilia backup (banco SQLite + uploads)
+After=network.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/acessilia-flutter
+Environment=REPO_DIR=/opt/acessilia-flutter
+ExecStart=/bin/bash /opt/acessilia-flutter/deploy/backup.sh create
+StandardOutput=journal
+StandardError=journal
+# O backup contém hashes/sessões/materiais: sem acesso de outros.
+UMask=0077

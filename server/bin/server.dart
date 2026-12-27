@@ -105,7 +105,34 @@ int _resolvePort(List<String> args) {
   return _parsePort(Platform.environment["PORT"]) ?? 8081;
 }
 
+/// `server --healthcheck`: probes the already-running server on
+/// 127.0.0.1:$PORT/healthz (which also checks the database) and exits
+/// 0/1. Used by the Docker HEALTHCHECK so the runtime image needs no
+/// curl/wget. Must never open the database or run migrations itself.
+Future<void> _healthcheck(List<String> args) async {
+  final port = _resolvePort(args);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  try {
+    final request = await client
+        .getUrl(Uri.parse('http://127.0.0.1:$port/healthz'))
+        .timeout(const Duration(seconds: 4));
+    final response = await request.close().timeout(
+      const Duration(seconds: 4),
+    );
+    await response.drain<void>();
+    exit(response.statusCode == 200 ? 0 : 1);
+  } catch (_) {
+    exit(1);
+  } finally {
+    client.close(force: true);
+  }
+}
+
 Future<void> main(List<String> args) async {
+  if (args.contains('--healthcheck')) {
+    await _healthcheck(args);
+    return;
+  }
   final port = _resolvePort(args);
   final bindAddress = Platform.environment['SDUI_BIND_ADDRESS'] ?? '0.0.0.0';
   final database = AcessiliaDatabase.open();

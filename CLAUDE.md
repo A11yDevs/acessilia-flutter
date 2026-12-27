@@ -88,18 +88,19 @@ Key categories:
 - **Webhook**: `POST /api/v1/webhooks/bot-acess` (idempotent job completion)
 - **Health**: `GET /health`, `GET /healthz`
 
-### Persistence (`server/lib/src/store/acessilia_store.dart`)
-- JSON file at `data/acessilia_db.json` (configurable via `DATA_FILE` env)
-- Auto-seeds on first run: preferences, materials, jobs, users, roles, admin data
-- Entities: users, roles, materials, jobs, courses, classes, enrollments, reviews, certificates, accessibility_requests, audit_logs, institutions, campuses, departments, academic_periods, processing_jobs, backups, system_config
-- RBAC: `hasPermission(userId, permission)` checks role permissions
-- SSE: `StreamController.broadcast()` for real-time notifications
+### Persistence (`server/lib/src/data/database.dart`)
+- SQLite (WAL, FK) at `data/database.sqlite` (configurable via `DATABASE_PATH` env)
+- Migrations in `server/migrations/*.sql`, applied transactionally with SHA-256 checksums tracked in `schema_migrations` (etapa 9); never edit an applied migration
+- Repositories in `server/lib/src/data/repositories/`; the legacy JSON store was removed in etapa 9
+- Uploads in `uploads/` (configurable via `SDUI_UPLOAD_DIR`); scheduled backup of DB+uploads in `deploy/backup.sh`
 
 ### Server Environment Variables
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | `8081` | HTTP port |
-| `DATA_FILE` | `data/acessilia_db.json` | JSON persistence file |
+| `DATABASE_PATH` | `data/database.sqlite` | SQLite database file |
+| `MIGRATIONS_DIR` | `migrations` | SQL migrations directory |
+| `SDUI_UPLOAD_DIR` | `uploads` | Uploaded/processed files directory |
 | `SDUI_BIND_ADDRESS` | `0.0.0.0` | Bind address |
 | `SDUI_ALLOWED_ORIGINS` | `*` | CORS origins (comma-separated) |
 | `SDUI_WEBHOOK_TOKEN` | — | Bearer token for bot-acess webhook (required: webhook is fail-closed without it) |
@@ -116,7 +117,7 @@ Key categories:
 | `server/bin/server.dart` | Entry point: port resolution, CORS, error handler, shelf_io.serve |
 | `server/lib/src/routes/sdui_routes.dart` | `createSduiRouter()` — all 58 routes + middleware pipeline |
 | `server/lib/src/screens/screen_builders.dart` | `ScreenBuilders.buildScreen()` — 30+ `.rfwtxt` templates |
-| `server/lib/src/store/acessilia_store.dart` | `AcessiliaStore` — CRUD, RBAC, SSE, webhook handling, JSON persistence |
+| `server/lib/src/data/database.dart` | `AcessiliaDatabase` — SQLite, transactional migrations with checksum |
 | `app/lib/main.dart` | `AcessiliaApp` — MaterialApp + high contrast theme toggle |
 | `app/lib/src/data/rfw_repository.dart` | `RfwRepository` — HTTP fetch, SharedPreferences cache, offline fallback |
 | `app/lib/src/presentation/rfw_screen_page.dart` | `RfwScreenPage` — Runtime, DynamicContent, RemoteWidget, event handler |
@@ -127,7 +128,8 @@ Key categories:
 
 ### Server Tests (`server/test/sdui_routes_test.dart`)
 ```dart
-final handler = createSduiRouter(store: AcessiliaStore(enablePersistence: false)).call;
+final database = AcessiliaDatabase.inMemory();
+final handler = createSduiRouter(database: database, sessionManager: sessions).call;
 final response = await handler(Request('GET', Uri.parse('http://localhost/api/v1/screens/home')));
 expect(response.statusCode, 200);
 ```

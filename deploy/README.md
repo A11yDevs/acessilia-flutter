@@ -85,3 +85,84 @@ O que a proposta contém:
 ## Testes do deploy
 
 `bash deploy/tests/test-auto-deploy.sh` roda os cenários simulados (git real com origin local; `docker`/`curl`/GitHub API substituídos por stubs): CI verde/pendente/vermelho/ausente, exceção de docs, re-runs, paginação, rate limit, token fora de argv/log, break-glass, build falho, health falho com rollback e preservação de uploads/dados, quarentena e retentativa, migração de uploads falha, reexec do script atualizado e o ruleset proposto (contextos exatos + dry-run sem rede).
+
+## Imagem não-root com binário compilado (etapa 9)
+
+O `server/Dockerfile` é multi-stage: compila o servidor com
+`dart build cli` (bundle AOT `/app/bin/server` + `/app/lib/*.so` com
+os native assets do sqlite3 — `dart compile exe` não suporta build
+hooks) e o runtime (`debian:stable-slim`, sem SDK Dart nem
+código-fonte) roda como usuário **não-root** `10001:10001`, com
+`HEALTHCHECK` executado pelo próprio binário
+(`/app/bin/server --healthcheck` sonda `/healthz`, que
+checa o banco, sem abrir o SQLite). O `docker-compose.yml` fixa o
+mesmo `user:` (sobrescrevível por `SDUI_UID`/`SDUI_GID` no `.env`),
+raiz somente leitura (`read_only` + tmpfs em `/tmp` e `/app/scratch`),
+`cap_drop: ALL` e `no-new-privileges`. O `server/.dockerignore`
+barra `data/`, `uploads/`, bancos, `server.exe` e demais binários do
+contexto de build — dado de produção nunca entra na imagem.
+`dart build cli` não aceita `--define`: `GIT_COMMIT_HASH`/`BUILD_TIME`
+(build args do compose, exportados pelo auto-deploy) viram `ENV` da
+imagem e o `/health` lê os dois do ambiente do processo.
+
+**Transição:** os arquivos que a imagem antiga (root) criou nos bind
+mounts passam ao novo dono automaticamente: o `auto-deploy.sh` faz
+`chown -R $SDUI_UID:$SDUI_GID server/data server/uploads` com o
+serviço parado, antes do snapshot e do `up`. Rollback para a imagem
+antiga continua funcionando (root escreve em arquivo de qualquer
+dono, e o rollback usa o compose do commit anterior). Se o chown
+falhar, o deploy registra ALERTA e o healthcheck/rollback decidem.
+
+**Migrations:** cada arquivo de `server/migrations/` roda na sua
+própria transação junto do registro em `schema_migrations`, com
+checksum SHA-256. Editar migration já aplicada aborta a subida
+(checksum divergente) — crie uma nova. Linhas antigas sem checksum
+são registradas na primeira subida (trust-on-first-use). Migration
+que rebuilda tabela (`PRAGMA foreign_keys=OFF`, padrão 004/009) tem
+o pragma honrado ao redor da transação e `foreign_key_check`
+obrigatório antes do commit.
+
+## Backup agendado banco + uploads (etapa 9)
+
+`deploy/backup.sh` cria um `.tar.gz` único com snapshot consistente
+do SQLite (API de backup online, seguro em WAL, **antes** da cópia
+dos uploads), o restante de `server/data/` (sem `data/backups`
+aninhado) e `server/uploads/` (sem `.tmp`), com manifesto SHA-256
+por arquivo, checksum externo `.sha256`, permissão `600` e retenção
+`BACKUP_KEEP` (padrão 14) em `/var/lib/acessilia-flutter/backups/`.
+
+Instalação do agendamento (uma vez, no servidor):
+
+```bash
+sudo cp deploy/acessilia-backup.service deploy/acessilia-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now acessilia-backup.timer
+sudo systemctl start acessilia-backup.service   # primeiro backup agora
+deploy/backup.sh list
+deploy/backup.sh verify /var/lib/acessilia-flutter/backups/acessilia-backup-<...>.tar.gz
+```
+
+Enquanto o timer não estiver instalado, todo deploy registra um
+ALERTA no journal lembrando. **Backup no mesmo host não é
+recuperação de desastre:** copie `BACKUP_DIR` periodicamente para
+fora do servidor (outra máquina/object storage) — o arquivo contém
+hashes de senha, sessões e materiais, trate como segredo.
+
+### Restore (testado localmente em `deploy/tests/test-etapa9-persistencia.sh`)
+
+```bash
+cd /opt/acessilia-flutter
+docker compose stop sdui-server
+sudo deploy/backup.sh restore /var/lib/acessilia-flutter/backups/acessilia-backup-<...>.tar.gz --yes
+docker compose up -d
+curl -fsS http://127.0.0.1:${PORT:-8080}/healthz
+```
+
+O restore verifica manifesto + integridade do banco antes de tocar
+em qualquer coisa, recusa rodar com o container no ar, preserva o
+estado atual em `/var/lib/acessilia-flutter/pre-restore-<timestamp>/`
+(nunca apaga) e devolve `data/`/`uploads/` ao dono não-root
+(`SDUI_UID`/`SDUI_GID` do ambiente, senão do `.env` do repo — o
+restore manual e o timer não herdam o `.env` —, senão `10001`).
+Apague o `pre-restore-*` manualmente só
+depois de confirmar o serviço saudável.

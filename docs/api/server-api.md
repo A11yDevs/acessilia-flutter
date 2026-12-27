@@ -15,7 +15,9 @@ Nenhuma porta nova é liberada no firewall. Para executar fora do Docker, use `S
 | Variável | Efeito |
 | :--- | :--- |
 | `PORT` | Porta HTTP (padrão `8081`); também aceito `-p`, `-port` ou `--port` na linha de comando. |
-| `DATA_FILE` | Caminho do JSON persistente (padrão `data/acessilia_db.json`). |
+| `DATABASE_PATH` | Caminho do SQLite (padrão `data/database.sqlite`). |
+| `MIGRATIONS_DIR` | Diretório das migrations SQL (padrão `migrations`). |
+| `SDUI_UPLOAD_DIR` | Diretório de uploads/processados (padrão `uploads`). |
 | `SDUI_BIND_ADDRESS` | Endereço de escuta (padrão `0.0.0.0`). |
 | `SDUI_ALLOWED_ORIGINS` | Origens CORS permitidas, separadas por vírgula. Vazio = `*` (desenvolvimento). |
 | `SDUI_WEBHOOK_TOKEN` | Obrigatório para o webhook: exige `Authorization: Bearer <token>`; sem ele, o webhook recusa todas as chamadas (fail-closed). |
@@ -28,7 +30,7 @@ Respostas de erro são sempre JSON (`{"error": "..."}`), inclusive para exceçõ
 - `server/bin/server.dart`: entry point (porta, bind, CORS, erros, shutdown).
 - `server/lib/src/routes/sdui_routes.dart`: rotas em `createSduiRouter()`.
 - `server/lib/src/screens/screen_builders.dart`: `RfwScreenPayload` e `ScreenBuilders`.
-- `server/lib/src/store/acessilia_store.dart`: store persistente em JSON.
+- `server/lib/src/data/database.dart`: SQLite + migrations transacionais com checksum; repositórios em `server/lib/src/data/repositories/`.
 - `server/test/sdui_routes_test.dart`: testes das rotas.
 
 ## Endpoints

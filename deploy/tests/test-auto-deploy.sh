@@ -258,6 +258,7 @@ PYEOF
 
 run_deploy() { # [VAR=valor ...]
   env -i PATH="$STUB_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$SCEN" \
+    TMPDIR="${TMPDIR:-/tmp}" \
     REPO_DIR="$REPO" STATE_DIR="$STATE" LOCK_FILE="$SCEN/deploy.lock" \
     GITHUB_REPO="A11yDevs/acessilia-flutter" \
     GITHUB_API_URL="https://api.github.test" \
@@ -287,6 +288,12 @@ assert_eq 1 "$(docker_calls 'compose build')" "CI verde: build rodou"
 assert_eq 1 "$(docker_calls 'compose up')" "CI verde: up rodou"
 assert_contains "$STUB_DIR/docker.log" "tag new-image-id acessilia-rfw-server:last-healthy" "CI verde: imagem nova etiquetada last-healthy"
 assert_contains "$STUB_DIR/docker.log" "tag prev-image-id acessilia-rfw-server:rollback" "CI verde: imagem anterior guardada p/ rollback"
+# Etapa 9: bind mounts passam ao uid/gid do processo não-root (só
+# verificável rodando como root, como o systemd em produção).
+if [[ "$(id -u)" == "0" ]]; then
+  assert_eq "10001:10001" "$(stat -c '%u:%g' "$REPO/server/data")" "CI verde: server/data pertence ao usuário não-root"
+  assert_eq "10001:10001" "$(stat -c '%u:%g' "$REPO/server/uploads")" "CI verde: server/uploads pertence ao usuário não-root"
+fi
 
 new_scenario pending; commit_b server/code.txt v2; write_api pending; run_deploy
 assert_eq 0 "$RC" "CI pendente: exit 0 (aguardando)"
