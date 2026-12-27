@@ -7,6 +7,7 @@ O projeto **Acessilia** utiliza o pacote oficial **[Remote Flutter Widgets (`rfw
 - [Contrato RFW e Bibliotecas Locais](./api/sdui-contract.md)
 - [Servidor RFW (Dart Shelf API)](./api/server-api.md)
 - [Cliente Flutter com RFW (`app/`)](./guides/flutter-engine.md)
+- [Assinatura release do Android](./ANDROID_RELEASE_SIGNING.md)
 
 ## Estrutura do Repositório
 

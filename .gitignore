@@ -1,6 +1,13 @@
 # Environment & secrets
 .env
 
+# Android release signing (chave própria via secrets do GitHub;
+# nunca commitar keystore nem key.properties — ver
+# docs/ANDROID_RELEASE_SIGNING.md)
+*.jks
+*.keystore
+key.properties
+
 # Dart / Flutter
 .dart_tool/
 .packages

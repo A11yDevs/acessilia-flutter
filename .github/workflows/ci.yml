@@ -116,6 +116,64 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+      # Assinatura release com chave própria fixa (docs/ANDROID_RELEASE_SIGNING.md):
+      # falha antes do build se algum secret/var estiver ausente — release de
+      # CI nunca sai com a chave debug. O keystore é decodificado só para
+      # arquivo temporário do runner (600, fora do repositório) e apagado no
+      # fim do job; nenhum valor de secret é impresso.
+      - name: Validate Android release signing secrets and decode keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Fingerprint é público: variável preferida, secret de mesmo nome aceito.
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 || secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD \
+              ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
+              ANDROID_SIGNING_CERT_SHA256; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Assinatura release Android: secrets/vars ausentes ou vazios: ${missing[*]}. Configure em Settings > Secrets and variables > Actions (ver docs/ANDROID_RELEASE_SIGNING.md). O build release não usa a chave debug."
+            exit 1
+          fi
+          EXPECTED=$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          if ! printf '%s' "$EXPECTED" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::ANDROID_SIGNING_CERT_SHA256 inválido: esperado fingerprint SHA-256 com 64 caracteres hexadecimais (com ou sem ':')."
+            exit 1
+          fi
+          KEYSTORE_DIR="${RUNNER_TEMP}/android-signing"
+          mkdir -p "$KEYSTORE_DIR"
+          chmod 700 "$KEYSTORE_DIR"
+          umask 077
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_DIR/release.jks"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 não é base64 válido."
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_DIR/release.jks"
+          if [ ! -s "$KEYSTORE_DIR/release.jks" ]; then
+            echo "::error::Keystore decodificado de ANDROID_KEYSTORE_BASE64 está vazio."
+            exit 1
+          fi
+          KEYTOOL=keytool
+          if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
+            KEYTOOL="$JAVA_HOME/bin/keytool"
+          fi
+          # Valida senha do keystore + alias sem imprimir segredos
+          # (saída descartada; a senha da chave é validada pelo Gradle).
+          if ! "$KEYTOOL" -list -keystore "$KEYSTORE_DIR/release.jks" \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::Keystore, alias ou senha do keystore inválidos (ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PASSWORD)."
+            exit 1
+          fi
+          echo "Keystore release decodificado em arquivo temporário e alias validado."
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -124,11 +182,69 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
       - name: Build APK
+        env:
+          # Gradle (app/android/app/build.gradle.kts) exige a chave própria
+          # neste job e falha sem ela, sem fallback para a chave debug.
+          ANDROID_RELEASE_SIGNING_REQUIRED: "true"
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release --no-tree-shake-icons \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Prova que o APK saiu assinado com a chave própria esperada (e não
+      # com a debug): apksigner verify + fingerprint SHA-256 do certificado
+      # igual a ANDROID_SIGNING_CERT_SHA256. O valor esperado nunca é
+      # impresso; em divergência, só o fingerprint público do APK aparece.
+      - name: Verify APK signing certificate (apksigner)
+        env:
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 || secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::APK release não encontrado: $APK"
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            for candidate in "$HOME/Android/Sdk" /usr/local/lib/android/sdk; do
+              if [ -d "$candidate/build-tools" ]; then
+                SDK_ROOT="$candidate"
+                break
+              fi
+            done
+          fi
+          APKSIGNER=""
+          if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+            APKSIGNER=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner não encontrado no Android SDK do runner."
+            exit 1
+          fi
+          CERTS_FILE=$(mktemp)
+          trap 'rm -f "$CERTS_FILE"' EXIT
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$CERTS_FILE"
+          grep -E 'Verified using' "$CERTS_FILE" || true
+          if grep -qi 'CN=Android Debug' "$CERTS_FILE"; then
+            echo "::error::APK assinado com a chave debug; release deve usar a chave própria fixa."
+            exit 1
+          fi
+          ACTUAL=$(grep -i 'certificate SHA-256 digest:' "$CERTS_FILE" | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]' || true)
+          EXPECTED=$(printf '%s' "${ANDROID_SIGNING_CERT_SHA256:-}" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL" ]; then
+            echo "::error::Não foi possível ler o fingerprint SHA-256 do certificado do APK."
+            exit 1
+          fi
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Fingerprint SHA-256 do certificado do APK ($ACTUAL) difere do esperado em ANDROID_SIGNING_CERT_SHA256. Não publicar este APK."
+            exit 1
+          fi
+          echo "apksigner verify OK e fingerprint SHA-256 confere com ANDROID_SIGNING_CERT_SHA256."
       - name: Rename APK with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
@@ -139,6 +255,12 @@ jobs:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-v${{ needs.version.outputs.full_version }}.apk
           retention-days: 90
+      # Apaga o keystore temporário mesmo se um passo anterior falhar.
+      - name: Remove temporary Android keystore
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/android-signing/release.jks"
+          rmdir "${RUNNER_TEMP}/android-signing" 2>/dev/null || true
 
   build-windows:
     timeout-minutes: 40
@@ -676,9 +798,12 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
-          # Aviso do pacote macOS (sem Developer ID/notarização);
-          # as notas geradas são acrescentadas depois deste texto.
+          # Avisos da troca de chave Android (desinstalar 1 vez) e do
+          # pacote macOS (sem Developer ID/notarização); as notas geradas
+          # são acrescentadas depois deste texto.
           body: |
+            **Android — desinstale 1 vez se vier de versão antiga:** o APK passou a ser assinado com a chave própria fixa do projeto (antes era a chave debug). Se você já tem uma versão anterior à troca de chave instalada, o Android bloqueia a instalação por cima por a assinatura ser diferente: desinstale o app antigo **uma única vez** e instale este APK. Atenção: desinstalar apaga os dados locais do app, então faça backup/exporte o que precisar antes. Quem já está numa versão com a chave nova, e as próximas versões, instalam por cima normalmente, sem desinstalar.
+
             **macOS:** baixe `acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg`, arraste `Acessília.app` para Aplicativos. Como o app ainda não tem assinatura Developer ID nem notarização da Apple, o Gatekeeper bloqueia a primeira abertura: clique com o botão direito no app e escolha **Abrir**, ou libere em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**. Instruções completas no `LEIA-ME-MACOS.txt` dentro do .dmg. Baixe somente desta página oficial.
           files: |
             release/acessilia-v${{ needs.version.outputs.full_version }}.apk
