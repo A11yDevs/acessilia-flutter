@@ -624,12 +624,12 @@ widget root = Column(children: [
         });
         await pumpScreenPage(tester, screenId);
 
-        // Consistente com as demais ações da AppBar (tooltip = nome
-        // acessível) e anunciado uma única vez como botão acionável.
+        // Nome no LABEL (tooltip sozinho não é nome no AT-SPI/Orca,
+        // Etapa 7), anunciado uma única vez como botão acionável.
         expect(find.byTooltip('Sair da conta'), findsOneWidget);
         expect(announcementCount(tester, 'Sair da conta'), 1);
         final sair = allSemantics(tester)
-            .singleWhere((data) => data.tooltip == 'Sair da conta');
+            .singleWhere((data) => data.label == 'Sair da conta');
         expect(sair.flagsCollection.isButton, isTrue);
         expect(sair.hasAction(SemanticsAction.tap), isTrue);
         expectSingleH1(tester, '$screenId com sessão');

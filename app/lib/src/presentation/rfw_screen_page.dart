@@ -198,12 +198,13 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     HardwareKeyboard.instance.addHandler(_hardwareKeyHandler);
     _contentFocusNode.addListener(_onContentFocusChanged);
     if (widget.screenId == 'notifications') {
-      _notificationSubscription = widget.repository.notificationEvents
-          .listen((event) {
-            if (!mounted || event.type == 'CONNECTED') return;
-            if (ModalRoute.of(context)?.isCurrent != true) return;
-            unawaited(_loadScreen(silent: true));
-          });
+      _notificationSubscription = widget.repository.notificationEvents.listen((
+        event,
+      ) {
+        if (!mounted || event.type == 'CONNECTED') return;
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        unawaited(_loadScreen(silent: true));
+      });
     }
     unawaited(_refreshSession());
     _loadScreen();
@@ -1268,8 +1269,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                     // rebuild nem de anúncio ao leitor de tela.
                     final percent = (fraction * 100).round();
                     if (!dialogContext.mounted ||
-                        percent ==
-                            ((uploadProgress ?? 0) * 100).round()) {
+                        percent == ((uploadProgress ?? 0) * 100).round()) {
                       return;
                     }
                     setDialogState(() => uploadProgress = fraction);
@@ -1504,8 +1504,7 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                                 '${(uploadProgress! * 100).round()} por cento',
                             child: ExcludeSemantics(
                               child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   LinearProgressIndicator(
                                     value: uploadProgress,
@@ -2623,34 +2622,47 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                     ),
                   ),
                   actions: <Widget>[
-                    IconButton(
-                      tooltip: _preferences.keyboardShortcutsEnabled
+                    // NamedIconButton, não IconButton+tooltip: no
+                    // Linux/AT-SPI tooltip não vira nome e o Orca
+                    // anuncia só "botão" (Etapa 7, app real).
+                    NamedIconButton(
+                      name: _preferences.keyboardShortcutsEnabled
                           ? 'Atalhos de teclado (Alt+H)'
                           : 'Atalhos de teclado',
                       icon: const Icon(Icons.keyboard_outlined),
                       onPressed: _showKeyboardHelp,
                     ),
-                    IconButton(
-                      tooltip: _preferences.keyboardShortcutsEnabled
+                    NamedIconButton(
+                      name: _preferences.keyboardShortcutsEnabled
                           ? 'Recarregar tela (F5)'
                           : 'Recarregar tela',
                       icon: const Icon(Icons.refresh),
                       onPressed: () => unawaited(_requestRefresh()),
                     ),
                     if (_showLogoutAction)
-                      Semantics(
-                        enabled: !_isLoggingOut,
+                      // Um nó nomeado (label, não só tooltip: no
+                      // AT-SPI/Orca tooltip não é nome — Etapa 7),
+                      // aria-disabled focável durante a saída: a
+                      // guarda anuncia em vez de o foco sumir.
+                      AcessiliaFocusLinkedControl(
+                        label: _isLoggingOut
+                            ? 'Saindo da conta, aguarde'
+                            : 'Sair da conta',
                         hint: _isLoggingOut ? 'Carregando, aguarde' : null,
+                        headingLevel: null,
+                        enabled: !_isLoggingOut,
                         liveRegion: _isLoggingOut,
-                        child: IconButton(
+                        selected: null,
+                        focusableWhenDisabled: true,
+                        onTap: () => _handleLogout(),
+                        buildControl: (FocusNode fn) => IconButton(
+                          focusNode: fn,
                           tooltip: _isLoggingOut
                               ? 'Saindo da conta, aguarde'
                               : 'Sair da conta',
                           icon: const ExcludeSemantics(
                             child: Icon(Icons.logout),
                           ),
-                          // Aria-disabled focável: a guarda anuncia
-                          // em vez de o foco sumir durante a saída.
                           onPressed: () => _handleLogout(),
                         ),
                       ),
@@ -3277,13 +3289,23 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                       ],
                     ),
                   ),
-                  Semantics(
-                    enabled: !_audioControlBusy,
-                    focusable: _audioControlBusy ? true : null,
+                  // Um nó nomeado (label, não só tooltip — Etapa
+                  // 7/AT-SPI), aria-disabled focável enquanto
+                  // carrega: a guarda anuncia, o foco não some.
+                  AcessiliaFocusLinkedControl(
+                    label: _audioControlBusy
+                        ? 'Carregando o áudio, aguarde'
+                        : actionLabel,
                     hint: _audioControlBusy ? 'Carregando, aguarde' : null,
+                    headingLevel: null,
+                    enabled: !_audioControlBusy,
                     liveRegion: _audioControlBusy,
-                    child: IconButton(
-                      focusNode: _audioPlayFocusNode,
+                    selected: null,
+                    focusableWhenDisabled: true,
+                    focusNode: _audioPlayFocusNode,
+                    onTap: _togglePlayback,
+                    buildControl: (FocusNode fn) => IconButton(
+                      focusNode: fn,
                       tooltip: _audioControlBusy
                           ? 'Carregando o áudio, aguarde'
                           : actionLabel,
@@ -3297,7 +3319,6 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
                         minWidth: 48,
                         minHeight: 48,
                       ),
-                      // Guarda anuncia; null tiraria o foco.
                       onPressed: _togglePlayback,
                     ),
                   ),

@@ -32,3 +32,7 @@ deploy/auto-deploy.sh
 # Uploaded material files (runtime, bind-mounted in docker-compose)
 server/uploads/*
 !server/uploads/.gitkeep
+
+# Scratch local de agentes/testes (TMPDIR dentro do workspace)
+.tmp/
+__pycache__/

@@ -78,6 +78,62 @@ ButtonStyle accessibleButtonStyle(
   );
 }
 
+/// Botão só de ícone com nome acessível de verdade.
+///
+/// `IconButton(tooltip: ...)` sozinho NÃO basta: o tooltip vira o
+/// campo `tooltip` da semântica, e no Linux/AT-SPI isso não vira o
+/// nome do nó — o Orca anuncia só "botão" (verificado na Etapa 7,
+/// com Orca 46 + árvore AT-SPI do app real: atalhos, recarregar,
+/// sair e mostrar senha apareciam como `push button ''`). O nome
+/// precisa ir no `label`, que é o que toda plataforma expõe; o
+/// tooltip fica para quem enxerga e passa o mouse.
+class NamedIconButton extends StatelessWidget {
+  const NamedIconButton({
+    super.key,
+    required this.name,
+    required this.icon,
+    required this.onPressed,
+    this.focusNode,
+    this.iconSize,
+    this.constraints,
+  });
+
+  /// Nome acessível E tooltip (o mesmo texto nos dois).
+  final String name;
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final FocusNode? focusNode;
+  final double? iconSize;
+  final BoxConstraints? constraints;
+
+  @override
+  Widget build(BuildContext context) {
+    // AcessiliaFocusLinkedControl (padrão da etapa F): UM nó com
+    // label + papel de botão + ação + foco religado, controle
+    // interno fora da semântica. Semantics(label) em volta do
+    // IconButton não funde (nó focável dele não merge): sobravam
+    // dois nós, um nomeado sem ação e o botão sem nome.
+    return AcessiliaFocusLinkedControl(
+      label: name,
+      hint: null,
+      headingLevel: null,
+      enabled: onPressed != null,
+      liveRegion: false,
+      selected: null,
+      onTap: onPressed,
+      focusNode: focusNode,
+      buildControl: (FocusNode fn) => IconButton(
+        focusNode: fn,
+        tooltip: name,
+        icon: ExcludeSemantics(child: icon),
+        iconSize: iconSize,
+        constraints: constraints,
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
 /// Envolve um interativo desenhando um contorno forte quando ele (ou um
 /// descendente) tem foco de teclado. Usado onde o widget interno não tem
 /// estilo próprio de foco (ex.: card clicável via [InkWell]).
@@ -3196,8 +3252,8 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       if (widget.suffixIcon != null) widget.suffixIcon!,
-                      IconButton(
-                        tooltip: _passwordVisible
+                      NamedIconButton(
+                        name: _passwordVisible
                             ? 'Ocultar senha'
                             : 'Mostrar senha',
                         icon: ExcludeSemantics(
@@ -3226,8 +3282,8 @@ class _AccessibleTextFieldState extends State<_AccessibleTextField> {
                       if (widget.suffixIcon != null) widget.suffixIcon!,
                       // Calendário como alternativa a digitar a data:
                       // botão nomeado com o campo a que pertence.
-                      IconButton(
-                        tooltip: 'Escolher data no calendário: ${widget.label}',
+                      NamedIconButton(
+                        name: 'Escolher data no calendário: ${widget.label}',
                         icon: const ExcludeSemantics(
                           child: Icon(Icons.calendar_month_outlined),
                         ),

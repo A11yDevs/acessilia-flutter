@@ -593,7 +593,11 @@ void expectHeadersWellFormed(
 }
 
 /// Todo nó interativo (toque, botão, campo, slider, interruptor) tem
-/// nome acessível. Ícone/botão sem nome é invisível para o leitor.
+/// nome acessível NO LABEL. Tooltip sozinho não conta: no
+/// Linux/AT-SPI ele não vira nome do nó e o Orca anuncia só "botão"
+/// (Etapa 7, app real com Orca 46 — atalhos/recarregar/sair/mostrar
+/// senha eram `push button ''`). Aceitar tooltip aqui mascarava
+/// exatamente esse defeito.
 void expectInteractiveLabelled(WidgetTester tester, String context) {
   for (final node in allSemantics(tester)) {
     final flags = node.flagsCollection;
@@ -604,9 +608,11 @@ void expectInteractiveLabelled(WidgetTester tester, String context) {
         flags.isSlider;
     if (!interactive) continue;
     expect(
-      node.label.trim().isNotEmpty || node.tooltip.trim().isNotEmpty,
+      node.label.trim().isNotEmpty,
       isTrue,
-      reason: '$context: interativo sem nome acessível: ${describeNode(node)}',
+      reason:
+          '$context: interativo sem label (tooltip não é nome no '
+          'AT-SPI/Orca): ${describeNode(node)}',
     );
   }
 }
