@@ -121,21 +121,26 @@ class _VisibleFocusOutlineState extends State<VisibleFocusOutline> {
 }
 
 /// Controle acionável com nome próprio (botão-cabeçalho, item de
-/// lista rotulado): UM nó semântico com nome, papel de botão, ação de
-/// toque e, quando pedido, cabeçalho (`headingLevel`), com o
-/// controle interno fora da semântica para o título não ser
-/// anunciado duas vezes. Excluir o controle interno, porém, desliga
-/// o foco semântico dele: sem religar, o Tab pousava no controle e o
-/// leitor de tela ficava silencioso (o nó nomeado nunca ganhava
-/// `isFocused`). Aqui o nó de foco de teclado é do wrapper e
-/// alimenta o `focused`/`focusable` do nó nomeado; no sentido
-/// inverso, a ação semântica de foco (`onFocus`, leitor de tela
-/// pousando no nó) pede o foco de teclado ao controle, para
-/// Enter/Espaço agirem no mesmo elemento que o leitor anunciou.
+/// lista rotulado, card clicável rotulado, interruptor e caixa de
+/// seleção): UM nó semântico com nome, papel (botão por padrão;
+/// interruptor com `toggled`, caixa com `checked`, ambos sem papel
+/// de botão), ação de toque e, quando pedido, cabeçalho
+/// (`headingLevel`), com o controle interno fora da semântica para
+/// o título não ser anunciado duas vezes. Excluir o controle
+/// interno, porém, desliga o foco semântico dele: sem religar, o
+/// Tab pousava no controle e o leitor de tela ficava silencioso (o
+/// nó nomeado nunca ganhava `isFocused`) — foi o caso do switch e
+/// do card rotulado, corrigido na etapa F. Aqui o nó de foco de
+/// teclado é do wrapper e alimenta o `focused`/`focusable` do nó
+/// nomeado; no sentido inverso, a ação semântica de foco
+/// (`onFocus`, leitor de tela pousando no nó) pede o foco de
+/// teclado ao controle, para Enter/Espaço agirem no mesmo elemento
+/// que o leitor anunciou.
 /// Controle nomeado com foco religado (ver comentário da classe):
 /// público para os botões nativos do cliente (arquivo/enviar do
-/// upload) anunciarem nome, estado e erro num nó só, sem o Tab
-/// pousar em silêncio no controle excluído da semântica.
+/// upload) e para o switchTile do diálogo de preferências
+/// anunciarem nome, estado e erro num nó só, sem o Tab pousar em
+/// silêncio no controle excluído da semântica.
 class AcessiliaFocusLinkedControl extends StatefulWidget {
   const AcessiliaFocusLinkedControl({
     super.key,
@@ -147,6 +152,9 @@ class AcessiliaFocusLinkedControl extends StatefulWidget {
     required this.selected,
     required this.onTap,
     required this.buildControl,
+    this.isButton = true,
+    this.toggled,
+    this.checked,
     this.isRequired,
     this.validationResult,
     this.focusNode,
@@ -165,6 +173,18 @@ class AcessiliaFocusLinkedControl extends StatefulWidget {
   final bool? selected;
   final VoidCallback? onTap;
   final Widget Function(FocusNode focusNode) buildControl;
+
+  /// Papel de botão (padrão: botão, item de lista e card
+  /// acionáveis). Interruptor/caixa passam false: o papel deles
+  /// vem de [toggled]/[checked], e anunciar "botão, interruptor"
+  /// confundiria o estado.
+  final bool isButton;
+
+  /// Estado ligado/desligado (interruptor), ou null se não se aplica.
+  final bool? toggled;
+
+  /// Estado marcado/desmarcado (caixa de seleção), ou null.
+  final bool? checked;
 
   /// Obrigatório/inválido programáticos no mesmo nó nomeado
   /// (botão de selecionar arquivo do upload).
@@ -191,7 +211,8 @@ class AcessiliaFocusLinkedControl extends StatefulWidget {
 class _FocusLinkedControlState extends State<AcessiliaFocusLinkedControl> {
   late final FocusNode _focusNode = widget.focusNode ?? FocusNode();
   bool get _ownsFocusNode => widget.focusNode == null;
-  bool _focused = false;
+  // Nó externo pode já chegar focado (autofocus/restauração).
+  late bool _focused = _focusNode.hasFocus;
 
   @override
   void initState() {
@@ -217,7 +238,9 @@ class _FocusLinkedControlState extends State<AcessiliaFocusLinkedControl> {
       container: true,
       header: widget.headingLevel != null,
       headingLevel: widget.headingLevel,
-      button: true,
+      button: widget.isButton,
+      toggled: widget.toggled,
+      checked: widget.checked,
       label: widget.label,
       hint: widget.hint,
       isRequired: widget.isRequired,
@@ -1902,34 +1925,53 @@ LocalWidgetLibrary createAcessiliaAccessibilityWidgets() {
         );
       }
 
+      if (label != null) {
+        // Com rótulo explícito, os textos internos são excluídos
+        // para não serem lidos de novo fora do botão — e o foco de
+        // teclado do InkWell interno é religado no nó nomeado
+        // (AcessiliaFocusLinkedControl): sem religar, o Tab pousava
+        // no InkWell excluído e o leitor ficava silencioso, como no
+        // switch. O contorno de foco continua por fora do card.
+        return AcessiliaFocusLinkedControl(
+          label: label,
+          hint: hint,
+          headingLevel: null,
+          enabled: true,
+          liveRegion: false,
+          selected: null,
+          onTap: onTap,
+          buildControl: (focusNode) => VisibleFocusOutline(
+            child: Card(
+              elevation: elevation,
+              margin: margin,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                focusNode: focusNode,
+                onTap: onTap,
+                child: content,
+              ),
+            ),
+          ),
+        );
+      }
+      // Sem rótulo, o nome vem do texto interno: `container: true`
+      // (o mesmo padrão do ButtonStyleButton) funde nome, papel de
+      // botão, foco e ação de toque num nó só — o foco do InkWell
+      // funde aqui e o nó ganha isFocused no Tab (teste etapa F).
+      // MergeSemantics aqui duplicava: o nó focável do InkWell não
+      // funde e sobrava um segundo nó com o mesmo nome, sem papel
+      // de botão.
       return VisibleFocusOutline(
         child: Card(
           elevation: elevation,
           margin: margin,
           clipBehavior: Clip.antiAlias,
-          // Com rótulo explícito, os textos internos são excluídos para
-          // não serem lidos de novo fora do botão. Sem rótulo, o nome
-          // vem do texto interno: `container: true` (o mesmo padrão do
-          // ButtonStyleButton) funde nome, papel de botão, foco e ação
-          // de toque num nó só. MergeSemantics aqui duplicava: o nó
-          // focável do InkWell não funde e sobrava um segundo nó com o
-          // mesmo nome, sem papel de botão.
-          child: label != null
-              ? Semantics(
-                  button: true,
-                  label: label,
-                  hint: hint,
-                  onTap: onTap,
-                  child: ExcludeSemantics(
-                    child: InkWell(onTap: onTap, child: content),
-                  ),
-                )
-              : Semantics(
-                  container: true,
-                  button: true,
-                  hint: hint,
-                  child: InkWell(onTap: onTap, child: content),
-                ),
+          child: Semantics(
+            container: true,
+            button: true,
+            hint: hint,
+            child: InkWell(onTap: onTap, child: content),
+          ),
         ),
       );
     },
@@ -2507,9 +2549,12 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
     // ligado/desligado e ação de toque. O SwitchListTile sozinho
     // deixava dois nós (o tile rotulado e o Switch sem nome, porque o
     // nó focável do Switch não funde no MergeSemantics dele), então a
-    // semântica interna é excluída e o nó único fica aqui fora —
-    // mesmo padrão do card clicável com rótulo. O foco de teclado e o
-    // Enter/Espaço continuam no tile.
+    // semântica interna é excluída e o nó único fica aqui fora. O
+    // foco de teclado do tile é religado nesse nó
+    // (AcessiliaFocusLinkedControl com toggled, sem papel de botão):
+    // sem religar, o Tab pousava no tile excluído e o leitor ficava
+    // silencioso no switch focado (etapa F, como botão/lista/
+    // checkbox já faziam).
     'AccessibleSwitchTile': (BuildContext context, DataSource source) {
       final title = source.v<String>(<Object>['title']) ?? '';
       final subtitle = source.v<String>(<Object>['subtitle']);
@@ -2521,46 +2566,52 @@ LocalWidgetLibrary createAcessiliaFormWidgets() {
       );
       final enabled = source.v<bool>(<Object>['enabled']) ?? true;
       final scheme = Theme.of(context).colorScheme;
+      // Sem handler não há o que alternar: desabilitado de verdade
+      // (sem parada de Tab nem ação de foco), como no botão.
+      final effectiveEnabled = enabled && onChanged != null;
 
       // SwitchListTile não tem mais `focusColor` (removido no Flutter
       // atual): o foco de teclado aparece pelo overlayColor no estado
       // focused + contorno forte do VisibleFocusOutline.
-      return Semantics(
-        container: true,
+      return AcessiliaFocusLinkedControl(
         label: subtitle == null || subtitle.isEmpty
             ? title
             : '$title\n$subtitle',
+        hint: null,
+        headingLevel: null,
+        enabled: effectiveEnabled,
+        liveRegion: false,
+        selected: null,
+        isButton: false,
         toggled: value,
-        enabled: enabled,
-        onTap: enabled && onChanged != null ? () => onChanged(!value) : null,
-        child: ExcludeSemantics(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: VisibleFocusOutline(
-              borderRadius: BorderRadius.circular(8),
-              child: SwitchListTile(
-                title: Text(title),
-                subtitle: subtitle != null ? Text(subtitle) : null,
-                value: value,
-                onChanged: enabled ? onChanged : null,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                dense: false,
-                overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-                  if (states.contains(WidgetState.focused)) {
-                    return scheme.primary.withValues(alpha: 0.22);
-                  }
-                  if (states.contains(WidgetState.hovered)) {
-                    return scheme.primary.withValues(alpha: 0.08);
-                  }
-                  return null;
-                }),
-                hoverColor: scheme.primary.withValues(alpha: 0.08),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+        onTap: effectiveEnabled ? () => onChanged(!value) : null,
+        buildControl: (focusNode) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: VisibleFocusOutline(
+            borderRadius: BorderRadius.circular(8),
+            child: SwitchListTile(
+              focusNode: focusNode,
+              title: Text(title),
+              subtitle: subtitle != null ? Text(subtitle) : null,
+              value: value,
+              onChanged: effectiveEnabled ? onChanged : null,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              dense: false,
+              overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return scheme.primary.withValues(alpha: 0.22);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return scheme.primary.withValues(alpha: 0.08);
+                }
+                return null;
+              }),
+              hoverColor: scheme.primary.withValues(alpha: 0.08),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
           ),
@@ -3470,8 +3521,10 @@ class _AccessibleMultiSelectField extends StatefulWidget {
 
 class _AccessibleMultiSelectFieldState
     extends State<_AccessibleMultiSelectField> {
+  // Nós externos estáveis por opção: o AcessiliaFocusLinkedControl
+  // de cada caixa religa o foco neles, e o estado usa hasFocus para
+  // não atropelar a seleção com valor inicial novo durante a edição.
   List<FocusNode> _optionFocusNodes = <FocusNode>[];
-  int? _focusedOption;
 
   /// Foco do GRUPO (fieldset): no submit com erro, o foco pousa
   /// aqui e o leitor anuncia rótulo do grupo + obrigatório +
@@ -3514,19 +3567,6 @@ class _AccessibleMultiSelectFieldState
     _optionFocusNodes = <FocusNode>[
       for (var i = 0; i < widget.options.length; i++) FocusNode(),
     ];
-    for (var i = 0; i < _optionFocusNodes.length; i++) {
-      final index = i;
-      _optionFocusNodes[i].addListener(() => _syncOptionFocused(index));
-    }
-  }
-
-  void _syncOptionFocused(int index) {
-    if (!mounted) return;
-    final focused = _optionFocusNodes[index].hasFocus ? index : null;
-    if (_focusedOption == focused) return;
-    // Só limpa se era esta caixa; outra já pode ter assumido.
-    if (focused == null && _focusedOption != index) return;
-    setState(() => _focusedOption = focused);
   }
 
   void _syncGroupFocused() {
@@ -3552,10 +3592,7 @@ class _AccessibleMultiSelectFieldState
     // Opções que chegam depois (dados da rota): nós de foco na
     // mesma quantidade, sem descartar os existentes/focados.
     while (_optionFocusNodes.length < widget.options.length) {
-      final index = _optionFocusNodes.length;
-      final node = FocusNode();
-      node.addListener(() => _syncOptionFocused(index));
-      _optionFocusNodes.add(node);
+      _optionFocusNodes.add(FocusNode());
     }
     if (widget.initialValue != oldWidget.initialValue &&
         !_optionFocusNodes.any((node) => node.hasFocus)) {
@@ -3655,49 +3692,47 @@ class _AccessibleMultiSelectFieldState
               // Um nó por caixa (nome + marcado + toque), como no
               // AccessibleSwitchTile: o CheckboxListTile sozinho
               // deixa dois nós, o tile rotulado e a caixa sem nome.
-              Semantics(
-                container: true,
+              // Foco religado pelo mesmo controle (checked, sem
+              // papel de botão): Tab pousa e o leitor anuncia nome
+              // + marcado, em vez de silêncio.
+              AcessiliaFocusLinkedControl(
                 label: widget.options[i].label,
-                checked: _selected.contains(widget.options[i].value),
+                hint: null,
+                headingLevel: null,
                 enabled: widget.enabled,
-                // Foco de teclado religado no nó da caixa (o tile
-                // interno é excluído): Tab pousa e o leitor anuncia
-                // nome + marcado, em vez de silêncio.
-                focusable: widget.enabled,
-                focused: widget.enabled ? _focusedOption == i : null,
-                onFocus: widget.enabled
-                    ? _optionFocusNodes[i].requestFocus
-                    : null,
+                liveRegion: false,
+                selected: null,
+                isButton: false,
+                checked: _selected.contains(widget.options[i].value),
+                focusNode: _optionFocusNodes[i],
                 onTap: widget.enabled
                     ? () => _toggle(
                         widget.options[i],
                         !_selected.contains(widget.options[i].value),
                       )
                     : null,
-                child: ExcludeSemantics(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: CheckboxListTile(
-                      focusNode: _optionFocusNodes[i],
-                      title: Text(widget.options[i].label),
-                      value: _selected.contains(widget.options[i].value),
-                      onChanged: widget.enabled
-                          ? (checked) => _toggle(widget.options[i], checked)
-                          : null,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                      dense: false,
-                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
-                        states,
-                      ) {
-                        if (states.contains(WidgetState.focused)) {
-                          return scheme.primary.withValues(alpha: 0.22);
-                        }
-                        return null;
-                      }),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                buildControl: (focusNode) => ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: CheckboxListTile(
+                    focusNode: focusNode,
+                    title: Text(widget.options[i].label),
+                    value: _selected.contains(widget.options[i].value),
+                    onChanged: widget.enabled
+                        ? (checked) => _toggle(widget.options[i], checked)
+                        : null,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: false,
+                    overlayColor: WidgetStateProperty.resolveWith<Color?>((
+                      states,
+                    ) {
+                      if (states.contains(WidgetState.focused)) {
+                        return scheme.primary.withValues(alpha: 0.22);
+                      }
+                      return null;
+                    }),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
                 ),

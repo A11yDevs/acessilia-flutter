@@ -2767,39 +2767,45 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
             }) {
               // Mesmo padrão do AccessibleSwitchTile: UM nó semântico
               // com título, subtítulo, estado ligado/desligado e ação
-              // de toque. O SwitchListTile cru deixava um segundo nó
-              // focável sem nome (o Switch interno, que não funde).
-              // Foco de teclado e Enter/Espaço continuam no tile.
-              return Semantics(
-                container: true,
+              // de toque, com o foco de teclado do tile religado
+              // nele (AcessiliaFocusLinkedControl com toggled). O
+              // SwitchListTile cru deixava um segundo nó focável sem
+              // nome (o Switch interno, que não funde); e sem religar
+              // o foco, autofocus/Tab pousavam no tile excluído e o
+              // leitor ficava silencioso no switch focado (etapa F).
+              return AcessiliaFocusLinkedControl(
                 label: '$title\n$subtitle',
-                toggled: value,
+                hint: null,
+                headingLevel: null,
                 enabled: true,
+                liveRegion: false,
+                selected: null,
+                isButton: false,
+                toggled: value,
                 onTap: () => onChanged(!value),
-                child: ExcludeSemantics(
-                  child: VisibleFocusOutline(
-                    borderRadius: BorderRadius.circular(8),
-                    child: SwitchListTile(
-                      autofocus: autofocus,
-                      title: Text(title),
-                      subtitle: Text(subtitle),
-                      value: value,
-                      onChanged: onChanged,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      overlayColor: WidgetStateProperty.resolveWith<Color?>((
-                        states,
-                      ) {
-                        if (states.contains(WidgetState.focused)) {
-                          return scheme.primary.withValues(alpha: 0.22);
-                        }
-                        return null;
-                      }),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                buildControl: (focusNode) => VisibleFocusOutline(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SwitchListTile(
+                    focusNode: focusNode,
+                    autofocus: autofocus,
+                    title: Text(title),
+                    subtitle: Text(subtitle),
+                    value: value,
+                    onChanged: onChanged,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    overlayColor: WidgetStateProperty.resolveWith<Color?>((
+                      states,
+                    ) {
+                      if (states.contains(WidgetState.focused)) {
+                        return scheme.primary.withValues(alpha: 0.22);
+                      }
+                      return null;
+                    }),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
                 ),
