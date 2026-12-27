@@ -363,16 +363,26 @@ jobs:
             --build-number=${{ needs.version.outputs.version_code }} \
             --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
       # Assinatura ad-hoc explícita, de dentro para fora: frameworks/
-      # dylibs aninhados e executáveis Mach-O soltos em Contents/MacOS
-      # (helpers e o principal) primeiro, depois o .app com os
-      # entitlements de Release. Sem assinar o executável principal
-      # antes, a assinatura do bundle falha com "Contents/MacOS/
-      # Acessília: code object is not signed at all" (run 52019012362:
-      # os frameworks assinaram, o .app não). Sem --deep de propósito:
-      # --deep aplicaria os entitlements de sandbox também ao código
-      # aninhado — entitlements só no .app. Ad-hoc não usa timestamp
-      # nem conta Apple; Gatekeeper segue bloqueando a primeira
-      # abertura (ver LEIA-ME no .dmg).
+      # dylibs aninhados e helpers Mach-O em Contents/MacOS primeiro,
+      # executável principal com identifier = CFBundleIdentifier e os
+      # entitlements de Release, e o .app por último com os mesmos
+      # identifier/entitlements — verificando cada objeto logo depois
+      # de assinar, para a falha apontar o objeto exato. Histórico:
+      # sem assinar o principal, o bundle falhava nele unsigned (run
+      # 52019012362); assinando o principal acentuado, o bundle seguia
+      # dizendo "Contents/MacOS/Acessília: code object is not signed
+      # at all" (run 52030886550, frameworks e principal com
+      # "replacing existing signature"), com o subcomponente reportado
+      # em NFD contra o NFC do Info.plist. Por isso o executável
+      # interno é ASCII (EXECUTABLE_NAME em AppInfo.xcconfig; .app e
+      # display name seguem "Acessília") e este passo falha alto se
+      # CFBundleExecutable voltar a ter não-ASCII. --deep só como
+      # fallback do bundle, SEM entitlements/identifier (senão
+      # vazariam para o código aninhado), seguido de reassinatura do
+      # topo com entitlements e verify --deep --strict: o estado
+      # final é sempre entitlements só no principal/.app. Ad-hoc não
+      # usa timestamp, conta Apple nem notarização; Gatekeeper segue
+      # bloqueando a primeira abertura (ver LEIA-ME no .dmg).
       - name: Sign macOS app bundle (ad-hoc)
         run: |
           APP_DIR="build/macos/Build/Products/Release"
@@ -389,22 +399,46 @@ jobs:
           # direto em Contents/MacOS, senão o bundle está quebrado.
           EXEC_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' \
             "$APP/Contents/Info.plist")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
+            "$APP/Contents/Info.plist")
+          echo "CFBundleExecutable: $EXEC_NAME"
+          echo "CFBundleIdentifier: $BUNDLE_ID"
+          # Bytes do nome, sem depender de como o log renderiza o
+          # acento: NFC í = c3 ad; NFD i+acento = 69 cc 81.
+          printf 'CFBundleExecutable (hex):'
+          printf '%s' "$EXEC_NAME" | od -An -tx1
           case "$EXEC_NAME" in
-            ''|*/*) echo "CFBundleExecutable inválido: '$EXEC_NAME'"; exit 1 ;;
+            ''|*/*|*[!A-Za-z0-9._-]*)
+              echo "CFBundleExecutable deve ser ASCII simples (ver EXECUTABLE_NAME em AppInfo.xcconfig): '$EXEC_NAME'"
+              ls -lb "$APP/Contents/MacOS" || true
+              exit 1 ;;
+          esac
+          case "$BUNDLE_ID" in
+            ''|*[!A-Za-z0-9.-]*)
+              echo "CFBundleIdentifier inválido para identifier de assinatura: '$BUNDLE_ID'"
+              exit 1 ;;
           esac
           MAIN_EXEC="$APP/Contents/MacOS/$EXEC_NAME"
+          ls -lb "$APP/Contents/MacOS"
           if [ ! -f "$MAIN_EXEC" ] || [ -L "$MAIN_EXEC" ] || [ ! -x "$MAIN_EXEC" ]; then
             echo "Executável principal ausente/não executável: $MAIN_EXEC"
-            ls -la "$APP/Contents/MacOS" || true
             exit 1
           fi
+          file "$MAIN_EXEC"
           case "$(file -b "$MAIN_EXEC")" in
             *Mach-O*) ;;
             *) echo "Executável principal não é Mach-O: $MAIN_EXEC"; exit 1 ;;
           esac
+          # Fat ou thin, o codesign assina todas as arquiteturas do
+          # Mach-O universal; lipo/file no log provam o que saiu do
+          # build se uma fatia voltar unsigned.
+          echo "Arquiteturas do principal: $(lipo -archs "$MAIN_EXEC")"
+          echo "Assinatura do principal antes (linker, se houver):"
+          codesign -dvvv "$MAIN_EXEC" 2>&1 || true
           while IFS= read -r -d '' ITEM; do
             echo "  aninhado: $ITEM"
             codesign --force --timestamp=none --sign - "$ITEM"
+            codesign --verify --strict --verbose=2 "$ITEM"
           done < <(find "$APP/Contents" -depth \
             \( -name '*.framework' -o -name '*.dylib' \
                -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
@@ -422,12 +456,45 @@ jobs:
             esac
             echo "  helper: $ITEM"
             codesign --force --timestamp=none --sign - "$ITEM"
+            codesign --verify --strict --verbose=2 "$ITEM"
           done < <(find "$APP/Contents/MacOS" -maxdepth 1 -type f \
             \( -perm -100 -o -perm -010 -o -perm -001 \) -print0)
+          # Principal com o identifier do bundle (não o derivado do
+          # nome do arquivo) e os entitlements finais: se o codesign
+          # tratar o caminho como o bundle que o contém, o resultado
+          # já é o correto; se tratar como Mach-O solto, a assinatura
+          # dele já nasce com identifier/entitlements do .app.
           echo "  principal: $MAIN_EXEC"
-          codesign --force --timestamp=none --sign - "$MAIN_EXEC"
           codesign --force --timestamp=none --sign - \
-            --entitlements macos/Runner/Release.entitlements "$APP"
+            --identifier "$BUNDLE_ID" \
+            --entitlements macos/Runner/Release.entitlements "$MAIN_EXEC"
+          codesign --verify --strict --verbose=2 "$MAIN_EXEC"
+          MAIN_SIGN_INFO=$(codesign -dvvv "$MAIN_EXEC" 2>&1)
+          echo "$MAIN_SIGN_INFO"
+          printf '%s\n' "$MAIN_SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID" || {
+            echo "Identifier do principal != $BUNDLE_ID"; exit 1; }
+          printf '%s\n' "$MAIN_SIGN_INFO" | grep -qx 'Signature=adhoc' || {
+            echo "Principal não ficou ad-hoc"; exit 1; }
+          echo "  bundle: $APP"
+          if ! codesign --force --timestamp=none --sign - \
+              --identifier "$BUNDLE_ID" \
+              --entitlements macos/Runner/Release.entitlements "$APP"; then
+            echo "Assinatura do bundle falhou; diagnóstico e fallback --deep sem entitlements:"
+            ls -lb "$APP/Contents/MacOS" || true
+            file "$MAIN_EXEC" || true
+            codesign -dvvv "$MAIN_EXEC" 2>&1 || true
+            codesign --verify --strict --verbose=4 "$MAIN_EXEC" || true
+            # --deep assina recursivamente o que o codesign enxerga
+            # na árvore (inclusive nome em outra normalização), mas
+            # sem entitlements/identifier para não vazá-los ao
+            # código aninhado; o topo é reassinalado em seguida.
+            codesign --force --deep --timestamp=none --sign - "$APP"
+            codesign --force --timestamp=none --sign - \
+              --identifier "$BUNDLE_ID" \
+              --entitlements macos/Runner/Release.entitlements "$APP"
+          fi
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvvv "$APP" 2>&1
       # Falha alto se nome/versão/assinatura/entitlements regredirem,
       # em vez de publicar .dmg que abre sem rede (sandbox sem
       # network.client bloqueia a API de produção), com nome interno
@@ -459,12 +526,31 @@ jobs:
           # Sem conta Apple Developer, a assinatura esperada é ad-hoc
           # (passo "Sign macOS app bundle (ad-hoc)" acima): falha se o
           # .app sair sem assinatura ou com outra identidade.
-          SIGN_INFO=$(codesign -dv "$APP" 2>&1)
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          SIGN_INFO=$(codesign -dvvv "$APP" 2>&1)
           echo "$SIGN_INFO"
           if ! printf '%s\n' "$SIGN_INFO" | grep -qx 'Signature=adhoc'; then
             echo "Assinatura não é ad-hoc (esperado Signature=adhoc)"
             exit 1
           fi
+          if ! printf '%s\n' "$SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID"; then
+            echo "Identifier do .app != CFBundleIdentifier ($BUNDLE_ID)"
+            exit 1
+          fi
+          # Entitlements de sandbox só no principal/.app: se o
+          # fallback --deep um dia vazar entitlements para framework/
+          # dylib aninhado, falha aqui em vez de publicar.
+          while IFS= read -r -d '' ITEM; do
+            ITEM_ENTITLEMENTS=$(codesign -d --entitlements - "$ITEM" 2>/dev/null || true)
+            case "$ITEM_ENTITLEMENTS" in
+              *com.apple.security.app-sandbox*)
+                echo "Entitlement de sandbox vazou para código aninhado: $ITEM"
+                exit 1 ;;
+            esac
+          done < <(find "$APP/Contents" -depth \
+            \( -name '*.framework' -o -name '*.dylib' \
+               -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
+            -print0)
           ENTITLEMENTS=$(codesign -d --entitlements - "$APP" 2>/dev/null)
           echo "$ENTITLEMENTS"
           case "$ENTITLEMENTS" in *com.apple.security.app-sandbox*) ;; *) echo "Entitlements sem app-sandbox"; exit 1;; esac
@@ -472,15 +558,30 @@ jobs:
           case "$ENTITLEMENTS" in *com.apple.security.files.user-selected.read-write*) ;; *) echo "Entitlements sem user-selected: seletor de arquivos quebrado"; exit 1;; esac
           case "$ENTITLEMENTS" in *com.apple.security.files.downloads.read-write*) ;; *) echo "Entitlements sem downloads: download fora da pasta Downloads real"; exit 1;; esac
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          # Executável interno ASCII (run 52030886550: nome acentuado
+          # em NFC no plist contra NFD no subcomponente do codesign);
+          # .app/display name seguem "Acessília" (conferidos acima).
+          case "$EXEC" in
+            ''|*/*|*[!A-Za-z0-9._-]*)
+              echo "CFBundleExecutable deve ser ASCII simples: '$EXEC'"
+              exit 1 ;;
+          esac
           # O executável principal é assinado antes do bundle (run
           # 52019012362 falhou nele unsigned): confere a assinatura
-          # dele também, não só a do .app, e que segue ad-hoc.
+          # dele também, não só a do .app, e que segue ad-hoc com o
+          # identifier do bundle.
           MAIN_EXEC="$APP/Contents/MacOS/$EXEC"
+          ls -lb "$APP/Contents/MacOS"
+          file "$MAIN_EXEC"
           codesign --verify --strict --verbose=2 "$MAIN_EXEC"
-          MAIN_SIGN_INFO=$(codesign -dv "$MAIN_EXEC" 2>&1)
+          MAIN_SIGN_INFO=$(codesign -dvvv "$MAIN_EXEC" 2>&1)
           echo "$MAIN_SIGN_INFO"
           if ! printf '%s\n' "$MAIN_SIGN_INFO" | grep -qx 'Signature=adhoc'; then
             echo "Assinatura do executável principal não é ad-hoc (esperado Signature=adhoc)"
+            exit 1
+          fi
+          if ! printf '%s\n' "$MAIN_SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID"; then
+            echo "Identifier do executável principal != CFBundleIdentifier ($BUNDLE_ID)"
             exit 1
           fi
           echo "Arquiteturas: $(lipo -archs "$MAIN_EXEC")"
@@ -495,6 +596,9 @@ jobs:
           mkdir -p "$STAGE"
           # ditto preserva symlinks/assinatura do bundle (cp pode quebrar)
           ditto "$APP" "$STAGE/Acessília.app"
+          # Cópia também tem de verificar: normalização Unicode de
+          # nome na cópia quebraria o selo sem o build perceber.
+          codesign --verify --deep --strict --verbose=2 "$STAGE/Acessília.app"
           ln -s /Applications "$STAGE/Applications"
           cat > "$STAGE/LEIA-ME-MACOS.txt" <<LEIAME
           Acessília para macOS — versão ${VERSION}
