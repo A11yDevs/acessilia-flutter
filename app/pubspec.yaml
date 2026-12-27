@@ -35,7 +35,7 @@ dependencies:
   rfw: ^2.0.0
   http: ^1.2.2
   shared_preferences: ^2.3.3
-  just_audio: ^0.9.38
+  just_audio: ^0.10.6
   # just_audio nao tem implementacao Linux/Windows: sem backend,
   # o player lanca MissingPluginException no .deb/zip.
   just_audio_media_kit: ^2.0.0
