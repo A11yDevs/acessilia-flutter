@@ -14,9 +14,8 @@ set -euo pipefail
 # atualizado (PUT); senão, criado (POST).
 #
 # ANTES de aplicar, leia os pré-requisitos no deploy/README.md — em
-# especial: o paths-ignore de pull_request do codeql.yml faz PR só de
-# documentação nunca reportar os checks "Analyze (...)", o que travaria o
-# merge desses PRs com este ruleset ativo.
+# especial: confirmar que os sete contextos (incl. "Deploy Tests", job
+# da Etapa 10) já reportaram em PRs recentes com esses nomes exatos.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PAYLOAD_FILE="${PAYLOAD_FILE:-$SCRIPT_DIR/github-ruleset-main.json}"

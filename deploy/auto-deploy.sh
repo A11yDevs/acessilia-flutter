@@ -91,7 +91,7 @@ export -n GITHUB_TOKEN GH_TOKEN DEPLOY_GITHUB_TOKEN 2>/dev/null || true
 # PR) e uma falha de build macOS/APK não deve bloquear correção do
 # servidor. Coverage Report também fica fora (redundante com os testes e
 # depende de upload/download de artefatos).
-REQUIRED_CHECKS="${REQUIRED_CHECKS:-Server Analyze & Test,Flutter Analyze & Test,Analyze (actions),Analyze (c-cpp),Analyze (java-kotlin),Analyze (swift)}"
+REQUIRED_CHECKS="${REQUIRED_CHECKS:-Server Analyze & Test,Flutter Analyze & Test,Deploy Tests,Analyze (actions),Analyze (c-cpp),Analyze (java-kotlin),Analyze (swift)}"
 # Push só de documentação não gera check nenhum (paths-ignore nos dois
 # workflows). Sem esta exceção, um commit de docs na ponta da main travaria
 # todos os deploys seguintes. A exceção só vale se o diff inteiro for
@@ -515,7 +515,8 @@ snapshot_data() {
   [[ -d server/data ]] || return 0
   local backups="$STATE_DIR/backups"
   mkdir -p "$backups" || return 1
-  local dest="$backups/data-${sha:0:12}-$(date +%Y%m%dT%H%M%S)"
+  local dest
+  dest="$backups/data-${sha:0:12}-$(date +%Y%m%dT%H%M%S)"
   if ! cp -a server/data "$dest.tmp"; then
     rm -rf "$dest.tmp"
     return 1
@@ -666,8 +667,10 @@ if docker inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
 fi
 
 # Captura commit hash e build time para injetar no build (health endpoint)
-export GIT_COMMIT_HASH="$(git rev-parse --short HEAD)"
-export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+GIT_COMMIT_HASH="$(git rev-parse --short HEAD)"
+export GIT_COMMIT_HASH
+BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+export BUILD_TIME
 
 # Constrói a nova imagem ANTES de reiniciar o container atual. Se o build
 # falhar, a versão antiga continua no ar intocada.

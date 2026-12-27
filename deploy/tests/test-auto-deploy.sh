@@ -216,6 +216,7 @@ write_api() { # modo
 import json, sys
 mode, path = sys.argv[1], sys.argv[2]
 required = ["Server Analyze & Test", "Flutter Analyze & Test",
+            "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
             "Analyze (java-kotlin)", "Analyze (swift)"]
 runs = []
@@ -364,14 +365,18 @@ python3 - "$STUB_DIR" <<'PYEOF'
 import json, sys
 d = sys.argv[1]
 required = ["Server Analyze & Test", "Flutter Analyze & Test",
+            "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
             "Analyze (java-kotlin)", "Analyze (swift)"]
 def run(i, name):
     return {"id": i, "name": name, "status": "completed",
             "conclusion": "success", "app": {"slug": "github-actions"}}
 page1 = [run(100 + i, n) for i, n in enumerate(required)]
-json.dump({"total_count": 7, "check_runs": page1}, open(f"{d}/api_body_page1", "w"))
-json.dump({"total_count": 7, "check_runs": [run(200, "Coverage Report")]},
+# total = obrigatorios + Coverage Report (pagina 2): forca a paginacao.
+json.dump({"total_count": len(required) + 1, "check_runs": page1},
+          open(f"{d}/api_body_page1", "w"))
+json.dump({"total_count": len(required) + 1,
+           "check_runs": [run(200, "Coverage Report")]},
           open(f"{d}/api_body_page2", "w"))
 PYEOF
 echo 200 > "$STUB_DIR/api_code"; run_deploy
@@ -509,6 +514,7 @@ assert "deletion" in types and "non_fast_forward" in types and "pull_request" in
 checks = next(r for r in rs["rules"] if r["type"] == "required_status_checks")
 contexts = [c["context"] for c in checks["parameters"]["required_status_checks"]]
 expected = ["Server Analyze & Test", "Flutter Analyze & Test",
+            "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
             "Analyze (java-kotlin)", "Analyze (swift)"]
 assert contexts == expected, contexts
@@ -538,8 +544,12 @@ if [[ -f "$STUB_DIR/curl-argv.log" ]]; then fail "--apply sem --yes sem rede"; e
 bash -n "$REPO_ROOT/deploy/auto-deploy.sh" && ok "bash -n auto-deploy.sh" || fail "bash -n auto-deploy.sh"
 bash -n "$REPO_ROOT/deploy/apply-github-ruleset.sh" && ok "bash -n apply-github-ruleset.sh" || fail "bash -n apply-github-ruleset.sh"
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck "$REPO_ROOT/deploy/auto-deploy.sh" "$REPO_ROOT/deploy/apply-github-ruleset.sh" \
-    && ok "shellcheck limpo" || fail "shellcheck limpo"
+  # -S warning: info (SC2012/SC2015) e ruido conhecido dos testes;
+  # warning+ (ex. SC2155, mascara retorno) reprova. No CI o
+  # A ferramenta e instalada de proposito no CI (deploy-tests);
+  # o skip abaixo so vale local, sem ela instalada.
+  shellcheck -S warning "$REPO_ROOT"/deploy/*.sh "$REPO_ROOT"/deploy/tests/*.sh \
+    && ok "shellcheck limpo (warning+)" || fail "shellcheck limpo (warning+)"
 else
   echo "skip - shellcheck não instalado"
 fi

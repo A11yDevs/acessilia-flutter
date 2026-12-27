@@ -39,7 +39,7 @@ assert_contains "$D" "ENV GIT_COMMIT_HASH=" "commit/build via ENV (build cli sem
 assert_contains "$D" "USER 10001:10001" "imagem roda não-root"
 assert_contains "$D" "HEALTHCHECK" "imagem tem HEALTHCHECK"
 assert_contains "$D" '"--healthcheck"' "healthcheck usa o próprio binário"
-assert_contains "$D" "debian:stable-slim" "runtime slim sem SDK Dart"
+assert_contains "$D" "debian:trixie-slim" "runtime slim sem SDK Dart (pin etapa 10)"
 assert_not_contains "$D" "COPY . ." "Dockerfile não copia a árvore inteira"
 
 DI="$REPO_ROOT/server/.dockerignore"

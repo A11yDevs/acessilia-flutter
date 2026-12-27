@@ -12,3 +12,8 @@ updates:
     directory: /server
     schedule:
       interval: weekly
+  # Bases do server/Dockerfile pinadas por versao (etapa 10): bump via PR.
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly

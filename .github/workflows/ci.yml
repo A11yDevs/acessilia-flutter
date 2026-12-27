@@ -1,5 +1,43 @@
 name: CI
 
+# Etapa 10 (CI reprodutivel): actions pinadas por SHA de commit (comentario
+# = versao; Dependabot github-actions propoe o bump), Flutter 3.50.4,
+# Dart 3.14.5, Temurin 17.0.21.1, runners fixos (ubuntu-26.04/windows-2025/
+# macos-15) e pub get --enforce-lockfile. Versoes sao as que o CI verde
+# de 27/12/2026 ja usava via stable/latest — pin, nao upgrade. Bump de
+# Flutter/Dart/Java e manual e conjunto (app+server+Dockerfile+CodeQL);
+# a guarda deploy/tests/test-etapa10-ci-reprodutivel.sh falha se algum
+# pin voltar a flutuar ou divergir entre workflows.
+#
+# Residual declarado (pin nao e imutabilidade; nao ler "reprodutivel"
+# como bit-a-bit): (1) label de runner fixo nao congela a imagem — o
+# GitHub atualiza ubuntu-26.04/windows-2025/macos-15 (SO, Xcode, Android
+# SDK/NDK e toolchains pre-instaladas) sob o mesmo label; (2) apt-get
+# install do CI e do server/Dockerfile nao pina versao de pacote, segue
+# o repositorio da distro no dia; (3) tags Docker dart:3.14.5 e
+# debian:trixie-slim sao mutaveis e nao tem digest sha256 (trixie-slim
+# recebe point updates); (4) caches pub/Gradle/Flutter podem restaurar
+# conteudo de run anterior (chave por lockfile, restore-keys por prefixo
+# no pub do server) — nao mudam a resolucao do lockfile, mas o conteudo
+# restaurado nao e verificado aqui (excecao: o JDK, com
+# force-download + verify-signature do setup-java v6, e baixado e
+# verificado a cada run); (5) Gradle wrapper baixa a
+# distribuicao da distributionUrl sem distributionSha256Sum e as
+# dependencias Android/Gradle resolvem dos repositorios sem lockfile
+# proprio. Fechar isso e etapa futura (digest, pin de apt, checksum do
+# wrapper), nao esta.
+#
+# Escopo do plano (etapa 10) fora desta etapa, deferido por escrito
+# (nao esquecido): builds continuam so em push na main — PR nao
+# exercita build-apk/windows/web/linux/macos nem create-release, e
+# nao ha workflow_dispatch dry-run de release; sem actionlint;
+# smoke de artefato so o do servidor (Docker, no Deploy Tests) —
+# APK/web/desktop nao sao executados no CI; PRs do Dependabot
+# (incl. corrigir lints 6) nao sao mergeados aqui; politica de
+# releases (podar antigas, SHA256SUMS) fica para etapa propria.
+# Implementado aqui alem dos pins: shellcheck (warning+) e build
+# Docker do servidor com smoke /healthz, no Deploy Tests.
+
 on:
   push:
     branches: [main]
@@ -25,15 +63,28 @@ jobs:
   server-tests:
     timeout-minutes: 15
     name: Server Analyze & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: '3.14.5'
+      # Cache do pub do server (o flutter-action ja cacheia SDK+pub do app;
+      # o setup-dart cacheia o SDK, mas nao os pacotes).
+      - name: Cache pub dependencies (server)
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-server-dart3.14.5-${{ runner.os }}-${{ hashFiles('server/pubspec.lock') }}
+          restore-keys: |
+            pub-server-dart3.14.5-${{ runner.os }}-
       - name: Get dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Run tests with coverage
@@ -41,7 +92,7 @@ jobs:
         env:
           NODE_ENV: test
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server-coverage
           path: server/coverage/
@@ -50,24 +101,27 @@ jobs:
   app-tests:
     timeout-minutes: 20
     name: Flutter Analyze & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Run tests with coverage
         run: flutter test --coverage
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-coverage
           path: app/coverage/
@@ -86,14 +140,17 @@ jobs:
   app-e2e-linux:
     timeout-minutes: 20
     name: Flutter E2E (Linux desktop)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Install Linux desktop deps
@@ -102,23 +159,80 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev xvfb dbus-x11 at-spi2-core
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Run E2E flows on Linux device
         run: dbus-run-session -- xvfb-run -a flutter test integration_test/e2e_fluxos_test.dart -d linux
+
+  # Testes de deploy (Etapa 10): auto-deploy simulado (git real local,
+  # docker/curl stub), persistencia/backup da Etapa 9 e guarda estatica
+  # dos pins deste CI. Sem rede, sem Docker real, sem producao.
+  # E required check na proposta de ruleset da Etapa 3
+  # (deploy/github-ruleset-main.json, ainda nao aplicada) e gateia
+  # a release por dentro: os 5 jobs build-* e o create-release tem
+  # deploy-tests no needs, entao teste de deploy vermelho nao gera
+  # artefato nem release (a guarda da Etapa 10 confere esse needs).
+  deploy-tests:
+    timeout-minutes: 20
+    name: Deploy Tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Shellcheck instalado de proposito: sem isso o teste abaixo
+      # pula a conferencia em silencio (skip local) e o required
+      # check fica verde sem lint nenhum.
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Run deploy tests
+        run: |
+          bash deploy/tests/test-auto-deploy.sh
+          bash deploy/tests/test-etapa9-persistencia.sh
+          bash deploy/tests/test-etapa10-ci-reprodutivel.sh
+      # Docker nunca era buildado no CI (so no deploy): build da
+      # imagem do servidor + smoke /healthz no PR, antes do merge.
+      - name: Build server Docker image
+        run: docker build --tag acessilia-server:ci server
+      - name: Smoke server container (/healthz)
+        run: |
+          set -euo pipefail
+          docker run --detach --name acessilia-server-ci \
+            --publish 127.0.0.1:18080:8080 acessilia-server:ci
+          smoke_ok=""
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/healthz; then
+              smoke_ok="$attempt"
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$smoke_ok" ]; then
+            echo "FALHA: /healthz nao respondeu em 60s" >&2
+            docker logs acessilia-server-ci >&2
+            docker rm --force acessilia-server-ci
+            exit 1
+          fi
+          echo
+          echo "smoke /healthz ok (tentativa $smoke_ok)"
+          docker rm --force acessilia-server-ci
 
   # Generate version info (build number = GitHub run number)
   version:
     timeout-minutes: 5
     name: Generate Version
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       version_name: ${{ steps.set_version.outputs.version_name }}
       version_code: ${{ steps.set_version.outputs.version_code }}
       full_version: ${{ steps.set_version.outputs.full_version }}
       tag_name: ${{ steps.set_version.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - id: set_version
         run: |
           # Use GitHub run number as build number (versionCode)
@@ -141,14 +255,32 @@ jobs:
   build-apk:
     timeout-minutes: 30
     name: Build Release APK
-    needs: [server-tests, app-tests, app-e2e-linux, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # JDK fixo (antes vinha o default do runner, que muda com a imagem):
+      # mesmo Temurin 17 do CodeQL java-kotlin; cache do Gradle por lockfiles.
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17.0.21.1'
+          # v6: verify-signature explicito torna falha de assinatura
+          # fatal (omitido = so warning); force-download ignora o JDK
+          # do tool cache do runner, que nao seria reverificado.
+          verify-signature: true
+          force-download: true
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle.kts
+            app/android/gradle/wrapper/gradle-wrapper.properties
       # Assinatura release com chave própria fixa (docs/ANDROID_RELEASE_SIGNING.md):
       # falha antes do build se algum secret/var estiver ausente — release de
       # CI nunca sai com a chave debug. O keystore é decodificado só para
@@ -208,12 +340,13 @@ jobs:
           fi
           echo "Keystore release decodificado em arquivo temporário e alias validado."
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build APK
         env:
           # Gradle (app/android/app/build.gradle.kts) exige a chave própria
@@ -283,7 +416,7 @@ jobs:
           VERSION="${{ needs.version.outputs.full_version }}"
           cp build/app/outputs/flutter-apk/app-release.apk "acessilia-v${VERSION}.apk"
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-v${{ needs.version.outputs.full_version }}.apk
@@ -298,24 +431,27 @@ jobs:
   build-windows:
     timeout-minutes: 40
     name: Build Release Windows
-    needs: [server-tests, app-tests, app-e2e-linux, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: windows-latest
+    runs-on: windows-2025
     defaults:
       run:
         working-directory: app
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build Windows
         run: |
           flutter build windows --release --no-tree-shake-icons `
@@ -329,7 +465,7 @@ jobs:
           cd build/windows/x64/runner/Release
           Compress-Archive -Path * -DestinationPath $DEST
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: ${{ github.workspace }}/app/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
@@ -338,21 +474,24 @@ jobs:
   build-web:
     timeout-minutes: 30
     name: Build Release Web
-    needs: [server-tests, app-tests, app-e2e-linux, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Enable Web
         run: flutter config --enable-web
       - name: Build Web
@@ -368,7 +507,7 @@ jobs:
           cd build/web
           zip -r "../../acessilia-web-v${VERSION}.zip" .
       - name: Upload Web artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
@@ -377,27 +516,30 @@ jobs:
   build-linux:
     timeout-minutes: 30
     name: Build Release Linux
-    needs: [server-tests, app-tests, app-e2e-linux, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Enable Linux desktop
         run: flutter config --enable-linux-desktop
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build Linux
         run: |
           flutter build linux --release --no-tree-shake-icons \
@@ -468,7 +610,7 @@ jobs:
           case "$DEPENDS" in *libmpv2*) ;; *) echo "Depends sem libmpv2: $DEPENDS"; exit 1;; esac
           case "$DEPENDS" in *libmpv1*) ;; *) echo "Depends sem libmpv1: $DEPENDS"; exit 1;; esac
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
@@ -483,23 +625,26 @@ jobs:
   build-macos:
     timeout-minutes: 40
     name: Build Release macOS
-    needs: [server-tests, app-tests, app-e2e-linux, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: macos-15
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Enable macOS desktop
         run: flutter config --enable-macos-desktop
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       # Sem conta Apple Developer/team, o resolvedor de assinatura do
       # Xcode ignora o CODE_SIGN_IDENTITY="-" do Runner e a tarefa
       # CodeSign do próprio flutter build falha com "code object is
@@ -782,7 +927,7 @@ jobs:
           hdiutil verify "$DMG"
           shasum -a 256 "$DMG"
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-macos-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg
@@ -791,40 +936,42 @@ jobs:
   create-release:
     timeout-minutes: 15
     name: Create GitHub Release
-    needs: [build-apk, build-windows, build-web, build-linux, build-macos, version]
+    needs: [build-apk, build-windows, build-web, build-linux, build-macos, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Web artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-linux-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download macOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-macos-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           tag_name: ${{ needs.version.outputs.tag_name }}
           name: "Acessilia v${{ needs.version.outputs.full_version }}"
@@ -849,16 +996,18 @@ jobs:
     timeout-minutes: 10
     name: Coverage Report
     needs: [server-tests, app-tests]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Download server coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: server-coverage
           path: server/coverage/
       - name: Download app coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: app-coverage
           path: app/coverage/
