@@ -9,3 +9,7 @@ const String htmlKeysAttribute = 'data-acr-html-keys';
 /// não passa de um controle a outro e os botões de opção não mudam.
 /// Fora da web não faz nada. Pode ser chamado várias vezes.
 void installHtmlKeyPassthrough() => impl.installHtmlKeyPassthrough(htmlKeysAttribute);
+
+/// O foco do navegador está numa parte em HTML do leitor? Nesse caso as teclas
+/// são tratadas lá. Fora da web é sempre falso.
+bool htmlPartHasFocus() => impl.htmlPartHasFocus(htmlKeysAttribute);

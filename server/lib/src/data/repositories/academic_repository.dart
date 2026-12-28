@@ -721,6 +721,7 @@ class AcademicRepository {
   }
 
   void updatePeriod(int id, {
+    int? institutionId,
     String? code,
     DateTime? startDate,
     DateTime? endDate,
@@ -733,12 +734,13 @@ class AcademicRepository {
       sets.add('$column = ?');
       params.add(value);
     }
+    add('institution_id', institutionId);
     add('code', code);
     add('start_date', startDate?.toIso8601String());
     add('end_date', endDate?.toIso8601String());
     add('is_active', isActive == null ? null : (isActive ? 1 : 0));
     if (sets.isEmpty) return;
-    sets.add('updated_at = CURRENT_TIMESTAMP');
+    // academic_periods has no updated_at column in the migrated schema.
     params.add(id);
     _db.execute('UPDATE academic_periods SET ${sets.join(', ')} WHERE id = ?', params);
   }
@@ -937,7 +939,7 @@ class AcademicRepository {
 
     final teachers = _db.select(
       'SELECT tp.*, d.name AS department_name, u.name AS user_name, u.email AS user_email '
-      'FROM teacher_profile tp '
+      'FROM teachers_profile tp '
       'JOIN users u ON u.id = tp.user_id '
       'JOIN departments d ON d.id = tp.department_id '
       'JOIN class_teachers ct ON ct.teacher_user_id = tp.user_id '
@@ -947,7 +949,7 @@ class AcademicRepository {
 
     final students = _db.select(
       'SELECT sp.*, c.name AS course_name, u.name AS user_name, u.email AS user_email '
-      'FROM student_profile sp '
+      'FROM students_profile sp '
       'JOIN users u ON u.id = sp.user_id '
       'JOIN courses c ON c.id = sp.course_id '
       'JOIN class_students cs ON cs.student_user_id = sp.user_id '
@@ -957,7 +959,7 @@ class AcademicRepository {
 
     final monitors = _db.select(
       'SELECT tp.*, d.name AS department_name, u.name AS user_name, u.email AS user_email '
-      'FROM teacher_profile tp '
+      'FROM teachers_profile tp '
       'JOIN users u ON u.id = tp.user_id '
       'JOIN departments d ON d.id = tp.department_id '
       'JOIN class_monitors cm ON cm.monitor_user_id = tp.user_id '
@@ -1121,7 +1123,7 @@ class AcademicRepository {
   TeacherProfile? getTeacherProfile(int userId) {
     final rows = _db.select(
       'SELECT tp.*, d.name AS department_name, u.name AS user_name, u.email AS user_email '
-      'FROM teacher_profile tp '
+      'FROM teachers_profile tp '
       'JOIN users u ON u.id = tp.user_id '
       'JOIN departments d ON d.id = tp.department_id '
       'WHERE tp.user_id = ?',
@@ -1138,7 +1140,7 @@ class AcademicRepository {
 
     final rows = _db.select(
       'SELECT tp.*, d.name AS department_name, u.name AS user_name, u.email AS user_email '
-      'FROM teacher_profile tp '
+      'FROM teachers_profile tp '
       'JOIN users u ON u.id = tp.user_id '
       'JOIN departments d ON d.id = tp.department_id '
       '$where ORDER BY u.name LIMIT ? OFFSET ?',
@@ -1153,15 +1155,15 @@ class AcademicRepository {
     String? academicTitle,
     String? officeLocation,
   }) {
-    final existing = _db.select('SELECT 1 FROM teacher_profile WHERE user_id = ?', [userId]);
+    final existing = _db.select('SELECT 1 FROM teachers_profile WHERE user_id = ?', [userId]);
     if (existing.isEmpty) {
       _db.execute(
-        'INSERT INTO teacher_profile (user_id, department_id, academic_title, office_location) VALUES (?, ?, ?, ?)',
+        'INSERT INTO teachers_profile (user_id, department_id, academic_title, office_location) VALUES (?, ?, ?, ?)',
         [userId, departmentId, academicTitle, officeLocation],
       );
     } else {
       _db.execute(
-        'UPDATE teacher_profile SET department_id = ?, academic_title = ?, office_location = ? WHERE user_id = ?',
+        'UPDATE teachers_profile SET department_id = ?, academic_title = ?, office_location = ? WHERE user_id = ?',
         [departmentId, academicTitle, officeLocation, userId],
       );
     }
@@ -1186,7 +1188,7 @@ class AcademicRepository {
   StudentProfile? getStudentProfile(int userId) {
     final rows = _db.select(
       'SELECT sp.*, c.name AS course_name, u.name AS user_name, u.email AS user_email '
-      'FROM student_profile sp '
+      'FROM students_profile sp '
       'JOIN users u ON u.id = sp.user_id '
       'JOIN courses c ON c.id = sp.course_id '
       'WHERE sp.user_id = ?',
@@ -1203,7 +1205,7 @@ class AcademicRepository {
 
     final rows = _db.select(
       'SELECT sp.*, c.name AS course_name, u.name AS user_name, u.email AS user_email '
-      'FROM student_profile sp '
+      'FROM students_profile sp '
       'JOIN users u ON u.id = sp.user_id '
       'JOIN courses c ON c.id = sp.course_id '
       '$where ORDER BY u.name LIMIT ? OFFSET ?',
@@ -1218,15 +1220,15 @@ class AcademicRepository {
     required int entryPeriodId,
     int currentSemester = 1,
   }) {
-    final existing = _db.select('SELECT 1 FROM student_profile WHERE user_id = ?', [userId]);
+    final existing = _db.select('SELECT 1 FROM students_profile WHERE user_id = ?', [userId]);
     if (existing.isEmpty) {
       _db.execute(
-        'INSERT INTO student_profile (user_id, course_id, entry_period_id, current_semester) VALUES (?, ?, ?, ?)',
+        'INSERT INTO students_profile (user_id, course_id, entry_period_id, current_semester) VALUES (?, ?, ?, ?)',
         [userId, courseId, entryPeriodId, currentSemester],
       );
     } else {
       _db.execute(
-        'UPDATE student_profile SET course_id = ?, entry_period_id = ?, current_semester = ? WHERE user_id = ?',
+        'UPDATE students_profile SET course_id = ?, entry_period_id = ?, current_semester = ? WHERE user_id = ?',
         [courseId, entryPeriodId, currentSemester, userId],
       );
     }

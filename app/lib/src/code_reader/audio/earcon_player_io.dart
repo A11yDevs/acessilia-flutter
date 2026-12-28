@@ -1,40 +1,20 @@
-// StreamAudioSource é marcada como experimental pelo just_audio, mas é a forma
-// documentada de tocar bytes em memória.
-// ignore_for_file: experimental_member_use
-
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../../data/audio_source_uri.dart';
 import 'earcon_player.dart';
 import 'earcon_spec.dart';
 import 'earcon_synth.dart';
 
 EarconPlayer createEarconPlayer() => _NativeEarconPlayer();
 
-/// Fonte do just_audio a partir de bytes em memória (o WAV sintetizado).
-class _BytesSource extends StreamAudioSource {
-  _BytesSource(this.bytes);
-  final Uint8List bytes;
-
-  @override
-  Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final s = start ?? 0;
-    final e = end ?? bytes.length;
-    return StreamAudioResponse(
-      sourceLength: bytes.length,
-      contentLength: e - s,
-      offset: s,
-      stream: Stream<List<int>>.value(bytes.sublist(s, e)),
-      contentType: 'audio/wav',
-    );
-  }
-}
-
+/// Toca os earcons pelo just_audio, do mesmo jeito que a leitura em voz alta
+/// do app: WAV num arquivo temporário, que o libmpv (Windows e Linux) abre.
 class _NativeEarconPlayer implements EarconPlayer {
-  final AudioPlayer _player = AudioPlayer();
+  AudioPlayer? _player;
   final EarconSynth _synth = const EarconSynth();
-  final Map<String, Uint8List> _cache = <String, Uint8List>{};
+  final Map<String, Future<Uri>> _files = <String, Future<Uri>>{};
 
   @override
   double masterGain = 1;
@@ -46,20 +26,42 @@ class _NativeEarconPlayer implements EarconPlayer {
   Future<void> play(Earcon earcon, {int level = 0, int indentDelta = 0}) async {
     if (!enabled || masterGain <= 0) return;
     final key = '${earcon.name}:$level:$indentDelta';
-    final wav = _cache.putIfAbsent(key, () {
-      final spec = EarconSpec.forEvent(earcon, level: level, indentDelta: indentDelta);
-      return _synth.toWav(_synth.render(spec));
-    });
     try {
-      await _player.stop();
-      await _player.setVolume(masterGain);
-      await _player.setAudioSource(_BytesSource(wav));
-      await _player.play();
+      final uri = await _files.putIfAbsent(key, () {
+        final spec = EarconSpec.forEvent(earcon, level: level, indentDelta: indentDelta);
+        return audioSourceUriForWavBytes(_synth.toWav(_synth.render(spec)));
+      });
+      final player = _player ??= AudioPlayer();
+      await player.stop();
+      await player.setVolume(masterGain);
+      await player.setAudioSource(AudioSource.uri(uri));
+      await player.play();
     } catch (_) {
       // Áudio é auxiliar: uma falha nunca pode interromper a navegação.
     }
   }
 
   @override
-  void dispose() => _player.dispose();
+  void dispose() {
+    final files = _files.values.toList();
+    _files.clear();
+    unawaited(_release(_player, files));
+  }
+
+  /// Solta o player antes de apagar os temporários (o Windows trava o
+  /// arquivo aberto).
+  static Future<void> _release(AudioPlayer? player, List<Future<Uri>> files) async {
+    try {
+      await player?.dispose();
+    } catch (_) {
+      // Sem backend de áudio: nada a soltar.
+    }
+    for (final file in files) {
+      try {
+        await deleteAudioSourceUri(await file);
+      } catch (_) {
+        // Temporário que nem chegou a ser gravado.
+      }
+    }
+  }
 }

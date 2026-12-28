@@ -100,11 +100,11 @@ class ReportService {
       params.add(category);
     }
     if (status != null) {
-      where.add('m.status = ?');
+      where.add('m.current_status = ?');
       params.add(status);
     }
     if (teacherId != null) {
-      where.add('m.created_by_user_id = ?');
+      where.add('m.teacher_user_id = ?');
       params.add(teacherId);
     }
     if (classId != null) {
@@ -124,7 +124,7 @@ class ReportService {
     final rows = _db.select(
       'SELECT m.*, u.name AS teacher_name, u.email AS teacher_email, c.code AS class_code, s.name AS subject_name '
       'FROM materials m '
-      'LEFT JOIN users u ON u.id = m.created_by_user_id '
+      'LEFT JOIN users u ON u.id = m.teacher_user_id '
       'LEFT JOIN classes c ON c.id = m.class_id '
       'LEFT JOIN subjects s ON s.id = m.subject_id '
       '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} '
@@ -132,16 +132,16 @@ class ReportService {
       params,
     );
 
+    // Colunas reais de materials (current_status/teacher_user_id);
+    // sem sha256/storage_path, que são da versão e caminho interno.
     final headers = [
       'id',
       'title',
       'description',
       'category',
-      'status',
-      'sha256_hash',
-      'storage_path',
+      'current_status',
       'publish_at',
-      'created_by_user_id',
+      'teacher_user_id',
       'teacher_name',
       'teacher_email',
       'class_id',
@@ -192,13 +192,6 @@ class ReportService {
     final certifiedMaterials = stats['certifiedMaterials'] as int;
     final complianceRate = stats['complianceRate'] as double;
     final byCategory = stats['byCategory'] as List<Map<String, Object?>>;
-    final hasAccessibleFormats = stats['hasAccessibleFormats'] as bool;
-    final accessibleFormatsCount = stats['accessibleFormatsCount'] as int;
-    final hasTts = stats['hasTts'] as bool;
-    final ttsEngines = stats['ttsEngines'] as int;
-    final hasHumanReview = stats['hasHumanReview'] as bool;
-    final hasCertificates = stats['hasCertificates'] as bool;
-    final hasQrCodes = stats['hasQrCodes'] as bool;
 
     final now = DateTime.now();
     final generatedAt = now.toIso8601String().split('T')[0];
@@ -302,52 +295,15 @@ class ReportService {
           </tr>
         </thead>
         <tbody>
+          ${_lbiChecklist(stats).map((item) => '''
           <tr>
-            <td>Art. 63, §1º</td>
-            <td>Conteúdo em formatos acessíveis (HTML, TXT, PDF/UA, MP3)</td>
-            <td class="${hasAccessibleFormats ? 'status-ok' : 'status-pending'}">
-              ${hasAccessibleFormats ? '✓ Conforme' : '✗ Pendente'}
+            <td>${item['requirement']}</td>
+            <td>${item['description']}</td>
+            <td class="${item['compliant'] == true ? 'status-ok' : 'status-pending'}">
+              ${item['compliant'] == true ? '✓ Conforme' : '✗ Pendente'}
             </td>
-            <td>$accessibleFormatsCount formatos disponíveis</td>
-          </tr>
-          <tr>
-            <td>Art. 63, §2º</td>
-            <td>TTS (Text-to-Speech) em português brasileiro</td>
-            <td class="${hasTts ? 'status-ok' : 'status-pending'}">
-              ${hasTts ? '✓ Conforme' : '✗ Pendente'}
-            </td>
-            <td>$ttsEngines motores disponíveis</td>
-          </tr>
-          <tr>
-            <td>Art. 63, §3º</td>
-            <td>Revisão humana de materiais processados por IA</td>
-            <td class="${hasHumanReview ? 'status-ok' : 'status-pending'}">
-              ${hasHumanReview ? '✓ Conforme' : '✗ Pendente'}
-            </td>
-            <td>$reviewedMaterials materiais revisados</td>
-          </tr>
-          <tr>
-            <td>Art. 67</td>
-            <td>Certificado de conformidade com hash SHA-256</td>
-            <td class="${hasCertificates ? 'status-ok' : 'status-pending'}">
-              ${hasCertificates ? '✓ Conforme' : '✗ Pendente'}
-            </td>
-            <td>$certifiedMaterials certificados emitidos</td>
-          </tr>
-          <tr>
-            <td>Art. 68</td>
-            <td>QR Code para validação pública de certificados</td>
-            <td class="${hasQrCodes ? 'status-ok' : 'status-pending'}">
-              ${hasQrCodes ? '✓ Conforme' : '✗ Pendente'}
-            </td>
-            <td>Validação em /certificados/:hash</td>
-          </tr>
-          <tr>
-            <td>WCAG 2.2 AAA</td>
-            <td>Contraste, navegação por teclado, semântica ARIA</td>
-            <td class="status-ok">✓ Conforme</td>
-            <td>Implementado no frontend Flutter</td>
-          </tr>
+            <td>${item['evidence']}</td>
+          </tr>''').join('')}
         </tbody>
       </table>
     </section>
@@ -379,6 +335,79 @@ class ReportService {
 </body>
 </html>
 ''';
+  }
+
+  /// Relatório LBI estruturado (etapa 13): os mesmos números e o
+  /// mesmo checklist do HTML, para a tela SDUI `admin_lbi_report`
+  /// renderizar sem raspar o relatório. Status nunca é só cor:
+  /// cada item traz `compliant` e a evidência em texto.
+  Map<String, Object?> lbiReportData({
+    DateTime? periodStart,
+    DateTime? periodEnd,
+    int? institutionId,
+  }) {
+    final institutionName = institutionId != null
+        ? (_db.select('SELECT name FROM institutions WHERE id = ?', [
+                institutionId,
+              ]).firstOrNull?['name']
+              as String? ??
+              'Todas as Instituições')
+        : 'Todas as Instituições';
+    final stats = _computeLbiStats(periodStart, periodEnd, institutionId);
+    return <String, Object?>{
+      'institutionName': institutionName,
+      'periodLabel': _formatPeriod(periodStart, periodEnd),
+      ...stats,
+      'checklist': _lbiChecklist(stats),
+    };
+  }
+
+  /// Checklist LBI compartilhado entre o HTML e a tela: uma só
+  /// definição de requisito/evidência, para os dois nunca
+  /// divergirem sobre o que está conforme.
+  List<Map<String, Object?>> _lbiChecklist(Map<String, Object?> stats) {
+    final reviewedMaterials = stats['reviewedMaterials'] as int;
+    final certifiedMaterials = stats['certifiedMaterials'] as int;
+    return <Map<String, Object?>>[
+      {
+        'requirement': 'Art. 63, §1º',
+        'description':
+            'Conteúdo em formatos acessíveis (HTML, TXT, PDF/UA, MP3)',
+        'compliant': stats['hasAccessibleFormats'],
+        'evidence':
+            '${stats['accessibleFormatsCount']} formatos disponíveis',
+      },
+      {
+        'requirement': 'Art. 63, §2º',
+        'description': 'TTS (Text-to-Speech) em português brasileiro',
+        'compliant': stats['hasTts'],
+        'evidence': '${stats['ttsEngines']} motores disponíveis',
+      },
+      {
+        'requirement': 'Art. 63, §3º',
+        'description': 'Revisão humana de materiais processados por IA',
+        'compliant': stats['hasHumanReview'],
+        'evidence': '$reviewedMaterials materiais revisados',
+      },
+      {
+        'requirement': 'Art. 67',
+        'description': 'Certificado de conformidade com hash SHA-256',
+        'compliant': stats['hasCertificates'],
+        'evidence': '$certifiedMaterials certificados emitidos',
+      },
+      {
+        'requirement': 'Art. 68',
+        'description': 'QR Code para validação pública de certificados',
+        'compliant': stats['hasQrCodes'],
+        'evidence': 'Validação em /certificados/:hash',
+      },
+      {
+        'requirement': 'WCAG 2.2',
+        'description': 'Contraste, navegação por teclado, semântica ARIA',
+        'compliant': true,
+        'evidence': 'Implementado no frontend Flutter',
+      },
+    ];
   }
 
   Map<String, Object?> _computeLbiStats(DateTime? from, DateTime? to, int? institutionId) {

@@ -9,6 +9,7 @@ import '../navigation/tree_navigator.dart';
 import '../semantic/code_language.dart';
 import '../settings/code_reader_settings.dart';
 import 'html_key_passthrough.dart';
+import 'html_theme_web.dart';
 import 'tree_focus_bridge.dart';
 
 Widget? buildPlatformToolbar({
@@ -55,14 +56,14 @@ class DomToolbar extends StatefulWidget {
 
 class _DomToolbarState extends State<DomToolbar> {
   static const String _css = '''
-.acr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:8px 12px;box-sizing:border-box;font:15px/1.4 system-ui,sans-serif;color:#1c1b1f}
-.acr-bar label{display:inline-flex;align-items:center;gap:6px}
-.acr-bar .acr-group{display:inline-flex;align-items:center;gap:14px;border:1px solid #79747e;border-radius:8px;padding:4px 10px}
-.acr-bar select,.acr-bar button{font:inherit;padding:5px 8px;border:1px solid #79747e;border-radius:6px;background:#fff;color:inherit}
+.acr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:8px 12px;box-sizing:border-box;line-height:1.4;color:var(--acr-fg)}
+.acr-bar label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}
+.acr-bar .acr-group{display:inline-flex;align-items:center;gap:14px;border:1px solid var(--acr-border);border-radius:8px;padding:4px 10px}
+.acr-bar select,.acr-bar button{font:inherit;padding:5px 8px;border:1px solid var(--acr-border);border-radius:6px;background:var(--acr-bg);color:inherit;max-width:100%}
 .acr-bar button{cursor:pointer}
 .acr-bar input[type=radio],.acr-bar input[type=checkbox]{width:18px;height:18px;margin:0}
 .acr-bar input[type=range]{width:120px}
-.acr-bar :focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+.acr-bar :focus-visible{outline:3px solid var(--acr-focus);outline-offset:2px}
 ''';
 
   web.HTMLSelectElement? _lang;
@@ -73,6 +74,7 @@ class _DomToolbarState extends State<DomToolbar> {
   web.HTMLSelectElement? _vertical;
   web.HTMLSelectElement? _font;
   web.HTMLSpanElement? _parser;
+  web.HTMLDivElement? _host;
   web.ResizeObserver? _observer;
   double _height = 60;
 
@@ -89,6 +91,18 @@ class _DomToolbarState extends State<DomToolbar> {
       widget.bridge.refocusToolbar = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _focusFirst());
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Tema, tamanho de texto ou fonte mudaram nas preferências do app.
+    _applyTheme();
+  }
+
+  void _applyTheme() {
+    final host = _host;
+    if (host != null) applyHtmlTheme(host, context, fontSize: CodeReaderSettings.defaultFontSize);
   }
 
   @override
@@ -257,6 +271,8 @@ class _DomToolbarState extends State<DomToolbar> {
     host
       ..append(style)
       ..append(bar);
+    _host = host;
+    _applyTheme();
     _sync();
 
     // Mede a barra sempre que ela muda de tamanho (largura da janela, zoom).

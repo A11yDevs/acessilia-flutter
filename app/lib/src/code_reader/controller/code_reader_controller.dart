@@ -45,23 +45,20 @@ enum TreeCommand {
 /// só conversam com este controlador.
 class CodeReaderController extends ChangeNotifier {
   CodeReaderController({
-    required String source,
+    required this._source,
     required this.pack,
-    SyntaxParser? parser,
+    this._parser,
     EarconPlayer? earcons,
     this.fallbackParser,
     this.enrichers = const <SemanticEnricher>[],
     this.title = 'código',
     this.language,
-    VerticalMode verticalMode = VerticalMode.visible,
+    this._verticalMode = VerticalMode.visible,
     CodeReaderSettings? settings,
     this.onSettingsChanged,
     this.reparseDelay = const Duration(milliseconds: 250),
     this.caretSyncDelay = const Duration(milliseconds: 150),
-  })  : _source = source,
-        _parser = parser,
-        earcons = earcons ?? EarconPlayer(),
-        _verticalMode = verticalMode,
+  })  : earcons = earcons ?? EarconPlayer(),
         serializer = SemanticSerializer(
           pack: pack,
           policy: language?.policy ?? NavigationPolicy.javascript,

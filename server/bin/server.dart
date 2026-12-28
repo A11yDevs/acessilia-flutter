@@ -105,7 +105,34 @@ int _resolvePort(List<String> args) {
   return _parsePort(Platform.environment["PORT"]) ?? 8081;
 }
 
+/// `server --healthcheck`: probes the already-running server on
+/// 127.0.0.1:$PORT/healthz (which also checks the database) and exits
+/// 0/1. Used by the Docker HEALTHCHECK so the runtime image needs no
+/// curl/wget. Must never open the database or run migrations itself.
+Future<void> _healthcheck(List<String> args) async {
+  final port = _resolvePort(args);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  try {
+    final request = await client
+        .getUrl(Uri.parse('http://127.0.0.1:$port/healthz'))
+        .timeout(const Duration(seconds: 4));
+    final response = await request.close().timeout(
+      const Duration(seconds: 4),
+    );
+    await response.drain<void>();
+    exit(response.statusCode == 200 ? 0 : 1);
+  } catch (_) {
+    exit(1);
+  } finally {
+    client.close(force: true);
+  }
+}
+
 Future<void> main(List<String> args) async {
+  if (args.contains('--healthcheck')) {
+    await _healthcheck(args);
+    return;
+  }
   final port = _resolvePort(args);
   final bindAddress = Platform.environment['SDUI_BIND_ADDRESS'] ?? '0.0.0.0';
   final database = AcessiliaDatabase.open();
@@ -113,19 +140,21 @@ Future<void> main(List<String> args) async {
   final sessions = SessionManager(
     database.db,
     secureCookies:
-        (Platform.environment['SDUI_SECURE_COOKIES'] ?? '').toLowerCase() == 'true',
+        (Platform.environment['SDUI_SECURE_COOKIES'] ?? '').toLowerCase() ==
+        'true',
   );
   final prefix = Platform.environment['SDUI_PATH_PREFIX'] ?? '/gestor';
   final router = createSduiRouter(
-    database: database,
-    sessionManager: sessions,
-  );
+      database: database,
+      sessionManager: sessions,
+      enableCorePoller: true,
+    );
 
   final handler = const Pipeline()
       .addMiddleware(logRequests())
       .addMiddleware(corsMiddleware())
       .addMiddleware(errorHandlerMiddleware())
-      .addMiddleware(pathPrefixRewrite({prefix, '/gestor'}))
+      .addMiddleware(pathPrefixRewrite({prefix, '/gestor', '/app'}))
       .addHandler(
         buildAcessiliaPipeline(
           inner: router.call,
@@ -143,7 +172,7 @@ Future<void> main(List<String> args) async {
     'Acessilia SDUI Server rodando em http://${server.address.address}:${server.port}',
   );
   stdout.writeln('SQLite: ${database.path}');
-  stdout.writeln('Prefixos aceitos: /, $prefix');
+  stdout.writeln('Prefixos aceitos: /, $prefix, /app, /gestor');
 
   Future<void> shutdown() async {
     await server.close(force: true);

@@ -52,7 +52,10 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
 
   /// Tamanho escolhido nas opções do leitor.
   double get _fontSize => c.fontSize;
-  double get _lineHeight => _fontSize * _lineHeightFactor;
+
+  /// Tamanho na tela: o app amplia todo texto conforme as preferências.
+  double get _scaledFontSize => MediaQuery.textScalerOf(context).scale(_fontSize);
+  double get _lineHeight => _scaledFontSize * _lineHeightFactor;
 
   late final HighlightingTextController _text = HighlightingTextController(text: c.source);
   final FocusNode _focus = FocusNode(debugLabel: 'code-editor');
@@ -126,7 +129,8 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
     final theme = Theme.of(context);
     _text.highlightColor = theme.colorScheme.primary.withValues(alpha: 0.28);
     final style = TextStyle(
-      fontFamily: 'monospace',
+      // A fonte para dislexia, quando ligada nas preferências, vale aqui também.
+      fontFamily: theme.textTheme.bodyMedium?.fontFamily == 'OpenDyslexic' ? 'OpenDyslexic' : 'monospace',
       fontFamilyFallback: const <String>['Consolas', 'Menlo', 'DejaVu Sans Mono'],
       fontSize: _fontSize,
       height: _lineHeightFactor,
@@ -150,7 +154,7 @@ class _CodeEditorPaneState extends State<CodeEditorPane> {
               // Números de linha: o leitor de tela já anuncia a linha do editor.
               ExcludeSemantics(
                 child: Container(
-                  width: 48 * _fontSize / CodeReaderSettings.defaultFontSize,
+                  width: 48 * _scaledFontSize / CodeReaderSettings.defaultFontSize,
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,

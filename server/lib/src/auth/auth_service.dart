@@ -1,6 +1,7 @@
 import '../data/repositories/audit_repository.dart';
 import '../data/repositories/user_repository.dart';
 import 'password.dart';
+import 'password_policy.dart';
 import 'sessions.dart';
 
 /// Result of a login attempt, already shaped for the HTTP layer.
@@ -32,10 +33,10 @@ class AuthService {
     required SessionManager sessions,
     required AuditRepository audit,
     PasswordHasher hasher = PasswordHasher.defaultHasher,
-  })  : _users = users,
-        _sessions = sessions,
-        _audit = audit,
-        _hasher = hasher;
+  }) : _users = users,
+       _sessions = sessions,
+       _audit = audit,
+       _hasher = hasher;
 
   final UserRepository _users;
   final SessionManager _sessions;
@@ -61,6 +62,18 @@ class AuthService {
     String? userAgent,
   }) {
     final normalizedEmail = email.trim().toLowerCase();
+    // Teto generoso só contra abuso: senhas antigas (pré-política)
+    // continuam entrando, corpo gigante não vira custo de Argon2.
+    if (password.runes.length > 1024) {
+      return const AuthOutcome(
+        status: 401,
+        body: {
+          'success': false,
+          'error': 'invalid_credentials',
+          'message': 'E-mail ou senha inválidos.',
+        },
+      );
+    }
     if (normalizedEmail.isEmpty || password.isEmpty) {
       return const AuthOutcome(
         status: 400,
@@ -122,14 +135,18 @@ class AuthService {
         resource: 'auth',
         ipAddress: ipAddress,
         userAgent: userAgent,
-        details: {'reason': 'locked', 'retryAfterSeconds': retryAfter.inSeconds},
+        details: {
+          'reason': 'locked',
+          'retryAfterSeconds': retryAfter.inSeconds,
+        },
       );
       return AuthOutcome(
         status: 423,
         body: {
           'success': false,
           'error': 'account_locked',
-          'message': 'Muitas tentativas. Tente novamente em '
+          'message':
+              'Muitas tentativas. Tente novamente em '
               '${(retryAfter.inSeconds / 60).ceil()} minuto(s).',
           'retryAfterSeconds': retryAfter.inSeconds,
         },
@@ -153,7 +170,9 @@ class AuthService {
             'success': false,
             'error': 'account_locked',
             'message': 'Conta bloqueada por 15 minutos após várias tentativas.',
-            'retryAfterSeconds': lockedUntil.difference(DateTime.now().toUtc()).inSeconds,
+            'retryAfterSeconds': lockedUntil
+                .difference(DateTime.now().toUtc())
+                .inSeconds,
           },
         );
       }
@@ -201,7 +220,11 @@ class AuthService {
   }
 
   /// Revokes [session]; returns the outcome for the HTTP layer.
-  Map<String, Object?> logout(SessionInfo session, {String? ipAddress, String? userAgent}) {
+  Map<String, Object?> logout(
+    SessionInfo session, {
+    String? ipAddress,
+    String? userAgent,
+  }) {
     _sessions.delete(session.id);
     _audit.add(
       userId: session.userId,
@@ -210,9 +233,139 @@ class AuthService {
       ipAddress: ipAddress,
       userAgent: userAgent,
     );
-    return {
-      'success': true,
-      'message': 'Sessão encerrada.',
-    };
+    return {'success': true, 'message': 'Sessão encerrada.'};
+  }
+
+  /// Troca de senha self-service (etapa 11): exige a senha atual,
+  /// aplica a [PasswordPolicy], recusa repetir a atual e revoga
+  /// todas as OUTRAS sessões do usuário (a sessão que provou a
+  /// senha atual continua). Senha atual errada conta para o mesmo
+  /// bloqueio de tentativas do login e fica auditada — sem nunca
+  /// gravar senha alguma na auditoria.
+  AuthOutcome changePassword({
+    required SessionInfo session,
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+    String? ipAddress,
+    String? userAgent,
+  }) {
+    AuthOutcome fail(
+      int status,
+      String error,
+      String message, [
+      Map<String, Object?> extra = const {},
+    ]) => AuthOutcome(
+      status: status,
+      body: {
+        'success': false,
+        'ok': false,
+        'error': error,
+        'message': message,
+        ...extra,
+      },
+    );
+
+    final user = _users.findById(session.userId);
+    if (user == null || !user.isActive) {
+      return fail(401, 'unauthorized', 'Autenticação necessária.');
+    }
+    if (currentPassword.isEmpty ||
+        newPassword.isEmpty ||
+        confirmPassword.isEmpty) {
+      return fail(
+        400,
+        'missing_password_fields',
+        'Informe a senha atual, a nova senha e a confirmação.',
+      );
+    }
+    if (newPassword != confirmPassword) {
+      return fail(
+        400,
+        'password_confirmation_mismatch',
+        'A confirmação não é igual à nova senha. Confira e tente de novo.',
+        {'field': 'confirmPassword'},
+      );
+    }
+    if (user.isLocked) {
+      final retryAfter = user.lockedUntil!.difference(DateTime.now().toUtc());
+      return fail(
+        423,
+        'account_locked',
+        'Muitas tentativas. Tente novamente em '
+            '${(retryAfter.inSeconds / 60).ceil()} minuto(s).',
+        {'retryAfterSeconds': retryAfter.inSeconds},
+      );
+    }
+    if (!_hasher.verify(currentPassword, user.passwordHash)) {
+      final lockedUntil = _users.recordFailedLogin(user.id);
+      _audit.add(
+        userId: user.id,
+        action: 'PASSWORD_CHANGE_FAILED',
+        resource: 'auth',
+        ipAddress: ipAddress,
+        userAgent: userAgent,
+        details: {'reason': 'invalid_current_password'},
+      );
+      if (lockedUntil != null) {
+        return fail(
+          423,
+          'account_locked',
+          'Conta bloqueada por 15 minutos após várias tentativas.',
+          {
+            'retryAfterSeconds': lockedUntil
+                .difference(DateTime.now().toUtc())
+                .inSeconds,
+          },
+        );
+      }
+      return fail(
+        401,
+        'invalid_current_password',
+        'A senha atual não confere. Confira e tente de novo.',
+        {'field': 'currentPassword'},
+      );
+    }
+    if (newPassword == currentPassword) {
+      return fail(
+        400,
+        'password_unchanged',
+        'A nova senha precisa ser diferente da senha atual.',
+        {'field': 'newPassword'},
+      );
+    }
+    final errors = const PasswordPolicy().validate(
+      newPassword,
+      email: user.email,
+      name: user.name,
+    );
+    if (errors.isNotEmpty) {
+      return fail(400, 'weak_password', errors.first, {
+        'field': 'newPassword',
+        'errors': errors,
+        'policy': PasswordPolicy.description,
+      });
+    }
+    _users.updatePassword(user.id, _hasher.hash(newPassword));
+    final revoked = _sessions.deleteForUserExcept(user.id, session.id);
+    _audit.add(
+      userId: user.id,
+      action: 'PASSWORD_CHANGED',
+      resource: 'auth',
+      ipAddress: ipAddress,
+      userAgent: userAgent,
+      details: {'revokedSessions': revoked},
+    );
+    return AuthOutcome(
+      status: 200,
+      body: {
+        'success': true,
+        'ok': true,
+        'message':
+            'Senha alterada com sucesso. '
+            'As outras sessões da sua conta foram encerradas.',
+        'revokedSessions': revoked,
+      },
+    );
   }
 }

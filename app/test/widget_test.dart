@@ -14,8 +14,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('AcessiliaApp renders RFW form and submits field values',
-      (WidgetTester tester) async {
+  testWidgets('AcessiliaApp renders RFW form and submits field values', (
+    WidgetTester tester,
+  ) async {
     Map<String, dynamic>? submittedPayload;
 
     final mockClient = MockClient((http.Request request) async {
@@ -25,10 +26,7 @@ void main() {
             'screenId': 'home',
             'title': 'Teste RFW',
             'initialData': <String, dynamic>{
-              'form': <String, dynamic>{
-                'name': '',
-                'highContrast': false,
-              },
+              'form': <String, dynamic>{'name': '', 'highContrast': false},
             },
             'rfwtxt': r'''
 import core.widgets;
@@ -63,8 +61,7 @@ widget root = Column(
       }
 
       if (request.url.path == '/api/v1/actions/submit') {
-        submittedPayload =
-            jsonDecode(request.body) as Map<String, dynamic>;
+        submittedPayload = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(
           jsonEncode(<String, dynamic>{
             'ok': true,
@@ -99,8 +96,9 @@ widget root = Column(
     expect(find.text('Recebido com sucesso!'), findsOneWidget);
   });
 
-  testWidgets('AcessiliaApp falls back to offline RFW home when server fails',
-      (WidgetTester tester) async {
+  testWidgets('AcessiliaApp falls back to offline RFW home when server fails', (
+    WidgetTester tester,
+  ) async {
     final failingClient = MockClient((http.Request request) async {
       throw const SocketException('Connection refused');
     });
@@ -114,11 +112,12 @@ widget root = Column(
     await tester.pumpAndSettle();
 
     expect(find.text('Modo Offline'), findsOneWidget);
-    expect(find.text('Tentar Novamente'), findsOneWidget);
+    expect(find.text('Tentar novamente'), findsOneWidget);
   });
 
-  testWidgets('AcessiliaApp applies high contrast theme on fieldChanged',
-      (WidgetTester tester) async {
+  testWidgets('AcessiliaApp applies high contrast theme on fieldChanged', (
+    WidgetTester tester,
+  ) async {
     final mockClient = MockClient((http.Request request) async {
       return http.Response(
         jsonEncode(<String, dynamic>{
@@ -151,19 +150,26 @@ widget root = AccessibleSwitchTile(
     await tester.pumpWidget(AcessiliaApp(repository: repository));
     await tester.pumpAndSettle();
 
-    final surfaceBefore =
-        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!.colorScheme.surface;
+    final surfaceBefore = tester
+        .widget<MaterialApp>(find.byType(MaterialApp))
+        .theme!
+        .colorScheme
+        .surface;
 
     await tester.tap(find.byType(SwitchListTile));
     await tester.pumpAndSettle();
 
-    final surfaceAfter =
-        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!.colorScheme.surface;
+    final surfaceAfter = tester
+        .widget<MaterialApp>(find.byType(MaterialApp))
+        .theme!
+        .colorScheme
+        .surface;
     expect(surfaceAfter, isNot(surfaceBefore));
   });
 
-  testWidgets('AcessiliaApp ignores corrupted cache and shows offline home',
-      (WidgetTester tester) async {
+  testWidgets('AcessiliaApp ignores corrupted cache and shows offline home', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'rfw_cache_home': '{json inválido',
     });

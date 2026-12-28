@@ -6,175 +6,88 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('BotAcessClient (modo teste)', () {
-    late BotAcessClient client;
-
-    setUp(() {
-      client = BotAcessClient(
-        baseUrl: 'http://localhost:9999',
-        testMode: true,
-      );
-    });
-
-    test('sendDocumentForProcessing retorna job PENDING em modo teste', () async {
-      final result = await client.sendDocumentForProcessing(
-        documentId: 'doc-1',
-        filePath: '/tmp/doc-1.pdf',
-        mimeType: 'application/pdf',
-      );
-
-      expect(result['jobId'], isNotNull);
-      expect(result['status'], 'PENDING');
-      expect(result['documentId'], 'doc-1');
-      expect(result['testMode'], isTrue);
-    });
-
-    test('checkJobStatus retorna job COMPLETED em modo teste', () async {
-      final result = await client.checkJobStatus('job-abc');
-
-      expect(result['status'], 'COMPLETED');
-      expect(result['progress'], 100);
-      expect(result['testMode'], isTrue);
-      expect(result['jobId'], isNotEmpty);
-    });
-
-    test('cancelJob retorna job CANCELLED em modo teste', () async {
-      final result = await client.cancelJob('job-abc');
-
-      expect(result['jobId'], 'job-abc');
-      expect(result['status'], 'CANCELLED');
-      expect(result['cancelled'], isTrue);
-    });
-
-    test('checkHealth retorna healthy em modo teste', () async {
-      final result = await client.checkHealth();
-
-      expect(result['status'], 'healthy');
-      expect(result['service'], 'bot-acess');
-      expect(result['testMode'], isTrue);
-    });
-
-    test('fetchProcessedFile retorna bytes simulados em modo teste', () async {
-      final bytes = await client.fetchProcessedFile('job-abc');
-
-      expect(bytes, isNotEmpty);
-      final text = utf8.decode(bytes);
-      expect(text, contains('processado simulado'));
-      expect(text, contains('job-abc'));
-    });
-
-    test('extractDownloadToken extrai downloadToken', () {
-      final token = client.extractDownloadToken({
-        'downloadToken': 'tok_123',
-        'jobId': 'job-1',
-      });
-      expect(token, 'tok_123');
-    });
-
-    test('extractDownloadToken fallback para token', () {
-      final token = client.extractDownloadToken({
-        'token': 'tok_fallback',
-        'jobId': 'job-1',
-      });
-      expect(token, 'tok_fallback');
-    });
-
-    test('extractDownloadToken fallback para resultUrl', () {
-      final token = client.extractDownloadToken({
-        'resultUrl': 'http://localhost:9999/api/v1/jobs/job-1/download',
-        'jobId': 'job-1',
-      });
-      expect(token, contains('job-1/download'));
-    });
-
-    test('extractDownloadToken retorna null quando não há dados', () {
-      final token = client.extractDownloadToken({'jobId': 'job-1'});
-      expect(token, isNull);
-    });
-
-    test('getDownloadUrl monta URL correta', () {
-      final url = client.getDownloadUrl('job-42');
-      expect(url, 'http://localhost:9999/api/v1/jobs/job-42/download');
-    });
-  });
-
-  group('BotAcessClient (modo real com MockClient)', () {
-    late BotAcessClient client;
-
-    test('sendDocumentForProcessing envia POST e retorna job', () async {
+  group('BotAcessClient contrato real do Core', () {
+    test('submitJob POST /api/v1/jobs multipart document_file', () async {
       final mock = MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/api/v1/documents/process');
+        expect(request.url.path, '/api/v1/jobs');
+        expect(request.headers['content-type'],
+            contains('multipart/form-data'));
+        expect(request.body, contains('name="document_file"'));
+        expect(request.body, contains('filename="doc.pdf"'));
+        expect(request.body, contains('name="mode"'));
+        expect(request.body, contains('acessilia-flutter'));
         return http.Response(
-          '{"jobId":"job_real","status":"PENDING","documentId":"doc-x"}',
-          200,
-        );
+            '{"task_id":"abc123","job_token":"tok-1","position":2,'
+            '"message":"na fila"}',
+            202);
       });
-      client = BotAcessClient(
-        baseUrl: 'http://localhost:9999',
-        testMode: false,
-        httpClient: mock,
-      );
-
-      final result = await client.sendDocumentForProcessing(
-        documentId: 'doc-x',
-        filePath: '/tmp/doc-x.pdf',
-        mimeType: 'application/pdf',
-      );
-
-      expect(result['jobId'], 'job_real');
-      expect(result['status'], 'PENDING');
+      final client = BotAcessClient(
+          baseUrl: 'https://core.exemplo/', httpClient: mock);
+      final result = await client.submitJob(
+          fileBytes: [1, 2, 3],
+          filename: 'doc.pdf',
+          mimeType: 'application/pdf',
+          email: 'prof@ufg.br');
+      expect(result['task_id'], 'abc123');
+      expect(result['job_token'], 'tok-1');
     });
 
-    test('checkJobStatus envia GET e retorna status', () async {
+    test('checkJobStatus GET com X-Job-Token e status done', () async {
       final mock = MockClient((request) async {
-        expect(request.method, 'GET');
-        expect(request.url.path, '/api/v1/jobs/job-real');
+        expect(request.url.path, '/api/v1/jobs/abc123');
+        expect(request.headers['x-job-token'], 'tok-1');
         return http.Response(
-          '{"jobId":"job-real","status":"COMPLETED","progress":100}',
-          200,
-        );
+            '{"task_id":"abc123","status":"done","progresso":100,'
+            '"download_url":"https://core.exemplo/download/tokdl"}',
+            200);
       });
-      client = BotAcessClient(
-        baseUrl: 'http://localhost:9999',
-        testMode: false,
-        httpClient: mock,
-      );
-
-      final result = await client.checkJobStatus('job-real');
-
-      expect(result['jobId'], 'job-real');
-      expect(result['status'], 'COMPLETED');
-      expect(result['progress'], 100);
+      final client =
+          BotAcessClient(baseUrl: 'https://core.exemplo', httpClient: mock);
+      final result =
+          await client.checkJobStatus('abc123', jobToken: 'tok-1');
+      expect(result['status'], 'done');
+      expect(client.extractDownloadToken(result), 'tokdl');
     });
 
-    test('fetchProcessedFile baixa arquivo processado', () async {
+    test('fetchProcessedFile baixa /api/v1/download/{token}/html', () async {
       final mock = MockClient((request) async {
-        expect(request.method, 'GET');
-        expect(request.url.path, '/api/v1/jobs/job-real/download');
-        return http.Response('conteúdo do arquivo', 200);
+        expect(request.url.path, '/api/v1/download/tokdl/html');
+        return http.Response('<html>ocr</html>', 200);
       });
-      client = BotAcessClient(
-        baseUrl: 'http://localhost:9999',
-        testMode: false,
-        httpClient: mock,
-      );
-
-      final bytes = await client.fetchProcessedFile('job-real');
-      expect(String.fromCharCodes(bytes), 'conteúdo do arquivo');
+      final client =
+          BotAcessClient(baseUrl: 'https://core.exemplo', httpClient: mock);
+      final bytes = await client
+          .fetchProcessedFile('https://core.exemplo/download/tokdl');
+      expect(utf8.decode(bytes), contains('ocr'));
     });
 
-    test('checkJobStatus lança StateError em status >= 400', () async {
-      final mock = MockClient((request) async {
-        return http.Response('Not found', 404);
-      });
-      client = BotAcessClient(
-        baseUrl: 'http://localhost:9999',
-        testMode: false,
-        httpClient: mock,
-      );
+    test('checkHealth /api/v1/health; erro >=400 lança StateError', () async {
+      final ok = BotAcessClient(
+          baseUrl: 'https://core.exemplo',
+          httpClient: MockClient((r) async {
+            expect(r.url.path, '/api/v1/health');
+            return http.Response('{"status":"ok"}', 200);
+          }));
+      expect((await ok.checkHealth())['status'], 'ok');
 
-      expect(() => client.checkJobStatus('job-missing'), throwsA(isA<StateError>()));
+      final bad = BotAcessClient(
+          baseUrl: 'https://core.exemplo',
+          httpClient: MockClient(
+              (r) async => http.Response('{"detail":"Job not found"}', 404)));
+      expect(() => bad.checkJobStatus('x'), throwsA(isA<StateError>()));
+    });
+
+    test('modo teste simula recibo e conclusão', () async {
+      final client =
+          BotAcessClient(baseUrl: 'https://core.exemplo', testMode: true);
+      final receipt = await client.submitJob(
+          fileBytes: [1], filename: 'a.pdf');
+      expect(receipt['task_id'], isNotEmpty);
+      expect(receipt['job_token'], isNotEmpty);
+      final status = await client.checkJobStatus(receipt['task_id'] as String);
+      expect(status['status'], 'done');
+      expect(client.extractDownloadToken(status), isNotNull);
     });
   });
 }

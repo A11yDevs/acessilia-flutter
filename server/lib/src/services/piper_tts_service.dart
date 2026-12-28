@@ -456,7 +456,10 @@ class PiperTtsService {
       try {
         final cachedBuf = await cacheFile.readAsBytes();
         if (cachedBuf.length > 44) {
-          return cachedBuf;
+          // Cache antigo pode guardar o header placeholder do
+          // espeak --stdout; corrige na leitura em vez de servir
+          // um WAV com tamanhos RIFF/data errados.
+          return fixWavHeaderSizes(cachedBuf);
         }
         try {
           await cacheFile.delete();
@@ -479,8 +482,15 @@ class PiperTtsService {
     }
 
     final modelPath = '${voicesDir.path}/$voiceId.onnx';
-    if (!File(modelPath).existsSync()) {
-      throw ArgumentError('Modelo de voz Piper não encontrado: $modelPath');
+    if (!piperBin.existsSync() || !File(modelPath).existsSync()) {
+      // Piper não instalado (imagem de produção não traz binário/
+      // modelo): espeak-ng fala pt-BR de verdade. Sem nenhum dos
+      // dois, erro honesto e sem caminho interno.
+      final wav = await _synthesizeEspeak(text, rate: finalRate);
+      try {
+        await cacheFile.writeAsBytes(wav);
+      } catch (_) {}
+      return wav;
     }
 
     final tempOutputFile = File(
@@ -509,7 +519,7 @@ class PiperTtsService {
       var stderrText = '';
       process.stderr.transform(utf8.decoder).listen((data) => stderrText += data);
 
-      process.stdin.write(utf8.encode(text));
+      process.stdin.add(utf8.encode(text));
       await process.stdin.close();
 
       final exitCode = await process.exitCode.timeout(const Duration(seconds: 20));
@@ -540,6 +550,81 @@ class PiperTtsService {
       try {
         await tempOutputFile.delete();
       } catch (_) {}
+    }
+  }
+
+  /// Corrige os tamanhos RIFF e `data` de um WAV completo em memória.
+  ///
+  /// Quem sintetiza para stdout (espeak-ng `--stdout`) não conhece o
+  /// tamanho final ao escrever o header e grava um placeholder
+  /// (ex.: `0x7FFFFFFF`) nos campos de tamanho do chunk RIFF e do
+  /// subchunk `data`. Com os bytes já coletados, os valores reais
+  /// são `length - 8` e os bytes após o header do `data`,
+  /// respectivamente. Subchunks extras antes do `data` (LIST, fact…)
+  /// são respeitados na busca. Entrada que não é RIFF/WAVE volta
+  /// intacta — validar o áudio é responsabilidade de quem chama.
+  static Uint8List fixWavHeaderSizes(Uint8List wav) {
+    if (wav.length < 44 ||
+        String.fromCharCodes(wav.sublist(0, 4)) != 'RIFF' ||
+        String.fromCharCodes(wav.sublist(8, 12)) != 'WAVE') {
+      return wav;
+    }
+    final out = Uint8List.fromList(wav);
+    final view = ByteData.view(out.buffer);
+    view.setUint32(4, out.length - 8, Endian.little);
+    var offset = 12;
+    while (offset + 8 <= out.length) {
+      final chunkId = String.fromCharCodes(out.sublist(offset, offset + 4));
+      final chunkSize = view.getUint32(offset + 4, Endian.little);
+      if (chunkId == 'data') {
+        view.setUint32(offset + 4, out.length - (offset + 8), Endian.little);
+        break;
+      }
+      // Subchunk ímpar tem um byte de padding; tamanho que estoura o
+      // buffer é placeholder/corrupção — para de andar em vez de
+      // escrever fora do lugar.
+      final next = offset + 8 + chunkSize + (chunkSize.isOdd ? 1 : 0);
+      if (next <= offset || next > out.length) break;
+      offset = next;
+    }
+    return out;
+  }
+
+  /// Fallback de síntese com espeak-ng (pt-BR) quando o Piper não
+  /// está instalado. Retorna WAV PCM.
+  Future<Uint8List> _synthesizeEspeak(String text, {required double rate}) async {
+    final wordsPerMinute = (150 * rate).round().clamp(80, 300);
+    try {
+      final process = await Process.start('espeak-ng', [
+        '-v',
+        'pt-br',
+        '-s',
+        '$wordsPerMinute',
+        '--stdout',
+      ]);
+      final stdoutFuture = process.stdout.fold<BytesBuilder>(
+        BytesBuilder(),
+        (builder, data) => builder..add(data),
+      );
+      final stderrFuture = process.stderr.drain<void>();
+      process.stdin.add(utf8.encode(text));
+      await process.stdin.close();
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 60),
+      );
+      final wav = (await stdoutFuture).takeBytes();
+      await stderrFuture;
+      if (exitCode != 0 || wav.length <= 44) {
+        throw StateError('Não foi possível sintetizar o áudio agora.');
+      }
+      // espeak-ng --stdout escreve tamanhos placeholder no header
+      // (não sabe o total ao começar o stream); sem corrigir,
+      // players estritos recusam ou calculam duração errada.
+      return fixWavHeaderSizes(wav);
+    } on ProcessException {
+      throw StateError(
+        'A síntese de voz não está disponível neste servidor.',
+      );
     }
   }
 

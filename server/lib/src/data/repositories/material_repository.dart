@@ -85,13 +85,12 @@ class MaterialVersion {
   final DateTime createdAt;
   final String? materialTitle;
 
+  // Sem storageProvider/storageKey/storagePath: caminho interno do
+  // servidor não vai para a API (download é pela rota de download).
   Map<String, Object?> toJson() => {
         'id': id,
         'materialId': materialId,
         'versionNumber': versionNumber,
-        'storageProvider': storageProvider,
-        'storageKey': storageKey,
-        'storagePath': storagePath,
         'originalFilename': originalFilename,
         'mimeType': mimeType,
         'fileSizeBytes': fileSizeBytes,
@@ -137,9 +136,19 @@ class UploadResult {
 enum DownloadFormat { html, txt, docx, pdf, pdfUa, mp3, zip }
 
 /// Parse a string to DownloadFormat.
+///
+/// Accepts `pdf_ua`, `pdf-ua`, `pdfua` and `PDF/UA` spellings for
+/// [DownloadFormat.pdfUa] (the enum name is camelCase, so the
+/// comparison must lower-case both sides — `pdf_ua` used to 400).
 DownloadFormat? parseDownloadFormat(String value) {
+  final normalized = value
+      .trim()
+      .toLowerCase()
+      .replaceAll('_', '')
+      .replaceAll('-', '')
+      .replaceAll('/', '');
   final formats = DownloadFormat.values.where(
-    (f) => f.name == value.toLowerCase().replaceAll('_', ''),
+    (f) => f.name.toLowerCase() == normalized,
   );
   return formats.isEmpty ? null : formats.first;
 }
@@ -183,12 +192,8 @@ extension DownloadFormatExt on DownloadFormat {
     }
   }
 
-  static DownloadFormat? fromString(String value) {
-    final formats = DownloadFormat.values.where(
-      (f) => f.name == value.toLowerCase().replaceAll('_', ''),
-    );
-    return formats.isEmpty ? null : formats.first;
-  }
+  static DownloadFormat? fromString(String value) =>
+      parseDownloadFormat(value);
 }
 
 /// Multipart upload configuration.
@@ -398,13 +403,77 @@ class MaterialRepository {
     _db.execute('DELETE FROM materials WHERE id = ?', [id]);
   }
 
+  /// A turma do professor na disciplina, quando ela é única.
+  ///
+  /// Retorna `null` quando o professor não leciona nenhuma turma da
+  /// disciplina ou leciona mais de uma (ambíguo: não adivinhar a turma
+  /// de um material, pois isso daria acesso aos alunos errados).
+  int? uniqueClassIdForTeacher({
+    required int teacherUserId,
+    required int subjectId,
+  }) {
+    final rows = _db.select(
+      'SELECT c.id FROM classes c '
+      'JOIN class_teachers ct ON ct.class_id = c.id '
+      'WHERE c.subject_id = ? AND ct.teacher_user_id = ?',
+      [subjectId, teacherUserId],
+    );
+    return rows.length == 1 ? rows.first['id'] as int : null;
+  }
+
+  /// Backfill idempotente de `class_id` em materiais legados.
+  ///
+  /// Materiais enviados sem `classId` ficaram com `class_id NULL` e,
+  /// por isso, invisíveis para o aluno (o escopo exige matrícula na
+  /// turma do material). Quando o professor do material leciona uma
+  /// única turma da disciplina, essa é a turma do material. Com zero
+  /// ou várias turmas, o material continua sem turma. Rodar de novo
+  /// não altera nada: só linhas ainda `NULL` são tocadas.
+  ///
+  /// Retorna quantos materiais foram vinculados. Com [materialId],
+  /// limita o backfill a um material (ex.: ao concluir a revisão).
+  int backfillUniqueClassIds({int? materialId}) {
+    _db.execute(
+      'UPDATE materials SET class_id = ('
+      '  SELECT c.id FROM classes c '
+      '  JOIN class_teachers ct ON ct.class_id = c.id '
+      '  WHERE c.subject_id = materials.subject_id '
+      '    AND ct.teacher_user_id = materials.teacher_user_id'
+      '), updated_at = CURRENT_TIMESTAMP '
+      'WHERE class_id IS NULL '
+      '${materialId != null ? 'AND id = ? ' : ''}'
+      'AND ('
+      '  SELECT COUNT(*) FROM classes c '
+      '  JOIN class_teachers ct ON ct.class_id = c.id '
+      '  WHERE c.subject_id = materials.subject_id '
+      '    AND ct.teacher_user_id = materials.teacher_user_id'
+      ') = 1',
+      [?materialId],
+    );
+    return _db.updatedRows;
+  }
+
+  /// Escopo de um material para um usuário — a mesma regra vale
+  /// para detalhe, versões, diff, download, TTS, processado e para
+  /// a lista ([listScoped] espelha esta lógica em SQL):
+  ///
+  /// * ADMINISTRADOR, GESTOR_ACESSIBILIDADE, REVISOR e COORDENADOR:
+  ///   supervisão/gestão, qualquer material;
+  /// * PROFESSOR: material dele ou de turma que leciona;
+  /// * MONITOR: material de turma que monitora (ACTIVE);
+  /// * ALUNO: matriculado na turma e material PUBLICADO com
+  ///   `publish_at` vencido (quando [requirePublished]).
+  ///
+  /// Papéis acumulam (união): quem é ALUNO e REVISOR não perde o
+  /// acesso de revisor por estar matriculado numa turma onde o
+  /// material ainda não foi publicado.
   ScopeCheck checkScope({
     required int materialId,
     required int userId,
     required UserRepository users,
     bool requirePublished = true,
   }) {
-    final material = findById(materialId);
+    var material = findById(materialId);
     if (material == null) {
       return const ScopeCheck(allowed: false, reason: 'Material não encontrado');
     }
@@ -412,49 +481,153 @@ class MaterialRepository {
     if (user == null) {
       return const ScopeCheck(allowed: false, reason: 'Usuário não encontrado');
     }
-    if (user.isAdmin) {
-      return ScopeCheck(allowed: true, material: material);
+    ScopeCheck allowed() => ScopeCheck(allowed: true, material: material);
+    if (user.isAdmin ||
+        user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+        user.roles.contains('REVISOR') ||
+        user.roles.contains('COORDENADOR')) {
+      return allowed();
     }
     if (user.roles.contains('PROFESSOR')) {
-      if (material.teacherUserId == userId) {
-        return ScopeCheck(allowed: true, material: material);
+      if (material.teacherUserId == userId) return allowed();
+      if (material.classId != null &&
+          _db.select(
+            'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
+            [material.classId!, userId],
+          ).isNotEmpty) {
+        return allowed();
       }
-      // Check if teacher of the class
-      if (material.classId != null) {
-        final rows = _db.select(
-          'SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_user_id = ?',
-          [material.classId!, userId],
-        );
-        if (rows.isNotEmpty) {
-          return ScopeCheck(allowed: true, material: material);
-        }
+    }
+    if (user.roles.contains('MONITOR') && material.classId != null) {
+      if (_db.select(
+        "SELECT 1 FROM class_monitors WHERE class_id = ? AND monitor_user_id = ? AND status = 'ACTIVE'",
+        [material.classId!, userId],
+      ).isNotEmpty) {
+        return allowed();
       }
     }
     if (user.roles.contains('ALUNO')) {
       if (material.classId == null) {
-        return const ScopeCheck(allowed: false, reason: 'Material não está vinculado a uma turma');
+        // Material legado sem turma: se o professor leciona uma única
+        // turma da disciplina, vincula (backfill idempotente) e segue
+        // para a checagem de matrícula/publicação abaixo.
+        backfillUniqueClassIds(materialId: material.id);
+        material = findById(material.id) ?? material;
       }
-      final rows = _db.select(
-        'SELECT 1 FROM class_students WHERE class_id = ? AND student_user_id = ? AND status = \'MATRICULADO\'',
+      if (material.classId == null) {
+        return const ScopeCheck(
+            allowed: false, reason: 'Material não está vinculado a uma turma');
+      }
+      final enrolled = _db.select(
+        "SELECT 1 FROM class_students WHERE class_id = ? AND student_user_id = ? AND status = 'MATRICULADO'",
         [material.classId!, userId],
-      );
-      if (rows.isEmpty) {
-        return const ScopeCheck(allowed: false, reason: 'Não matriculado na turma deste material');
+      ).isNotEmpty;
+      if (!enrolled) {
+        return const ScopeCheck(
+            allowed: false, reason: 'Não matriculado na turma deste material');
       }
       if (requirePublished) {
         if (material.currentStatus != 'PUBLICADO') {
-          return const ScopeCheck(allowed: false, reason: 'Material ainda não publicado');
+          return const ScopeCheck(
+              allowed: false, reason: 'Material ainda não publicado');
         }
-        if (material.publishAt != null && material.publishAt!.isAfter(DateTime.now().toUtc())) {
-          return const ScopeCheck(allowed: false, reason: 'Material agendado para publicação futura');
+        if (material.publishAt != null &&
+            material.publishAt!.isAfter(DateTime.now().toUtc())) {
+          return const ScopeCheck(
+              allowed: false,
+              reason: 'Material agendado para publicação futura');
         }
       }
-      return ScopeCheck(allowed: true, material: material);
+      return allowed();
     }
-    if (user.roles.contains('REVISOR') || user.roles.contains('GESTOR_ACESSIBILIDADE')) {
-      return ScopeCheck(allowed: true, material: material);
+    return const ScopeCheck(
+        allowed: false, reason: 'Sem permissão para acessar este material');
+  }
+
+  /// Lista de materiais já filtrada pelo escopo de [user] — a lista
+  /// nunca mostra metadado de material que o detalhe recusaria.
+  /// Espelha [checkScope] (aluno sempre com publicação exigida,
+  /// como no detalhe para ALUNO).
+  List<Material> listScoped({
+    required AppUser user,
+    String? status,
+    int? subjectId,
+    int? classId,
+    int? teacherUserId,
+    int limit = 200,
+    int offset = 0,
+    // A solicitação de acessibilidade existe justamente para o
+    // material ainda não publicado: nela o aluno matriculado vê o
+    // material da turma dele sem a exigência de publicação.
+    bool studentRequirePublished = true,
+  }) {
+    final supervision = user.isAdmin ||
+        user.roles.contains('GESTOR_ACESSIBILIDADE') ||
+        user.roles.contains('REVISOR') ||
+        user.roles.contains('COORDENADOR');
+    if (!supervision && user.roles.contains('ALUNO')) {
+      // Legado sem turma: mesmo backfill do checkScope, para o
+      // material aparecer na lista e não só no detalhe.
+      backfillUniqueClassIds();
     }
-    return const ScopeCheck(allowed: false, reason: 'Sem permissão para acessar este material');
+    final scope = <String>[];
+    final scopeParams = <Object?>[];
+    if (supervision) {
+      scope.add('1 = 1');
+    } else {
+      if (user.roles.contains('PROFESSOR')) {
+        scope.add('(m.teacher_user_id = ? OR EXISTS ('
+            'SELECT 1 FROM class_teachers ct '
+            'WHERE ct.class_id = m.class_id AND ct.teacher_user_id = ?))');
+        scopeParams.addAll([user.id, user.id]);
+      }
+      if (user.roles.contains('MONITOR')) {
+        scope.add("EXISTS (SELECT 1 FROM class_monitors cm "
+            "WHERE cm.class_id = m.class_id AND cm.monitor_user_id = ? "
+            "AND cm.status = 'ACTIVE')");
+        scopeParams.add(user.id);
+      }
+      if (user.roles.contains('ALUNO')) {
+        scope.add("(EXISTS (SELECT 1 FROM class_students cs "
+            "WHERE cs.class_id = m.class_id AND cs.student_user_id = ? "
+            "AND cs.status = 'MATRICULADO')"
+            '${studentRequirePublished ? " AND m.current_status = 'PUBLICADO' AND (m.publish_at IS NULL OR m.publish_at <= ?)" : ''})');
+        scopeParams.add(user.id);
+        if (studentRequirePublished) {
+          scopeParams.add(DateTime.now().toUtc().toIso8601String());
+        }
+      }
+      if (scope.isEmpty) scope.add('1 = 0');
+    }
+    final where = <String>['(${scope.join(' OR ')})'];
+    final params = <Object?>[...scopeParams];
+    if (status != null) {
+      where.add('m.current_status = ?');
+      params.add(status);
+    }
+    if (subjectId != null) {
+      where.add('m.subject_id = ?');
+      params.add(subjectId);
+    }
+    if (classId != null) {
+      where.add('m.class_id = ?');
+      params.add(classId);
+    }
+    if (teacherUserId != null) {
+      where.add('m.teacher_user_id = ?');
+      params.add(teacherUserId);
+    }
+    params.addAll([limit, offset]);
+    final rows = _db.select(
+      'SELECT m.*, s.name AS subject_name, u.name AS teacher_name '
+      'FROM materials m '
+      'JOIN subjects s ON s.id = m.subject_id '
+      'JOIN users u ON u.id = m.teacher_user_id '
+      'WHERE ${where.join(' AND ')} '
+      'ORDER BY m.created_at DESC LIMIT ? OFFSET ?',
+      params,
+    );
+    return rows.map(_materialFromRow).toList();
   }
 
   // ──────────────────────────────────────────────────────────────
@@ -670,6 +843,55 @@ class MaterialRepository {
     _db.execute('UPDATE processing_jobs SET ${sets.join(', ')} WHERE id = ?', params);
   }
 
+  /// Transição condicional atômica de job (etapa 6, corrida de
+  /// cancelamento): só aplica se o status atual estiver em
+  /// [fromStatuses]. É a única forma segura de mudar o status
+  /// depois de um `await` (Core/rede/disco): quem transiciona
+  /// primeiro vence — cancelamento, conclusão, falha e deadline
+  /// concorrem sem sobrescrever um status terminal alheio.
+  /// Retorna `true` se esta chamada fez a transição; `false` se
+  /// outro caminho já encerrou/mudou o job (re-ler para saber).
+  bool transitionJob({
+    required int jobId,
+    required List<String> fromStatuses,
+    required String status,
+    String? externalJobId,
+    String? jobToken,
+    DateTime? startedAt,
+    DateTime? finishedAt,
+    String? errorMessage,
+  }) {
+    final sets = <String>['status = ?'];
+    final params = <Object?>[status];
+    void add(String column, Object? value) {
+      if (value == null) return;
+      sets.add('$column = ?');
+      params.add(value);
+    }
+
+    add('external_job_id', externalJobId);
+    add('job_token', jobToken);
+    add('started_at', startedAt?.toIso8601String());
+    add('finished_at', finishedAt?.toIso8601String());
+    add('error_message', errorMessage);
+    sets.add('updated_at = CURRENT_TIMESTAMP');
+    params.add(jobId);
+    params.addAll(fromStatuses);
+    final placeholders = List.filled(fromStatuses.length, '?').join(', ');
+    _db.execute(
+      'UPDATE processing_jobs SET ${sets.join(', ')} '
+      'WHERE id = ? AND status IN ($placeholders)',
+      params,
+    );
+    return _db.updatedRows > 0;
+  }
+
+  /// Remove uma versão (compensação: versão PROCESSADO_BOT criada
+  /// numa corrida perdida para o cancelamento não pode ficar).
+  void deleteVersion(int versionId) {
+    _db.execute('DELETE FROM material_versions WHERE id = ?', [versionId]);
+  }
+
   Map<String, Object?>? findJobByIdempotencyKey(String key) {
     final rows = _db.select(
       'SELECT * FROM processing_jobs WHERE idempotency_key = ?',
@@ -718,9 +940,11 @@ class MaterialRepository {
   /// Encontra um job de processamento ativo (PENDING/PROCESSING) por material.
   Map<String, Object?>? findProcessingJobByMaterial(int materialId) {
     final rows = _db.select(
-      'SELECT * FROM processing_jobs '
-      'WHERE material_id = ? AND status IN (\'PENDING\', \'PROCESSING\') '
-      'ORDER BY created_at DESC LIMIT 1',
+      'SELECT pj.* FROM processing_jobs pj '
+      'JOIN material_versions mv ON mv.id = pj.material_version_id '
+      'WHERE mv.material_id = ? AND pj.status IN '
+      '(\'PENDING\', \'QUEUED\', \'PROCESSING\') '
+      'ORDER BY pj.created_at DESC, pj.id DESC LIMIT 1',
       [materialId],
     );
     return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
@@ -761,32 +985,31 @@ class MaterialRepository {
     );
   }
 
-  /// Cria um job de processamento vinculado a um material.
-  ///
-  /// [externalJobId] é o ID retornado pelo Core/bot-acess.
+  /// Cria um job de processamento vinculado à versão original do material.
   int createProcessingJob({
-    required int materialId,
-    required String externalJobId,
+    required int materialVersionId,
+    required String? externalJobId,
     required String status,
-    Map<String, dynamic>? metadata,
   }) {
-    final idempotencyKey = 'bot-acess_${materialId}_$externalJobId';
-    final versionId = 0; // jobs de processamento não estão vinculados a uma versão específica inicialmente
-    try {
-      _db.execute(
-        'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
-        'VALUES (?, ?, ?, ?, ?)',
-        [idempotencyKey, versionId, 'bot-acess', externalJobId, status],
-      );
-      return _db.lastInsertRowId;
-    } on Exception {
-      // Idempotency conflict - return existing
-      final rows = _db.select(
-        'SELECT id FROM processing_jobs WHERE idempotency_key = ?',
-        [idempotencyKey],
-      );
-      return rows.first['id'] as int;
-    }
+    final key =
+        'bot-acess_v${materialVersionId}_${DateTime.now().toUtc().microsecondsSinceEpoch}';
+    _db.execute(
+      'INSERT INTO processing_jobs (idempotency_key, material_version_id, provider, external_job_id, status) '
+      'VALUES (?, ?, ?, ?, ?)',
+      [key, materialVersionId, 'bot-acess', externalJobId, status],
+    );
+    return _db.lastInsertRowId;
+  }
+
+  /// Jobs ativos (para o poller; sobrevive a restart do servidor).
+  List<Map<String, Object?>> listActiveProcessingJobs() {
+    return _db
+        .select(
+          "SELECT * FROM processing_jobs WHERE status IN "
+          "('PENDING', 'QUEUED', 'PROCESSING') ORDER BY id",
+        )
+        .map((r) => Map<String, Object?>.from(r))
+        .toList();
   }
 
   // ──────────────────────────────────────────────────────────────

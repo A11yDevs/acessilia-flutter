@@ -1,5 +1,9 @@
 # Plano de Portagem — acessilia-ufg → acessilia-flutter
 
+> **Documento histórico** (portagem concluída). Estado atual do
+> projeto: [`../README.md`](../README.md) e [`../docs/`](../docs/README.md).
+> Não use os números daqui como referência corrente.
+
 ## Status atual
 
 O servidor Dart (`acessilia_sdui_server`) já está ~80% portado do `acessilia-ufg` (Node.js/Fastify). O que já existe:
@@ -24,7 +28,7 @@ O servidor Dart (`acessilia_sdui_server`) já está ~80% portado do `acessilia-u
 | Health check (`/healthz`, `/api/v1/monitoring/health`) | ✅ Completo | DB, core, uptime |
 | Monitoramento (jobs stats, DB size, backups, system config) | ✅ Completo | `monitoring_repository.dart` |
 | Swagger UI + OpenAPI | ✅ Completo | `/openapi.json`, `/docs` |
-| 30+ telas SDUI RFW | ✅ Completo | `screen_builders.dart` (inclui `tts_player`) |
+| 36 telas SDUI RFW | ✅ Completo | `screen_builders.dart` (inclui `tts_player`) |
 | Cliente Flutter RFW | ✅ Completo | `RfwScreenPage`, `rfw_repository.dart`, acessibilidade widgets, suporte TTS/áudio |
 
 ## O que ainda falta portar do acessilia-ufg

@@ -93,7 +93,7 @@ class CertificateService {
       'qrCodeUrl': qrCodeUrl,
       'qrCodeSvg': qrSvg,
       'standard': 'LBI (Lei Brasileira de Inclusão - Lei nº 13.146/2015)',
-      'wcagVersion': 'WCAG 2.2 AAA',
+      'wcagVersion': 'WCAG 2.2',
       'generator': 'Acessília Server',
     };
 

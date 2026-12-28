@@ -1,24 +1,90 @@
 name: CI
 
+# Etapa 10 (CI reprodutivel): actions pinadas por SHA de commit (comentario
+# = versao; Dependabot github-actions propoe o bump), Flutter 3.50.4,
+# Dart 3.14.5, Temurin 17.0.21.1+2, runners fixos (ubuntu-26.04/windows-2025/
+# macos-15) e pub get --enforce-lockfile. Versoes sao as que o CI verde
+# de 27/12/2026 ja usava via stable/latest — pin, nao upgrade. Bump de
+# Flutter/Dart/Java e manual e conjunto (app+server+Dockerfile+CodeQL);
+# a guarda deploy/tests/test-etapa10-ci-reprodutivel.sh falha se algum
+# pin voltar a flutuar ou divergir entre workflows.
+#
+# Residual declarado (pin nao e imutabilidade; nao ler "reprodutivel"
+# como bit-a-bit): (1) label de runner fixo nao congela a imagem — o
+# GitHub atualiza ubuntu-26.04/windows-2025/macos-15 (SO, Xcode, Android
+# SDK/NDK e toolchains pre-instaladas) sob o mesmo label; (2) apt-get
+# install do CI e do server/Dockerfile nao pina versao de pacote, segue
+# o repositorio da distro no dia; (3) tags Docker dart:3.14.5 e
+# debian:trixie-slim sao mutaveis e nao tem digest sha256 (trixie-slim
+# recebe point updates); (4) caches pub/Gradle/Flutter podem restaurar
+# conteudo de run anterior (chave por lockfile, restore-keys por prefixo
+# no pub do server) — nao mudam a resolucao do lockfile, mas o conteudo
+# restaurado nao e verificado aqui (excecao: o JDK, com
+# force-download + verify-signature do setup-java v6, e baixado e
+# verificado a cada run); (5) Gradle wrapper baixa a
+# distribuicao da distributionUrl sem distributionSha256Sum e as
+# dependencias Android/Gradle resolvem dos repositorios sem lockfile
+# proprio. Fechar isso e etapa futura (digest, pin de apt, checksum do
+# wrapper), nao esta.
+#
+# Escopo do plano (etapa 10) fora desta etapa, deferido por escrito
+# (nao esquecido): builds continuam so em push na main — PR nao
+# exercita build-apk/windows/web/linux/macos nem create-release, e
+# nao ha workflow_dispatch dry-run de release; sem actionlint;
+# smoke de artefato so o do servidor (Docker, no Deploy Tests) —
+# APK/web/desktop nao sao executados no CI; PRs do Dependabot
+# (incl. corrigir lints 6) nao sao mergeados aqui; politica de
+# releases (podar antigas, SHA256SUMS) fica para etapa propria.
+# Implementado aqui alem dos pins: shellcheck (warning+) e build
+# Docker do servidor com smoke /healthz, no Deploy Tests.
+
 on:
   push:
     branches: [main]
+    # Docs-only pushes não geram build/release (ex.: v1.0.0+91 foi só roadmap)
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
     branches: [main]
   workflow_dispatch:  # Allow manual trigger
 
+# Menor privilégio: só o job de release eleva para contents: write
+permissions:
+  contents: read
+
+# Cancela runs obsoletos do mesmo ref (PR/push rápido), sem cancelar release em andamento na main
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  SDUI_BASE_URL: https://www.acessilia3.inf.ufg.br/app
+
 jobs:
   server-tests:
+    timeout-minutes: 15
     name: Server Analyze & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: '3.14.5'
+      # Cache do pub do server (o flutter-action ja cacheia SDK+pub do app;
+      # o setup-dart cacheia o SDK, mas nao os pacotes).
+      - name: Cache pub dependencies (server)
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-server-dart3.14.5-${{ runner.os }}-${{ hashFiles('server/pubspec.lock') }}
+          restore-keys: |
+            pub-server-dart3.14.5-${{ runner.os }}-
       - name: Get dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile
       - name: Analyze
         run: dart analyze --fatal-infos
       - name: Run tests with coverage
@@ -26,51 +92,148 @@ jobs:
         env:
           NODE_ENV: test
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server-coverage
           path: server/coverage/
           retention-days: 7
 
   app-tests:
+    timeout-minutes: 20
     name: Flutter Analyze & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Run tests with coverage
         run: flutter test --coverage
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-coverage
           path: app/coverage/
           retention-days: 7
 
+  # E2E no app Linux real (Etapa 7): fluxos home/login/painel/
+  # materiais/preferências/sair com servidor falso do contrato real.
+  # Não prova fala de leitor de tela — isso é o roteiro manual em
+  # docs/guides/roteiro-leitores-de-tela.md.
+  # Reproduzível exige sessão D-Bus explícita: o app Linux usa
+  # GTK/AT-SPI + portal do file_picker, e depender do autolaunch
+  # do barramento varia com a imagem do runner (o juiz da Etapa 7
+  # viu "Unable to start the app on the device" sem sessão).
+  # dbus-x11 traz o dbus-launch, o dbus-run-session cria a sessão
+  # descartável e at-spi2-core expõe o org.a11y.Bus do GTK.
+  app-e2e-linux:
+    timeout-minutes: 20
+    name: Flutter E2E (Linux desktop)
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Install Linux desktop deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev xvfb dbus-x11 at-spi2-core
+      - name: Get dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Run E2E flows on Linux device
+        run: dbus-run-session -- xvfb-run -a flutter test integration_test/e2e_fluxos_test.dart -d linux
+
+  # Testes de deploy (Etapa 10): auto-deploy simulado (git real local,
+  # docker/curl stub), persistencia/backup da Etapa 9 e guarda estatica
+  # dos pins deste CI. Sem rede, sem Docker real, sem producao.
+  # E required check na proposta de ruleset da Etapa 3
+  # (deploy/github-ruleset-main.json, ainda nao aplicada) e gateia
+  # a release por dentro: os 5 jobs build-* e o create-release tem
+  # deploy-tests no needs, entao teste de deploy vermelho nao gera
+  # artefato nem release (a guarda da Etapa 10 confere esse needs).
+  deploy-tests:
+    timeout-minutes: 20
+    name: Deploy Tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Shellcheck instalado de proposito: sem isso o teste abaixo
+      # pula a conferencia em silencio (skip local) e o required
+      # check fica verde sem lint nenhum.
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Run deploy tests
+        run: |
+          bash deploy/tests/test-auto-deploy.sh
+          bash deploy/tests/test-etapa9-persistencia.sh
+          bash deploy/tests/test-etapa10-ci-reprodutivel.sh
+          bash deploy/tests/test-etapa14-higiene.sh
+      # Docker nunca era buildado no CI (so no deploy): build da
+      # imagem do servidor + smoke /healthz no PR, antes do merge.
+      - name: Build server Docker image
+        run: docker build --tag acessilia-server:ci server
+      - name: Smoke server container (/healthz)
+        run: |
+          set -euo pipefail
+          docker run --detach --name acessilia-server-ci \
+            --publish 127.0.0.1:18080:8080 acessilia-server:ci
+          smoke_ok=""
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/healthz; then
+              smoke_ok="$attempt"
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$smoke_ok" ]; then
+            echo "FALHA: /healthz nao respondeu em 60s" >&2
+            docker logs acessilia-server-ci >&2
+            docker rm --force acessilia-server-ci
+            exit 1
+          fi
+          echo
+          echo "smoke /healthz ok (tentativa $smoke_ok)"
+          docker rm --force acessilia-server-ci
+
   # Generate version info (build number = GitHub run number)
   version:
+    timeout-minutes: 5
     name: Generate Version
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       version_name: ${{ steps.set_version.outputs.version_name }}
       version_code: ${{ steps.set_version.outputs.version_code }}
       full_version: ${{ steps.set_version.outputs.full_version }}
       tag_name: ${{ steps.set_version.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0  # Need full history for version calculation
+          persist-credentials: false
       - id: set_version
         run: |
           # Use GitHub run number as build number (versionCode)
@@ -91,65 +254,211 @@ jobs:
           echo "Tag: ${TAG_NAME}"
 
   build-apk:
+    timeout-minutes: 30
     name: Build Release APK
-    needs: [server-tests, app-tests, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      # JDK fixo (antes vinha o default do runner, que muda com a imagem):
+      # mesmo Temurin 17 do CodeQL java-kotlin; cache do Gradle por lockfiles.
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17.0.21.1+2'
+          # v6: verify-signature explicito torna falha de assinatura
+          # fatal (omitido = so warning); force-download ignora o JDK
+          # do tool cache do runner, que nao seria reverificado.
+          verify-signature: true
+          force-download: true
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle.kts
+            app/android/gradle/wrapper/gradle-wrapper.properties
+      # Assinatura release com chave própria fixa (docs/ANDROID_RELEASE_SIGNING.md):
+      # falha antes do build se algum secret/var estiver ausente — release de
+      # CI nunca sai com a chave debug. O keystore é decodificado só para
+      # arquivo temporário do runner (600, fora do repositório) e apagado no
+      # fim do job; nenhum valor de secret é impresso.
+      - name: Validate Android release signing secrets and decode keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Fingerprint é público: variável preferida, secret de mesmo nome aceito.
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 || secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD \
+              ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD \
+              ANDROID_SIGNING_CERT_SHA256; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Assinatura release Android: secrets/vars ausentes ou vazios: ${missing[*]}. Configure em Settings > Secrets and variables > Actions (ver docs/ANDROID_RELEASE_SIGNING.md). O build release não usa a chave debug."
+            exit 1
+          fi
+          EXPECTED=$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          if ! printf '%s' "$EXPECTED" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::ANDROID_SIGNING_CERT_SHA256 inválido: esperado fingerprint SHA-256 com 64 caracteres hexadecimais (com ou sem ':')."
+            exit 1
+          fi
+          KEYSTORE_DIR="${RUNNER_TEMP}/android-signing"
+          mkdir -p "$KEYSTORE_DIR"
+          chmod 700 "$KEYSTORE_DIR"
+          umask 077
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_DIR/release.jks"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 não é base64 válido."
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_DIR/release.jks"
+          if [ ! -s "$KEYSTORE_DIR/release.jks" ]; then
+            echo "::error::Keystore decodificado de ANDROID_KEYSTORE_BASE64 está vazio."
+            exit 1
+          fi
+          KEYTOOL=keytool
+          if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
+            KEYTOOL="$JAVA_HOME/bin/keytool"
+          fi
+          # Valida senha do keystore + alias sem imprimir segredos
+          # (saída descartada; a senha da chave é validada pelo Gradle).
+          if ! "$KEYTOOL" -list -keystore "$KEYSTORE_DIR/release.jks" \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD >/dev/null 2>&1; then
+            echo "::error::Keystore, alias ou senha do keystore inválidos (ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PASSWORD)."
+            exit 1
+          fi
+          echo "Keystore release decodificado em arquivo temporário e alias validado."
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build APK
+        env:
+          # Gradle (app/android/app/build.gradle.kts) exige a chave própria
+          # neste job e falha sem ela, sem fallback para a chave debug.
+          ANDROID_RELEASE_SIGNING_REQUIRED: "true"
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-signing/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release --no-tree-shake-icons \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Prova que o APK saiu assinado com a chave própria esperada (e não
+      # com a debug): apksigner verify + fingerprint SHA-256 do certificado
+      # igual a ANDROID_SIGNING_CERT_SHA256. O valor esperado nunca é
+      # impresso; em divergência, só o fingerprint público do APK aparece.
+      - name: Verify APK signing certificate (apksigner)
+        env:
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 || secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::APK release não encontrado: $APK"
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            for candidate in "$HOME/Android/Sdk" /usr/local/lib/android/sdk; do
+              if [ -d "$candidate/build-tools" ]; then
+                SDK_ROOT="$candidate"
+                break
+              fi
+            done
+          fi
+          APKSIGNER=""
+          if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+            APKSIGNER=$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner não encontrado no Android SDK do runner."
+            exit 1
+          fi
+          CERTS_FILE=$(mktemp)
+          trap 'rm -f "$CERTS_FILE"' EXIT
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$CERTS_FILE"
+          grep -E 'Verified using' "$CERTS_FILE" || true
+          if grep -qi 'CN=Android Debug' "$CERTS_FILE"; then
+            echo "::error::APK assinado com a chave debug; release deve usar a chave própria fixa."
+            exit 1
+          fi
+          ACTUAL=$(grep -i 'certificate SHA-256 digest:' "$CERTS_FILE" | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]' || true)
+          EXPECTED=$(printf '%s' "${ANDROID_SIGNING_CERT_SHA256:-}" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$ACTUAL" ]; then
+            echo "::error::Não foi possível ler o fingerprint SHA-256 do certificado do APK."
+            exit 1
+          fi
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Fingerprint SHA-256 do certificado do APK ($ACTUAL) difere do esperado em ANDROID_SIGNING_CERT_SHA256. Não publicar este APK."
+            exit 1
+          fi
+          echo "apksigner verify OK e fingerprint SHA-256 confere com ANDROID_SIGNING_CERT_SHA256."
       - name: Rename APK with version
         run: |
           VERSION="${{ needs.version.outputs.full_version }}"
           cp build/app/outputs/flutter-apk/app-release.apk "acessilia-v${VERSION}.apk"
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-v${{ needs.version.outputs.full_version }}.apk
           retention-days: 90
+      # Apaga o keystore temporário mesmo se um passo anterior falhar.
+      - name: Remove temporary Android keystore
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/android-signing/release.jks"
+          rmdir "${RUNNER_TEMP}/android-signing" 2>/dev/null || true
 
   build-windows:
+    timeout-minutes: 40
     name: Build Release Windows
-    needs: [server-tests, app-tests, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: windows-latest
+    runs-on: windows-2025
     defaults:
       run:
         working-directory: app
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Enable Windows desktop
         run: flutter config --enable-windows-desktop
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build Windows
         run: |
           flutter build windows --release --no-tree-shake-icons `
             --build-name=${{ needs.version.outputs.version_name }} `
             --build-number=${{ needs.version.outputs.version_code }} `
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
       - name: Zip Windows build with version
         run: |
           $VERSION = "${{ needs.version.outputs.full_version }}"
@@ -157,29 +466,33 @@ jobs:
           cd build/windows/x64/runner/Release
           Compress-Archive -Path * -DestinationPath $DEST
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: ${{ github.workspace }}/app/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
           retention-days: 90
 
   build-web:
+    timeout-minutes: 30
     name: Build Release Web
-    needs: [server-tests, app-tests, version]
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
           channel: stable
           cache: true
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Enable Web
         run: flutter config --enable-web
       - name: Build Web
@@ -187,7 +500,7 @@ jobs:
           flutter build web --release \
             --build-name=${{ needs.version.outputs.version_name }} \
             --build-number=${{ needs.version.outputs.version_code }} \
-            --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }} \
             --base-href=/app/
       - name: Zip Web build with version
         run: |
@@ -195,62 +508,507 @@ jobs:
           cd build/web
           zip -r "../../acessilia-web-v${VERSION}.zip" .
       - name: Upload Web artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: app/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
           retention-days: 90
 
-  create-release:
-    name: Create GitHub Release
-    needs: [build-apk, build-windows, build-web, version]
+  build-linux:
+    timeout-minutes: 30
+    name: Build Release Linux
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+      - name: Get dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build Linux
+        run: |
+          flutter build linux --release --no-tree-shake-icons \
+            --build-name=${{ needs.version.outputs.version_name }} \
+            --build-number=${{ needs.version.outputs.version_code }} \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Empacota o bundle Flutter Linux como .deb (Debian/Ubuntu):
+      # bundle completo em /opt/acessilia, atalho em /usr/bin, .desktop e ícone.
+      - name: Package Linux build as .deb with version
+        run: |
+          VERSION="${{ needs.version.outputs.full_version }}"
+          DEB="acessilia-linux-v${VERSION}_amd64.deb"
+          PKG_ROOT="$(mktemp -d)/acessilia"
+          install -d "$PKG_ROOT/opt/acessilia" "$PKG_ROOT/usr/bin" \
+            "$PKG_ROOT/usr/share/applications" "$PKG_ROOT/DEBIAN"
+          cp -a build/linux/x64/release/bundle/. "$PKG_ROOT/opt/acessilia/"
+          # Nome do binário vem de BINARY_NAME em linux/CMakeLists.txt;
+          # falha alto se mudar, em vez de gerar .deb com atalho quebrado.
+          test -x "$PKG_ROOT/opt/acessilia/acessilia_app"
+          ln -s /opt/acessilia/acessilia_app "$PKG_ROOT/usr/bin/acessilia"
+          # Ícone do app, se houver no repo
+          if [ -f web/icons/Icon-512.png ]; then
+            install -Dm644 web/icons/Icon-512.png \
+              "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps/acessilia.png"
+          fi
+          cat > "$PKG_ROOT/usr/share/applications/com.acessilia.acessilia_app.desktop" <<DESKTOP
+          [Desktop Entry]
+          Type=Application
+          Name=Acessília
+          Comment=Materiais de estudo acessíveis, com leitura por voz e alto contraste
+          Exec=/usr/bin/acessilia
+          Icon=acessilia
+          Terminal=false
+          Categories=Education;Accessibility;
+          StartupWMClass=com.acessilia.acessilia_app
+          DESKTOP
+          INSTALLED_SIZE=$(du -sk "$PKG_ROOT/opt" "$PKG_ROOT/usr" | awk '{s += $1} END {print s}')
+          cat > "$PKG_ROOT/DEBIAN/control" <<CONTROL
+          Package: acessilia
+          Version: ${VERSION}
+          Section: education
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libglib2.0-0, libstdc++6, libc6, libegl1, libgles2, zenity, xdg-user-dirs, xdg-utils, xdg-desktop-portal-gtk, libmpv2 | libmpv1
+          Installed-Size: ${INSTALLED_SIZE}
+          Maintainer: A11yDevs
+          Homepage: https://github.com/A11yDevs/acessilia-flutter
+          Description: Acessília — materiais de estudo acessíveis
+           Leitura por voz, alto contraste, fonte para dislexia e régua de leitura.
+          CONTROL
+          dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB"
+          dpkg-deb --info "$DEB"
+          # O engine Flutter Linux carrega libEGL.so.1/libGLESv2.so.2 em runtime;
+          # sem libegl1/libgles2 no Depends, máquina limpa não abre o app
+          # ("Couldn't open libEGL.so.1"). libegl1 já puxa libegl-mesa0.
+          DEPENDS=$(dpkg-deb --field "$DEB" Depends)
+          case "$DEPENDS" in *libegl1*) ;; *) echo "Depends sem libegl1: $DEPENDS"; exit 1;; esac
+          case "$DEPENDS" in *libgles2*) ;; *) echo "Depends sem libgles2: $DEPENDS"; exit 1;; esac
+          # path_provider_linux resolve Downloads/Documentos via xdg-user-dir
+          # (xdg-user-dirs) e open_filex abre via xdg-open (xdg-utils): sem
+          # eles, download pela interface quebrava em máquina limpa.
+          case "$DEPENDS" in *xdg-user-dirs*) ;; *) echo "Depends sem xdg-user-dirs: $DEPENDS"; exit 1;; esac
+          case "$DEPENDS" in *xdg-utils*) ;; *) echo "Depends sem xdg-utils: $DEPENDS"; exit 1;; esac
+          # file_picker Linux usa XDG Desktop Portal (D-Bus): backend gtk
+          # puxa o frontend; zenity fica como fallback sem portal.
+          case "$DEPENDS" in *xdg-desktop-portal-gtk*) ;; *) echo "Depends sem portal: $DEPENDS"; exit 1;; esac
+          # media_kit usa libmpv do sistema via dlopen: sem ele, TTS falha.
+          case "$DEPENDS" in *libmpv2*) ;; *) echo "Depends sem libmpv2: $DEPENDS"; exit 1;; esac
+          case "$DEPENDS" in *libmpv1*) ;; *) echo "Depends sem libmpv1: $DEPENDS"; exit 1;; esac
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: acessilia-linux-v${{ needs.version.outputs.full_version }}
+          path: app/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
+          retention-days: 90
+
+  # macOS: mesma URL de produção das outras versões. Sem conta Apple
+  # Developer, o .app sai assinado ad-hoc (sem Developer ID e sem
+  # notarização): o Gatekeeper bloqueia a primeira abertura de app
+  # baixado da internet — instruções no LEIA-ME dentro do .dmg e nas
+  # notas da release. TTS usa o just_audio nativo (AVFoundation);
+  # media_kit/libmpv é só Linux/Windows (ver app/pubspec.yaml).
+  build-macos:
+    timeout-minutes: 40
+    name: Build Release macOS
+    needs: [server-tests, app-tests, app-e2e-linux, deploy-tests, version]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+      - name: Get dependencies
+        run: flutter pub get --enforce-lockfile
+      # Sem conta Apple Developer/team, o resolvedor de assinatura do
+      # Xcode ignora o CODE_SIGN_IDENTITY="-" do Runner e a tarefa
+      # CodeSign do próprio flutter build falha com "code object is
+      # not signed at all" (run 52016389841, e já antes do ad-hoc no
+      # pbxproj). Então o build sai sem assinatura e o passo seguinte
+      # assina ad-hoc explicitamente. O Flutter repassa variáveis
+      # FLUTTER_XCODE_* como build settings de linha de comando do
+      # xcodebuild, que vencem pbxproj e xcconfig.
+      - name: Build macOS
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: "NO"
+        run: |
+          flutter build macos --release --no-tree-shake-icons \
+            --build-name=${{ needs.version.outputs.version_name }} \
+            --build-number=${{ needs.version.outputs.version_code }} \
+            --dart-define=SDUI_BASE_URL=${{ env.SDUI_BASE_URL }}
+      # Assinatura ad-hoc explícita, de dentro para fora: frameworks/
+      # dylibs aninhados e helpers Mach-O em Contents/MacOS primeiro,
+      # executável principal com identifier = CFBundleIdentifier e os
+      # entitlements de Release, e o .app por último com os mesmos
+      # identifier/entitlements — verificando cada objeto logo depois
+      # de assinar, para a falha apontar o objeto exato. Histórico:
+      # sem assinar o principal, o bundle falhava nele unsigned (run
+      # 52019012362); assinando o principal acentuado, o bundle seguia
+      # dizendo "Contents/MacOS/Acessília: code object is not signed
+      # at all" (run 52030886550, frameworks e principal com
+      # "replacing existing signature"), com o subcomponente reportado
+      # em NFD contra o NFC do Info.plist. Por isso o executável
+      # interno é ASCII (EXECUTABLE_NAME em AppInfo.xcconfig; .app e
+      # display name seguem "Acessília") e este passo falha alto se
+      # CFBundleExecutable voltar a ter não-ASCII. --deep só como
+      # fallback do bundle, SEM entitlements/identifier (senão
+      # vazariam para o código aninhado), seguido de reassinatura do
+      # topo com entitlements e verify --deep --strict: o estado
+      # final é sempre entitlements só no principal/.app. Ad-hoc não
+      # usa timestamp, conta Apple nem notarização; Gatekeeper segue
+      # bloqueando a primeira abertura (ver LEIA-ME no .dmg).
+      - name: Sign macOS app bundle (ad-hoc)
+        run: |
+          APP_DIR="build/macos/Build/Products/Release"
+          COUNT=$(find "$APP_DIR" -maxdepth 1 -name '*.app' | wc -l | tr -d ' ')
+          if [ "$COUNT" != "1" ]; then
+            echo "Esperado 1 .app em $APP_DIR, achados: $COUNT"
+            ls -la "$APP_DIR"
+            exit 1
+          fi
+          APP=$(find "$APP_DIR" -maxdepth 1 -name '*.app' -print -quit)
+          echo "Assinando ad-hoc: $APP"
+          # Executável principal pelo CFBundleExecutable, sem confiar
+          # em nome fixo: tem de ser arquivo regular executável Mach-O
+          # direto em Contents/MacOS, senão o bundle está quebrado.
+          EXEC_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' \
+            "$APP/Contents/Info.plist")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
+            "$APP/Contents/Info.plist")
+          echo "CFBundleExecutable: $EXEC_NAME"
+          echo "CFBundleIdentifier: $BUNDLE_ID"
+          # Bytes do nome, sem depender de como o log renderiza o
+          # acento: NFC í = c3 ad; NFD i+acento = 69 cc 81.
+          printf 'CFBundleExecutable (hex):'
+          printf '%s' "$EXEC_NAME" | od -An -tx1
+          case "$EXEC_NAME" in
+            ''|*/*|*[!A-Za-z0-9._-]*)
+              echo "CFBundleExecutable deve ser ASCII simples (ver EXECUTABLE_NAME em AppInfo.xcconfig): '$EXEC_NAME'"
+              ls -lb "$APP/Contents/MacOS" || true
+              exit 1 ;;
+          esac
+          case "$BUNDLE_ID" in
+            ''|*[!A-Za-z0-9.-]*)
+              echo "CFBundleIdentifier inválido para identifier de assinatura: '$BUNDLE_ID'"
+              exit 1 ;;
+          esac
+          MAIN_EXEC="$APP/Contents/MacOS/$EXEC_NAME"
+          ls -lb "$APP/Contents/MacOS"
+          if [ ! -f "$MAIN_EXEC" ] || [ -L "$MAIN_EXEC" ] || [ ! -x "$MAIN_EXEC" ]; then
+            echo "Executável principal ausente/não executável: $MAIN_EXEC"
+            exit 1
+          fi
+          file "$MAIN_EXEC"
+          case "$(file -b "$MAIN_EXEC")" in
+            *Mach-O*) ;;
+            *) echo "Executável principal não é Mach-O: $MAIN_EXEC"; exit 1 ;;
+          esac
+          # Fat ou thin, o codesign assina todas as arquiteturas do
+          # Mach-O universal; lipo/file no log provam o que saiu do
+          # build se uma fatia voltar unsigned.
+          echo "Arquiteturas do principal: $(lipo -archs "$MAIN_EXEC")"
+          echo "Assinatura do principal antes (linker, se houver):"
+          codesign -dvvv "$MAIN_EXEC" 2>&1 || true
+          while IFS= read -r -d '' ITEM; do
+            echo "  aninhado: $ITEM"
+            codesign --force --timestamp=none --sign - "$ITEM"
+            codesign --verify --strict --verbose=2 "$ITEM"
+          done < <(find "$APP/Contents" -depth \
+            \( -name '*.framework' -o -name '*.dylib' \
+               -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
+            -print0)
+          # Helpers soltos em Contents/MacOS: só Mach-O executável
+          # (script/recurso executável não é objeto de código e o
+          # codesign rejeitaria). Sem entitlements: só o .app leva.
+          while IFS= read -r -d '' ITEM; do
+            if [ "$ITEM" = "$MAIN_EXEC" ]; then
+              continue
+            fi
+            case "$(file -b "$ITEM")" in
+              *Mach-O*) ;;
+              *) echo "  ignorando não-Mach-O em Contents/MacOS: $ITEM"; continue ;;
+            esac
+            echo "  helper: $ITEM"
+            codesign --force --timestamp=none --sign - "$ITEM"
+            codesign --verify --strict --verbose=2 "$ITEM"
+          done < <(find "$APP/Contents/MacOS" -maxdepth 1 -type f \
+            \( -perm -100 -o -perm -010 -o -perm -001 \) -print0)
+          # Principal com o identifier do bundle (não o derivado do
+          # nome do arquivo) e os entitlements finais: se o codesign
+          # tratar o caminho como o bundle que o contém, o resultado
+          # já é o correto; se tratar como Mach-O solto, a assinatura
+          # dele já nasce com identifier/entitlements do .app.
+          echo "  principal: $MAIN_EXEC"
+          codesign --force --timestamp=none --sign - \
+            --identifier "$BUNDLE_ID" \
+            --entitlements macos/Runner/Release.entitlements "$MAIN_EXEC"
+          codesign --verify --strict --verbose=2 "$MAIN_EXEC"
+          MAIN_SIGN_INFO=$(codesign -dvvv "$MAIN_EXEC" 2>&1)
+          echo "$MAIN_SIGN_INFO"
+          printf '%s\n' "$MAIN_SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID" || {
+            echo "Identifier do principal != $BUNDLE_ID"; exit 1; }
+          printf '%s\n' "$MAIN_SIGN_INFO" | grep -qx 'Signature=adhoc' || {
+            echo "Principal não ficou ad-hoc"; exit 1; }
+          echo "  bundle: $APP"
+          if ! codesign --force --timestamp=none --sign - \
+              --identifier "$BUNDLE_ID" \
+              --entitlements macos/Runner/Release.entitlements "$APP"; then
+            echo "Assinatura do bundle falhou; diagnóstico e fallback --deep sem entitlements:"
+            ls -lb "$APP/Contents/MacOS" || true
+            file "$MAIN_EXEC" || true
+            codesign -dvvv "$MAIN_EXEC" 2>&1 || true
+            codesign --verify --strict --verbose=4 "$MAIN_EXEC" || true
+            # --deep assina recursivamente o que o codesign enxerga
+            # na árvore (inclusive nome em outra normalização), mas
+            # sem entitlements/identifier para não vazá-los ao
+            # código aninhado; o topo é reassinalado em seguida.
+            codesign --force --deep --timestamp=none --sign - "$APP"
+            codesign --force --timestamp=none --sign - \
+              --identifier "$BUNDLE_ID" \
+              --entitlements macos/Runner/Release.entitlements "$APP"
+          fi
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvvv "$APP" 2>&1
+      # Falha alto se nome/versão/assinatura/entitlements regredirem,
+      # em vez de publicar .dmg que abre sem rede (sandbox sem
+      # network.client bloqueia a API de produção), com nome interno
+      # acessilia_app ou sem assinatura ad-hoc.
+      - name: Verify macOS app bundle
+        run: |
+          APP_DIR="build/macos/Build/Products/Release"
+          COUNT=$(find "$APP_DIR" -maxdepth 1 -name '*.app' | wc -l | tr -d ' ')
+          if [ "$COUNT" != "1" ]; then
+            echo "Esperado 1 .app em $APP_DIR, achados: $COUNT"
+            ls -la "$APP_DIR"
+            exit 1
+          fi
+          APP=$(find "$APP_DIR" -maxdepth 1 -name '*.app' -print -quit)
+          echo "App: $APP"
+          if [ "$(basename "$APP")" != "Acessília.app" ]; then
+            echo "Nome do bundle inesperado: $(basename "$APP")"
+            exit 1
+          fi
+          PLIST="$APP/Contents/Info.plist"
+          SHORT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          DISPLAY=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$PLIST")
+          echo "Versão: $SHORT ($BUILD), nome: $DISPLAY"
+          [ "$SHORT" = "${{ needs.version.outputs.version_name }}" ] || { echo "CFBundleShortVersionString != version_name"; exit 1; }
+          [ "$BUILD" = "${{ needs.version.outputs.version_code }}" ] || { echo "CFBundleVersion != version_code"; exit 1; }
+          [ "$DISPLAY" = "Acessília" ] || { echo "CFBundleDisplayName != Acessília"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Sem conta Apple Developer, a assinatura esperada é ad-hoc
+          # (passo "Sign macOS app bundle (ad-hoc)" acima): falha se o
+          # .app sair sem assinatura ou com outra identidade.
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          SIGN_INFO=$(codesign -dvvv "$APP" 2>&1)
+          echo "$SIGN_INFO"
+          if ! printf '%s\n' "$SIGN_INFO" | grep -qx 'Signature=adhoc'; then
+            echo "Assinatura não é ad-hoc (esperado Signature=adhoc)"
+            exit 1
+          fi
+          if ! printf '%s\n' "$SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID"; then
+            echo "Identifier do .app != CFBundleIdentifier ($BUNDLE_ID)"
+            exit 1
+          fi
+          # Entitlements de sandbox só no principal/.app: se o
+          # fallback --deep um dia vazar entitlements para framework/
+          # dylib aninhado, falha aqui em vez de publicar.
+          while IFS= read -r -d '' ITEM; do
+            ITEM_ENTITLEMENTS=$(codesign -d --entitlements - "$ITEM" 2>/dev/null || true)
+            case "$ITEM_ENTITLEMENTS" in
+              *com.apple.security.app-sandbox*)
+                echo "Entitlement de sandbox vazou para código aninhado: $ITEM"
+                exit 1 ;;
+            esac
+          done < <(find "$APP/Contents" -depth \
+            \( -name '*.framework' -o -name '*.dylib' \
+               -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
+            -print0)
+          ENTITLEMENTS=$(codesign -d --entitlements - "$APP" 2>/dev/null)
+          echo "$ENTITLEMENTS"
+          case "$ENTITLEMENTS" in *com.apple.security.app-sandbox*) ;; *) echo "Entitlements sem app-sandbox"; exit 1;; esac
+          case "$ENTITLEMENTS" in *com.apple.security.network.client*) ;; *) echo "Entitlements sem network.client: API de produção bloqueada pelo sandbox"; exit 1;; esac
+          case "$ENTITLEMENTS" in *com.apple.security.files.user-selected.read-write*) ;; *) echo "Entitlements sem user-selected: seletor de arquivos quebrado"; exit 1;; esac
+          case "$ENTITLEMENTS" in *com.apple.security.files.downloads.read-write*) ;; *) echo "Entitlements sem downloads: download fora da pasta Downloads real"; exit 1;; esac
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          # Executável interno ASCII (run 52030886550: nome acentuado
+          # em NFC no plist contra NFD no subcomponente do codesign);
+          # .app/display name seguem "Acessília" (conferidos acima).
+          case "$EXEC" in
+            ''|*/*|*[!A-Za-z0-9._-]*)
+              echo "CFBundleExecutable deve ser ASCII simples: '$EXEC'"
+              exit 1 ;;
+          esac
+          # O executável principal é assinado antes do bundle (run
+          # 52019012362 falhou nele unsigned): confere a assinatura
+          # dele também, não só a do .app, e que segue ad-hoc com o
+          # identifier do bundle.
+          MAIN_EXEC="$APP/Contents/MacOS/$EXEC"
+          ls -lb "$APP/Contents/MacOS"
+          file "$MAIN_EXEC"
+          codesign --verify --strict --verbose=2 "$MAIN_EXEC"
+          MAIN_SIGN_INFO=$(codesign -dvvv "$MAIN_EXEC" 2>&1)
+          echo "$MAIN_SIGN_INFO"
+          if ! printf '%s\n' "$MAIN_SIGN_INFO" | grep -qx 'Signature=adhoc'; then
+            echo "Assinatura do executável principal não é ad-hoc (esperado Signature=adhoc)"
+            exit 1
+          fi
+          if ! printf '%s\n' "$MAIN_SIGN_INFO" | grep -Fqx "Identifier=$BUNDLE_ID"; then
+            echo "Identifier do executável principal != CFBundleIdentifier ($BUNDLE_ID)"
+            exit 1
+          fi
+          echo "Arquiteturas: $(lipo -archs "$MAIN_EXEC")"
+      # .dmg com o .app, atalho para /Applications e LEIA-ME em texto
+      # puro (Gatekeeper). hdiutil é nativo do macOS, sem assinatura.
+      - name: Package macOS build as .dmg with version
+        run: |
+          VERSION="${{ needs.version.outputs.full_version }}"
+          DMG="acessilia-macos-v${VERSION}.dmg"
+          APP=$(find "build/macos/Build/Products/Release" -maxdepth 1 -name '*.app' -print -quit)
+          STAGE="$(mktemp -d)/dmg"
+          mkdir -p "$STAGE"
+          # ditto preserva symlinks/assinatura do bundle (cp pode quebrar)
+          ditto "$APP" "$STAGE/Acessília.app"
+          # Cópia também tem de verificar: normalização Unicode de
+          # nome na cópia quebraria o selo sem o build perceber.
+          codesign --verify --deep --strict --verbose=2 "$STAGE/Acessília.app"
+          ln -s /Applications "$STAGE/Applications"
+          cat > "$STAGE/LEIA-ME-MACOS.txt" <<LEIAME
+          Acessília para macOS — versão ${VERSION}
+
+          Instalação:
+          1. Arraste Acessília.app para a pasta Applications (Aplicativos).
+          2. Abra o app pela pasta Aplicativos.
+
+          Primeira abertura (Gatekeeper):
+          Este app ainda não tem assinatura Developer ID nem notarização
+          da Apple, então o macOS bloqueia a primeira abertura dizendo
+          que não foi possível verificar o desenvolvedor. Isso não
+          significa que o app esteja quebrado; significa que ele não
+          passou pelo processo pago de assinatura da Apple.
+          Baixe somente da página oficial de releases do projeto.
+          Para abrir:
+          - Clique com o botão direito (ou Control+clique) em
+            Acessília.app e escolha Abrir; confirme em Abrir.
+          - Se essa opção não aparecer: abra Ajustes do Sistema >
+            Privacidade e Segurança, role até Segurança e clique em
+            Abrir Mesmo Assim; confirme com sua senha.
+          Depois da primeira abertura, o app abre normalmente.
+          LEIAME
+          hdiutil create -volname "Acessília" -srcfolder "$STAGE" \
+            -ov -format UDZO "$DMG"
+          hdiutil verify "$DMG"
+          shasum -a 256 "$DMG"
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: acessilia-macos-v${{ needs.version.outputs.full_version }}
+          path: app/acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg
+          retention-days: 90
+
+  create-release:
+    timeout-minutes: 15
+    name: Create GitHub Release
+    needs: [build-apk, build-windows, build-web, build-linux, build-macos, deploy-tests, version]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-apk-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-windows-v${{ needs.version.outputs.full_version }}
           path: release/
       - name: Download Web artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: acessilia-web-v${{ needs.version.outputs.full_version }}
           path: release/
+      - name: Download Linux artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: acessilia-linux-v${{ needs.version.outputs.full_version }}
+          path: release/
+      - name: Download macOS artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: acessilia-macos-v${{ needs.version.outputs.full_version }}
+          path: release/
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           tag_name: ${{ needs.version.outputs.tag_name }}
           name: "Acessilia v${{ needs.version.outputs.full_version }}"
           draft: false
           prerelease: false
           generate_release_notes: true
+          # Avisos da troca de chave Android (desinstalar 1 vez) e do
+          # pacote macOS (sem Developer ID/notarização); as notas geradas
+          # são acrescentadas depois deste texto.
+          body: |
+            **Android — desinstale 1 vez se vier de versão antiga:** o APK passou a ser assinado com a chave própria fixa do projeto (antes era a chave debug). Se você já tem uma versão anterior à troca de chave instalada, o Android bloqueia a instalação por cima por a assinatura ser diferente: desinstale o app antigo **uma única vez** e instale este APK. Atenção: desinstalar apaga os dados locais do app, então faça backup/exporte o que precisar antes. Quem já está numa versão com a chave nova, e as próximas versões, instalam por cima normalmente, sem desinstalar.
+
+            **macOS:** baixe `acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg`, arraste `Acessília.app` para Aplicativos. Como o app ainda não tem assinatura Developer ID nem notarização da Apple, o Gatekeeper bloqueia a primeira abertura: clique com o botão direito no app e escolha **Abrir**, ou libere em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**. Instruções completas no `LEIA-ME-MACOS.txt` dentro do .dmg. Baixe somente desta página oficial.
           files: |
             release/acessilia-v${{ needs.version.outputs.full_version }}.apk
             release/acessilia-windows-v${{ needs.version.outputs.full_version }}.zip
             release/acessilia-web-v${{ needs.version.outputs.full_version }}.zip
+            release/acessilia-linux-v${{ needs.version.outputs.full_version }}_amd64.deb
+            release/acessilia-macos-v${{ needs.version.outputs.full_version }}.dmg
 
   coverage-report:
+    timeout-minutes: 10
     name: Coverage Report
     needs: [server-tests, app-tests]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Download server coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: server-coverage
           path: server/coverage/
       - name: Download app coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: app-coverage
           path: app/coverage/
@@ -270,7 +1028,7 @@ jobs:
             echo "### App (Flutter)" >> $GITHUB_STEP_SUMMARY
             genhtml app/coverage/lcov.info -o app/coverage/html --quiet 2>/dev/null || true
             if [ -f app/coverage/html/index.html ]; then
-              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' app/coverage/html/index.html | head-1 | grep -oP '\d+\.\d+')
+              COV=$(grep -oP 'lines.*?(\d+\.\d+)%' app/coverage/html/index.html | head -1 | grep -oP '\d+\.\d+')
               echo "- Lines: ${COV}%" >> $GITHUB_STEP_SUMMARY
             fi
           fi

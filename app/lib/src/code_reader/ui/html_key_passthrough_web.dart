@@ -12,6 +12,9 @@ web.Element? _deepActiveElement() {
   return el;
 }
 
+bool htmlPartHasFocus(String attribute) =>
+    _deepActiveElement()?.closest('[$attribute]') != null;
+
 /// O Flutter web ouve as teclas na fase de captura da janela, antes de
 /// qualquer elemento, e chama preventDefault quando um atalho seu trata a
 /// tecla (Tab move o foco do Flutter, setas e Espaço também têm atalhos). Aqui
@@ -25,8 +28,7 @@ void installHtmlKeyPassthrough(String attribute) {
   if (previous == null) return;
   _installed = true;
   manager.keyMessageHandler = (KeyMessage message) {
-    final active = _deepActiveElement();
-    if (active != null && active.closest('[$attribute]') != null) return false;
+    if (htmlPartHasFocus(attribute)) return false;
     return previous(message);
   };
 }

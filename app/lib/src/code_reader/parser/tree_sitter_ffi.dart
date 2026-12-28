@@ -128,7 +128,7 @@ class TreeSitterFfiParser implements SyntaxParser {
 
   DynamicLibrary _open() {
     final candidates = <String>[
-      if (libraryPath != null) libraryPath!,
+      ?libraryPath,
       ?Platform.environment['TREE_SITTER_LIB'],
       defaultLibraryName,
       // Ao rodar `flutter test` ou `flutter run` a partir de app/.

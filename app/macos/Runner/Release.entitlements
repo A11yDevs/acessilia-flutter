@@ -4,5 +4,17 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- API de produção (SDUI_BASE_URL): sem network.client o sandbox
+	     bloqueia toda conexão de saída e o app abre sem dados. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Seletor de arquivos (envio de material do Professor):
+	     ler o arquivo escolhido pela pessoa. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Download de material: gravar na pasta Downloads real,
+	     não só dentro do container do sandbox. -->
+	<key>com.apple.security.files.downloads.read-write</key>
+	<true/>
 </dict>
 </plist>

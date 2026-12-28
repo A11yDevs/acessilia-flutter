@@ -80,6 +80,7 @@ void main() {
     );
     handler = createSduiRouter(
       database: database,
+      webhookToken: 'webhook-secret',
     ).call;
   });
 
@@ -106,7 +107,7 @@ void main() {
     final body =
         jsonDecode(await response.readAsString()) as Map<String, dynamic>;
     expect(body['screenId'], 'home');
-    expect(body['title'], 'Acessilia');
+    expect(body['title'], 'Acessília');
     expect(body['rfwtxt'], contains('Entrar na sua conta'));
   });
 
@@ -144,7 +145,7 @@ void main() {
     expect(body['message'], contains('Obrigado, Ana!'));
   });
 
-  test('GET and POST /api/v1/usuarios/preferencias', () async {
+  test('preferencias anonimas retornam 401 (sem IDOR por userId)', () async {
     final postResponse = await handler(
       Request(
         'POST',
@@ -156,36 +157,28 @@ void main() {
         }),
       ),
     );
-    expect(postResponse.statusCode, 200);
+    expect(postResponse.statusCode, 401);
 
     final getResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/usuarios/preferencias?userId=1')),
     );
-    expect(getResponse.statusCode, 200);
-    final prefs =
-        jsonDecode(await getResponse.readAsString()) as Map<String, dynamic>;
-    expect(prefs['contrastMode'], 'high');
-    expect(prefs['fontSize'], 20);
-    expect(prefs['dyslexiaFont'], isTrue);
+    expect(getResponse.statusCode, 401);
   });
 
   test('GET /api/v1/materials and /tts/chunks', () async {
     // Material is seeded in setUp (id=1)
+    // Lista de materiais não é mais pública: sem auth, 401.
     final listResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/materials')),
     );
-    expect(listResponse.statusCode, 200);
+    expect(listResponse.statusCode, 401);
 
+    // Chunks de TTS tambem nao sao publicos: sem auth, 401
+    // (conteudo do material nao vaza para anonimo).
     final chunksResponse = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/materials/1/tts/chunks')),
     );
-    expect(chunksResponse.statusCode, 200);
-    final body =
-        jsonDecode(await chunksResponse.readAsString()) as Map<String, dynamic>;
-    expect(body['materialId'], 1);
-    // No processed version exists, so chunks will be empty
-    expect(body['totalChunks'], 0);
-    expect(body['voices'], contains('pt_BR-faber-medium'));
+    expect(chunksResponse.statusCode, 401);
   });
 
   test('POST /api/v1/webhooks/bot-acess completes job idempotently', () async {
@@ -196,6 +189,7 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{
           'externalJobId': 'job-demo-1',
           'status': 'COMPLETED',
@@ -208,6 +202,7 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{
           'externalJobId': 'job-demo-1',
           'status': 'COMPLETED',
@@ -316,44 +311,35 @@ void main() {
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/webhooks/bot-acess'),
+        headers: <String, String>{'authorization': 'Bearer webhook-secret'},
         body: jsonEncode(<String, dynamic>{'externalJobId': 1, 'status': true}),
       ),
     );
     expect(wrongWebhookType.statusCode, 400);
   });
 
-  test('TTS chunks validate the material id', () async {
-    final invalid = await handler(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/v1/materials/abc/tts/chunks'),
-      ),
-    );
-    expect(invalid.statusCode, 400);
-
-    final missing = await handler(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/v1/materials/999/tts/chunks'),
-      ),
-    );
-    expect(missing.statusCode, 404);
+  test('TTS chunks sem auth nao valida id nem existencia', () async {
+    // 401 antes de 400/404: anonimo nao descobre se o material existe.
+    for (final id in ['abc', '999']) {
+      final response = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/materials/$id/tts/chunks'),
+        ),
+      );
+      expect(response.statusCode, 401, reason: id);
+    }
   });
 
-  test('SSE stream starts with a CONNECTED event', () async {
+  test('SSE stream requires auth', () async {
     final response = await handler(
       Request('GET', Uri.parse('http://localhost/api/v1/notifications/stream')),
     );
-    expect(response.statusCode, 200);
-    expect(response.headers['content-type'], contains('text/event-stream'));
-    final stream = response.read();
-    final firstLine = await stream.first;
-    expect(utf8.decode(firstLine), contains('CONNECTED'));
+    expect(response.statusCode, 401);
   });
 
-  test('tokens protect preferences, SSE and webhook when configured', () async {
+  test('sem sessao: preferencias e SSE 401; webhook exige o token', () async {
     final secured = createSduiRouter(
-      apiToken: 'api-secret',
       webhookToken: 'webhook-secret',
     ).call;
 
@@ -362,14 +348,15 @@ void main() {
     );
     expect(prefs.statusCode, 401);
 
-    final authorizedPrefs = await secured(
+    // Bearer que não é sessão de usuário não abre preferência alheia.
+    final prefsComBearerAvulso = await secured(
       Request(
         'GET',
         Uri.parse('http://localhost/api/v1/usuarios/preferencias?userId=1'),
         headers: <String, String>{'authorization': 'Bearer api-secret'},
       ),
     );
-    expect(authorizedPrefs.statusCode, 200);
+    expect(prefsComBearerAvulso.statusCode, 401);
 
     final stream = await secured(
       Request('GET', Uri.parse('http://localhost/api/v1/notifications/stream')),

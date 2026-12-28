@@ -91,7 +91,8 @@ class SessionManager {
       return null;
     }
     try {
-      final data = jsonDecode(row['sessionData'] as String) as Map<String, dynamic>;
+      final data =
+          jsonDecode(row['sessionData'] as String) as Map<String, dynamic>;
       return SessionInfo(
         id: id,
         userId: data['userId'] as int,
@@ -109,27 +110,43 @@ class SessionManager {
     _db.execute('DELETE FROM sessions WHERE sessionId = ?', [id]);
   }
 
-  void deleteForUser(int userId) {
-    final rows = _db.select(
-      'SELECT sessionId, sessionData FROM sessions',
-    );
+  /// Revoga todas as sessões de [userId] e devolve quantas caíram.
+  /// Linhas corrompidas também são removidas (não autenticam ninguém).
+  int deleteForUser(int userId) => _deleteForUser(userId);
+
+  /// Revoga as OUTRAS sessões de [userId], mantendo [keepSessionId]:
+  /// é o comportamento da troca de senha self-service — quem acabou
+  /// de provar a senha atual continua dentro, qualquer outra sessão
+  /// (inclusive uma roubada) cai na hora.
+  int deleteForUserExcept(int userId, String keepSessionId) =>
+      _deleteForUser(userId, keepSessionId: keepSessionId);
+
+  int _deleteForUser(int userId, {String? keepSessionId}) {
+    var deleted = 0;
+    final rows = _db.select('SELECT sessionId, sessionData FROM sessions');
     for (final row in rows) {
+      final sessionId = row['sessionId'] as String;
+      if (sessionId == keepSessionId) continue;
+      var remove = false;
       try {
-        final data = jsonDecode(row['sessionData'] as String) as Map<String, dynamic>;
-        if (data['userId'] == userId) {
-          delete(row['sessionId'] as String);
-        }
+        final data =
+            jsonDecode(row['sessionData'] as String) as Map<String, dynamic>;
+        remove = data['userId'] == userId;
       } catch (_) {
-        delete(row['sessionId'] as String);
+        remove = true;
+      }
+      if (remove) {
+        delete(sessionId);
+        deleted++;
       }
     }
+    return deleted;
   }
 
   void cleanupExpired() {
-    _db.execute(
-      'DELETE FROM sessions WHERE expiresAt < ?',
-      [DateTime.now().toUtc().millisecondsSinceEpoch],
-    );
+    _db.execute('DELETE FROM sessions WHERE expiresAt < ?', [
+      DateTime.now().toUtc().millisecondsSinceEpoch,
+    ]);
   }
 
   bool isValidCsrf(SessionInfo session, String? token) {
@@ -140,7 +157,9 @@ class SessionManager {
   }
 
   String cookieHeader(SessionInfo session) {
-    final maxAge = session.expiresAt.difference(DateTime.now().toUtc()).inSeconds;
+    final maxAge = session.expiresAt
+        .difference(DateTime.now().toUtc())
+        .inSeconds;
     final parts = <String>[
       '$cookieName=${session.id}',
       'Path=/',
@@ -153,13 +172,13 @@ class SessionManager {
   }
 
   String clearCookieHeader() => [
-        '$cookieName=',
-        'Path=/',
-        'HttpOnly',
-        'SameSite=Lax',
-        'Max-Age=0',
-        if (secureCookies) 'Secure',
-      ].join('; ');
+    '$cookieName=',
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    if (secureCookies) 'Secure',
+  ].join('; ');
 
   static Map<String, String> parseCookies(String? header) {
     if (header == null || header.isEmpty) {

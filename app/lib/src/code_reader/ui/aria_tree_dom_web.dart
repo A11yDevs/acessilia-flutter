@@ -6,6 +6,7 @@ import 'package:web/web.dart' as web;
 import '../controller/code_reader_controller.dart';
 import '../navigation/tree_navigator.dart';
 import 'html_key_passthrough.dart';
+import 'html_theme_web.dart';
 import 'tree_focus_bridge.dart';
 import 'tree_keymap.dart';
 
@@ -29,14 +30,14 @@ class AriaTreeDom extends StatefulWidget {
 
 class _AriaTreeDomState extends State<AriaTreeDom> {
   static const String _css = '''
-.acr-host{height:100%;overflow:auto;font:15px/1.45 system-ui,sans-serif;box-sizing:border-box;padding:4px}
+.acr-host{height:100%;overflow:auto;line-height:1.45;color:var(--acr-fg);box-sizing:border-box;padding:4px}
 .acr-tree,.acr-tree ul{list-style:none;margin:0;padding:0}
 .acr-row{display:flex;gap:6px;padding:6px 8px;border-left:4px solid transparent;cursor:default}
 .acr-twisty{flex:none;width:1em;text-align:center}
-.acr-tree li[aria-selected=true]>.acr-row{background:#d3e3fd;border-left-color:#0b57d0;font-weight:600}
+.acr-tree li[aria-selected=true]>.acr-row{background:var(--acr-selected-bg);color:var(--acr-selected-fg);border-left-color:var(--acr-focus);font-weight:700}
 .acr-tree li:focus{outline:none}
-.acr-tree li:focus>.acr-row{outline:3px solid #0b57d0;outline-offset:-3px}
-.acr-tree li[data-problem=true]>.acr-row{color:#b3261e}
+.acr-tree li:focus>.acr-row{outline:3px solid var(--acr-selected-fg);outline-offset:-3px}
+.acr-tree li[data-problem=true]:not([aria-selected=true])>.acr-row{color:var(--acr-error)}
 .acr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 ''';
 
@@ -58,6 +59,18 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     c.addListener(_render);
     installHtmlKeyPassthrough();
     widget.bridge.focusTree = _focusCurrent;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Tema, tamanho de texto ou fonte mudaram nas preferências do app.
+    _applyTheme();
+  }
+
+  void _applyTheme() {
+    final host = _host;
+    if (host != null) applyHtmlTheme(host, context, fontSize: c.fontSize);
   }
 
   @override
@@ -181,8 +194,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     final nav = c.navigator;
     if (tree == null || nav == null || !mounted) return;
     final items = nav.visibleItems();
-    // Tamanho da fonte escolhido nas opções (o CSS só dá o padrão).
-    _host?.style.fontSize = '${widget.controller.fontSize}px';
+    _applyTheme();
     final hadFocus = _host?.contains(web.document.activeElement) ?? false;
 
     final structure = items.map((v) => '${v.node.id}|${v.expanded}').join(';');

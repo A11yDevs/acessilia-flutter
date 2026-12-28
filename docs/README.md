@@ -4,16 +4,24 @@ O projeto **Acessilia** utiliza o pacote oficial **[Remote Flutter Widgets (`rfw
 
 ## Índice
 
+- [README da raiz](../README.md) — início rápido, releases, testes
 - [Contrato RFW e Bibliotecas Locais](./api/sdui-contract.md)
 - [Servidor RFW (Dart Shelf API)](./api/server-api.md)
+- [API (OpenAPI gerado)](./api/API_DART.md)
+- [Arquitetura](./architecture/ARCHITECTURE.md)
 - [Cliente Flutter com RFW (`app/`)](./guides/flutter-engine.md)
+- [Roteiro de leitores de tela](./guides/roteiro-leitores-de-tela.md)
+- [Checklist de paridade](./PARIDADE_CHECKLIST.md)
+- [Assinatura release do Android](./ANDROID_RELEASE_SIGNING.md)
+- [Segurança](../SECURITY.md) · [Licença MIT](../LICENSE)
 
 ## Estrutura do Repositório
 
 ```text
 acessilia-flutter/
-├── server/   # Servidor HTTP em Dart Shelf servindo templates .rfwtxt (acessilia_sdui_server)
-├── app/      # Aplicativo Flutter com rfw ^2.0.0 e bibliotecas de acessibilidade (acessilia_app)
+├── server/   # Servidor Dart Shelf: 36 telas .rfwtxt + API (acessilia_sdui_server)
+├── app/      # Cliente Flutter com rfw ^2.0.0 e acessibilidade (acessilia_app)
+├── deploy/   # Auto-deploy com gate de CI, Apache, backup agendado
 └── docs/     # Documentação do projeto
 ```
 
@@ -53,28 +61,30 @@ cd server
 dart pub get
 dart run bin/server.dart
 ```
-O servidor sobe por padrão em `http://0.0.0.0:8081`.
+O servidor sobe por padrão em `http://0.0.0.0:8081` (via Docker
+Compose a porta padrão é `8080`, ver `.env.example`).
 
 ### 2. Executar o aplicativo Flutter
+
+> ⚠️ Sem `--dart-define`, o app aponta para **produção**
+> (`https://www.acessilia3.inf.ufg.br/app`). Para o servidor
+> local, aponte explicitamente:
+
 ```powershell
 cd app
 flutter pub get
-flutter run
-```
-
-Para apontar para outro endereço do servidor:
-```powershell
-flutter run --dart-define=SDUI_BASE_URL=http://192.168.1.100:8081
+flutter run --dart-define=SDUI_BASE_URL=http://localhost:8081
+# Emulador Android: http://10.0.2.2:8081
 ```
 
 ### 3. Produção (acesso externo via Apache)
 
-O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor RFW roda em `127.0.0.1:8081` e o Apache já existente publica o subcaminho `/app/`:
+O firewall libera apenas a porta **80** e ela já pertence ao Apache. O servidor RFW roda em `127.0.0.1:${PORT}` no host (`8080` no Compose padrão) e o Apache já existente publica o subcaminho `/app/`:
 
 ```bash
 cp .env.example .env
-# Ajuste PORT se 8081 estiver em uso; SDUI_ALLOWED_ORIGINS,
-# SDUI_API_TOKEN e SDUI_WEBHOOK_TOKEN reforçam a segurança em produção
+# Ajuste PORT se 8080 estiver em uso; SDUI_ALLOWED_ORIGINS,
+# SDUI_WEBHOOK_TOKEN é obrigatório para o webhook do bot-acess em produção
 docker compose up -d --build
 ```
 
@@ -84,8 +94,12 @@ Gere o app apontando para esse endpoint (sem barra final):
 
 ```powershell
 flutter build apk --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
-flutter build ios --release --dart-define=SDUI_BASE_URL=https://www.acessilia3.inf.ufg.br/app
 ```
+
+Na prática ninguém precisa buildar à mão: push na `main` com CI
+verde publica a release (APK, Windows/Web `.zip`, Linux `.deb`,
+macOS `.dmg` ad-hoc). A pasta `app/ios/` existe, mas não há job
+de release iOS no CI.
 
 Detalhes de deploy contínuo e proxy em [`deploy/README.md`](../deploy/README.md).
 
@@ -93,13 +107,18 @@ Detalhes de deploy contínuo e proxy em [`deploy/README.md`](../deploy/README.md
 ```powershell
 # server
 cd server
+dart analyze --fatal-infos
 dart test
 
 # app
 cd ..\app
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
 ```
+
+O `--no-fatal-infos` do app cobre só os infos de
+`deprecated_member_use` do `material.dart`; qualquer outro info
+é defeito.
 
 ## Credenciais de Demonstração
 

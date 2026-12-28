@@ -5,7 +5,21 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = acessilia_app
+// Nome visível no Finder/Dock/janela, igual ao Android (android:label)
+// e ao iOS (CFBundleDisplayName): Acessília.app, não acessilia_app.app.
+PRODUCT_NAME = Acessília
+
+// Executável principal em ASCII, sem acento: só o .app e o nome de
+// exibição levam "Acessília". Com CFBundleExecutable acentuado, a
+// assinatura ad-hoc do bundle falhava com "Contents/MacOS/Acessília:
+// code object is not signed at all" mesmo depois de assinar o
+// executável (run 52030886550): o caminho que o codesign reporta no
+// subcomponente vem em NFD (i + acento combinante), enquanto
+// PRODUCT_NAME/Info.plist estão em NFC (í composto) — o codesign não
+// reconhecia o arquivo assinado como executável principal do bundle.
+// Nome interno ASCII elimina a divergência NFC/NFD e o identifier
+// derivado do nome do arquivo; Finder/Dock seguem "Acessília".
+EXECUTABLE_NAME = Acessilia
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.acessilia.acessiliaApp

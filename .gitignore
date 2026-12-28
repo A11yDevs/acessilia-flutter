@@ -1,6 +1,13 @@
 # Environment & secrets
 .env
 
+# Android release signing (chave própria via secrets do GitHub;
+# nunca commitar keystore nem key.properties — ver
+# docs/ANDROID_RELEASE_SIGNING.md)
+*.jks
+*.keystore
+key.properties
+
 # Dart / Flutter
 .dart_tool/
 .packages
@@ -21,3 +28,41 @@ server/coverage/
 
 # Deploy scripts (managed locally, not in repo)
 deploy/auto-deploy.sh
+
+# Uploaded material files (runtime, bind-mounted in docker-compose)
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Scratch local de agentes/testes (TMPDIR dentro do workspace)
+.tmp/
+__pycache__/
+
+# Binários e artefatos de release (etapa 14): pacote pronto vai para
+# GitHub Releases, nunca para o HEAD. O CI gera os zips de
+# Windows/Web dentro de app/ e o build local gera o restante;
+# sem isto eles voltam como arquivo novo no próximo `git add`.
+# (Fontes binárias legítimas — ícones .png, fontes .otf — não
+# entram aqui de propósito.)
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+*.exe
+*.msi
+*.apk
+*.aab
+*.deb
+*.dmg
+*.dll
+*.so
+*.dylib
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+server/bin/piper/
+coverage/

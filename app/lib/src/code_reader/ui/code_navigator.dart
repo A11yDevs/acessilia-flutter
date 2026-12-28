@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey, rootBundle;
 
 import '../audio/earcon_player.dart';
 import '../controller/code_reader_controller.dart';
@@ -18,6 +18,7 @@ import '../speech/rule_pack.dart';
 import 'code_editor_pane.dart';
 import 'code_toolbar.dart';
 import 'code_tree.dart';
+import 'html_key_passthrough.dart';
 import 'tree_focus_bridge.dart';
 
 /// Leitor e navegador estrutural de código: árvore WAI-ARIA + editor.
@@ -77,14 +78,40 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   void initState() {
     super.initState();
     _bridge.focusToolbar = _toolbarFocus.requestFocus;
+    HardwareKeyboard.instance.addHandler(_onGlobalKey);
     _start(source: widget.source);
+  }
+
+  /// F6 vai à estrutura e F8 às opções, de qualquer ponto da tela. Ao abrir, o
+  /// foco está no conteúdo da página, fora deste widget, e um atalho preso ao
+  /// foco daqui não ouviria a tecla. Com um diálogo aberto não vale; com o foco
+  /// no HTML (árvore e barra na web) a tecla é tratada lá.
+  bool _onGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted || _controller == null) return false;
+    final VoidCallback? go = switch (event.logicalKey) {
+      LogicalKeyboardKey.f6 => _bridge.focusTree,
+      LogicalKeyboardKey.f8 => _bridge.focusToolbar,
+      _ => null,
+    };
+    if (go == null || htmlPartHasFocus()) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    go();
+    return true;
+  }
+
+  /// Lê um asset sem o cache de `loadString`, que guarda a `Future`: ela fica
+  /// presa à zona de quem pediu primeiro e, nos testes de widget, a segunda
+  /// tela esperava para sempre.
+  static Future<String> _readAsset(String key) async {
+    final data = await rootBundle.load(key);
+    return utf8.decode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
   }
 
   Future<Map<String, CodeLanguage>> _loadLanguages() async {
     if (_languages.isNotEmpty) return _languages;
     final out = <String, CodeLanguage>{};
     for (final id in CodeLanguage.builtInIds) {
-      final json = jsonDecode(await rootBundle.loadString(CodeLanguage.assetPath(id))) as Map<String, dynamic>;
+      final json = jsonDecode(await _readAsset(CodeLanguage.assetPath(id))) as Map<String, dynamic>;
       out[id] = CodeLanguage.fromJson(json);
     }
     return out;
@@ -92,7 +119,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
 
   Future<JsonCstParser?> _sampleFor(String languageId) async {
     try {
-      return JsonCstParser.fromFixture(await rootBundle.loadString(CodeNavigator.sampleAssetFor(languageId)));
+      return JsonCstParser.fromFixture(await _readAsset(CodeNavigator.sampleAssetFor(languageId)));
     } catch (_) {
       return null;
     }
@@ -101,7 +128,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
   Future<RulePack> _loadPack(String languageId) async {
     if (widget.pack != null) return widget.pack!;
     final (common, lang) = RulePack.assetPaths(widget.locale, languageId);
-    return RulePack.parseMerged(await rootBundle.loadString(common), await rootBundle.loadString(lang));
+    return RulePack.parseMerged(await _readAsset(common), await _readAsset(lang));
   }
 
   Future<void> _start({required String source, String? languageId, String? title}) async {
@@ -200,6 +227,7 @@ class _CodeNavigatorState extends State<CodeNavigator> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onGlobalKey);
     _controller?.removeListener(_onChange);
     _controller?.dispose();
     _toolbarFocus.dispose();
@@ -214,79 +242,85 @@ class _CodeNavigatorState extends State<CodeNavigator> {
       return const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando o leitor de código'));
     }
     final theme = Theme.of(context);
+    // Ampliação pedida nas preferências do app (1 = tamanho padrão).
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     // A chave por controlador recria árvore e editor ao trocar de linguagem:
     // os dois guardam o controlador no estado e não o releem sozinhos.
     return KeyedSubtree(
       key: ObjectKey(c),
-      // F6 vai à estrutura e F8 às opções, de qualquer ponto do leitor. O Focus
-      // com autofocus faz os atalhos valerem desde que a tela abre; ele não
-      // entra na ordem do Tab.
-      child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.f6): () => _bridge.focusTree?.call(),
-          const SingleActivator(LogicalKeyboardKey.f8): () => _bridge.focusToolbar?.call(),
-        },
-        child: Focus(
-          autofocus: true,
-          skipTraversal: true,
-          child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          buildPlatformToolbar(
-                controller: c,
-                languages: _languages.values.toList(),
-                language: _language,
-                onLanguage: _switchLanguage,
-                onShortcuts: () => showShortcutsDialog(context),
-                bridge: _bridge,
-              ) ??
-              _Toolbar(
-                controller: c,
-                languages: _languages.values.toList(),
-                language: _language,
-                onLanguage: _switchLanguage,
-                focusNode: _toolbarFocus,
+      child: LayoutBuilder(
+        builder: (context, page) {
+          final wide = page.maxWidth >= 900 * scale;
+          // Janela baixa ou texto muito ampliado: a barra de opções sozinha já
+          // ocuparia a tela. Aí a página rola e os painéis têm altura própria.
+          final compact = page.maxHeight < 560 * scale;
+          final head = <Widget>[
+            buildPlatformToolbar(
+                  controller: c,
+                  languages: _languages.values.toList(),
+                  language: _language,
+                  onLanguage: _switchLanguage,
+                  onShortcuts: () => showShortcutsDialog(context),
+                  bridge: _bridge,
+                ) ??
+                _Toolbar(
+                  controller: c,
+                  languages: _languages.values.toList(),
+                  language: _language,
+                  onLanguage: _switchLanguage,
+                  focusNode: _toolbarFocus,
+                  expanded: page.maxWidth < 600 * scale,
+                ),
+            if (c.status != null)
+              Container(
+                color: theme.colorScheme.tertiaryContainer,
+                padding: const EdgeInsets.all(8),
+                child: Text(c.status!, style: TextStyle(color: theme.colorScheme.onTertiaryContainer)),
               ),
-          if (c.status != null)
-            Container(
-              color: theme.colorScheme.tertiaryContainer,
-              padding: const EdgeInsets.all(8),
-              child: Text(c.status!, style: TextStyle(color: theme.colorScheme.onTertiaryContainer)),
-            ),
-          Expanded(
-            child: LayoutBuilder(builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 900;
-              // No nativo a árvore é Flutter: o tamanho da fonte escala o texto.
-              // Na web ela é HTML e o próprio renderizador aplica o tamanho.
-              final treeView = kIsWeb
-                  ? buildCodeTree(c, _bridge)
-                  : MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(c.fontSize / CodeReaderSettings.defaultFontSize),
-                      ),
-                      child: buildCodeTree(c, _bridge),
-                    );
-              final tree = _Pane(title: 'Estrutura', child: treeView);
-              final editor = _Pane(title: 'Código', child: CodeEditorPane(controller: c, bridge: _bridge));
-              return wide
-                  ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-                      Expanded(flex: 2, child: tree),
-                      const VerticalDivider(width: 1),
-                      Expanded(flex: 3, child: editor),
-                    ])
-                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-                      Expanded(child: tree),
-                      const Divider(height: 1),
-                      Expanded(child: editor),
-                    ]);
-            }),
-          ),
-          _Announcements(controller: c),
-        ],
-          ),
-        ),
+          ];
+          final panes = _panes(context, c, wide: wide, scale: scale);
+          final foot = _Announcements(controller: c);
+          if (compact) {
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[...head, SizedBox(height: (wide ? 320 : 600) * scale, child: panes), foot],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[...head, Expanded(child: panes), foot],
+          );
+        },
       ),
     );
+  }
+
+  Widget _panes(BuildContext context, CodeReaderController c, {required bool wide, required double scale}) {
+    // No nativo a árvore é Flutter: o tamanho escolhido no leitor multiplica a
+    // ampliação do app. Na web ela é HTML e o renderizador aplica os dois.
+    final treeView = kIsWeb
+        ? buildCodeTree(c, _bridge)
+        : MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(scale * c.fontSize / CodeReaderSettings.defaultFontSize),
+            ),
+            child: buildCodeTree(c, _bridge),
+          );
+    final tree = _Pane(title: 'Estrutura', child: treeView);
+    final editor = _Pane(title: 'Código', child: CodeEditorPane(controller: c, bridge: _bridge));
+    return wide
+        ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+            Expanded(flex: 2, child: tree),
+            const VerticalDivider(width: 1),
+            Expanded(flex: 3, child: editor),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+            Expanded(child: tree),
+            const Divider(height: 1),
+            Expanded(child: editor),
+          ]);
   }
 }
 
@@ -301,7 +335,7 @@ class _Pane extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+            child: Semantics(header: true, headingLevel: 2, child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
           ),
           Expanded(child: child),
         ],
@@ -315,6 +349,7 @@ class _Toolbar extends StatelessWidget {
     required this.language,
     required this.onLanguage,
     required this.focusNode,
+    required this.expanded,
   });
   final CodeReaderController controller;
   final List<CodeLanguage> languages;
@@ -323,6 +358,10 @@ class _Toolbar extends StatelessWidget {
 
   /// Foco do primeiro controle da barra (alvo da tecla F8).
   final FocusNode focusNode;
+
+  /// Tela estreita: cada lista ocupa a linha inteira e o texto dela quebra ou
+  /// encolhe, em vez de estourar a largura.
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +377,7 @@ class _Toolbar extends StatelessWidget {
             Semantics(
               label: 'Linguagem do código',
               child: DropdownButton<String>(
+                isExpanded: expanded,
                 focusNode: focusNode,
                 value: language!.id,
                 onChanged: (id) {
@@ -369,13 +409,15 @@ class _Toolbar extends StatelessWidget {
               child: Slider(
                 value: c.volume,
                 divisions: 10,
-                label: '${(c.volume * 100).round()}%',
-                semanticFormatterCallback: (v) => 'Volume dos sons, ${(v * 100).round()}%',
+                // O `label` do Slider é o nome acessível do nó dele.
+                label: 'Volume dos sons: ${(c.volume * 100).round()}%',
+                semanticFormatterCallback: (v) => '${(v * 100).round()}%',
                 onChanged: c.soundsEnabled ? c.setVolume : null,
               ),
             ),
           ]),
           DropdownButton<VerticalMode>(
+            isExpanded: expanded,
             focusNode: (languages.length > 1 && language != null) ? null : focusNode,
             value: c.verticalMode,
             onChanged: (m) {
@@ -389,6 +431,7 @@ class _Toolbar extends StatelessWidget {
           Semantics(
             label: 'Tamanho da fonte',
             child: DropdownButton<double>(
+              isExpanded: expanded,
               value: CodeReaderSettings.fontSizes.contains(c.fontSize) ? c.fontSize : null,
               hint: Text('Fonte: ${c.fontSize.round()}'),
               onChanged: (v) {
@@ -433,7 +476,7 @@ const List<(String, String)> _shortcutKeys = <(String, String)>[
 void showShortcutsDialog(BuildContext context) => showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Atalhos do leitor de código'),
+        title: Semantics(header: true, headingLevel: 2, child: const Text('Atalhos do leitor de código')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
