@@ -11,6 +11,7 @@ class AccessibilityPreferences {
     this.fontSize = 16.0,
     this.dyslexiaFont = false,
     this.readingRuler = false,
+    this.rulerFollowsMouse = true,
     this.contrastMode = 'normal',
     this.preferredDownloadFormat = 'HTML',
     this.keyboardShortcutsEnabled = true,
@@ -30,6 +31,11 @@ class AccessibilityPreferences {
   /// não bloqueia cliques; move por teclado e acompanha o foco).
   final bool readingRuler;
 
+  /// A régua também acompanha o ponteiro do mouse. Desligada, só o
+  /// teclado e o foco a movem. Preferência só local, como a dos atalhos
+  /// (o servidor não tem esse campo no contrato).
+  final bool rulerFollowsMouse;
+
   /// 'normal' ou 'high' (formato persistido no servidor).
   final String contrastMode;
 
@@ -48,6 +54,7 @@ class AccessibilityPreferences {
     double? fontSize,
     bool? dyslexiaFont,
     bool? readingRuler,
+    bool? rulerFollowsMouse,
     String? contrastMode,
     String? preferredDownloadFormat,
     bool? keyboardShortcutsEnabled,
@@ -57,6 +64,7 @@ class AccessibilityPreferences {
       fontSize: (fontSize ?? this.fontSize).clamp(12.0, 28.0),
       dyslexiaFont: dyslexiaFont ?? this.dyslexiaFont,
       readingRuler: readingRuler ?? this.readingRuler,
+      rulerFollowsMouse: rulerFollowsMouse ?? this.rulerFollowsMouse,
       contrastMode: contrastMode ?? this.contrastMode,
       preferredDownloadFormat:
           preferredDownloadFormat ?? this.preferredDownloadFormat,
@@ -72,6 +80,7 @@ class AccessibilityPreferences {
       other.fontSize == fontSize &&
       other.dyslexiaFont == dyslexiaFont &&
       other.readingRuler == readingRuler &&
+      other.rulerFollowsMouse == rulerFollowsMouse &&
       other.contrastMode == contrastMode &&
       other.preferredDownloadFormat == preferredDownloadFormat &&
       other.keyboardShortcutsEnabled == keyboardShortcutsEnabled;
@@ -82,6 +91,7 @@ class AccessibilityPreferences {
         fontSize,
         dyslexiaFont,
         readingRuler,
+        rulerFollowsMouse,
         contrastMode,
         preferredDownloadFormat,
         keyboardShortcutsEnabled,

@@ -208,7 +208,7 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// Alt+Seta esquerda: mesma proteção do F5 para voltar.
   /// Formulário limpo volta direto, mesmo com foco em campo.
   Future<void> _requestBackFromShortcut() async {
-    if (!Navigator.of(context).canPop()) return;
+    if (!Navigator.of(context).canPop() && !_isRootLogin) return;
     if (_focusInEditableText && _formIsDirty) {
       _announce(
         'Voltar ignorado enquanto você está num campo de texto, '
@@ -225,8 +225,49 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// da página, que confirma o descarte se o formulário foi
   /// editado e volta direto se está limpo.
   Future<void> _requestBack() async {
-    if (!mounted || !Navigator.of(context).canPop()) return;
+    if (!mounted) return;
+    if (_isRootLogin) {
+      await _replaceLoginWithHome();
+      return;
+    }
+    if (!Navigator.of(context).canPop()) return;
     await Navigator.of(context).maybePop();
+  }
+
+  /// Login sem nada embaixo: é como ele fica depois de "Sair da conta",
+  /// que descarta a pilha inteira.
+  bool get _isRootLogin =>
+      widget.screenId == 'login' && !Navigator.of(context).canPop();
+
+  /// Voltar no login (botão, Alt+Seta, botão ou gesto do sistema) leva à
+  /// tela inicial mesmo quando ela não está na pilha. Sem isto, depois de
+  /// sair da conta, o botão não fazia nada e o voltar do Android fechava
+  /// o app.
+  Future<void> _replaceLoginWithHome() async {
+    // Já saindo (toque repetido) ou com diálogo aberto: não repete.
+    if (_discardConfirmOpen || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (_formIsDirty) {
+      _discardConfirmOpen = true;
+      final confirmed = await _confirmDiscardEditedForm(
+        'voltar à tela inicial',
+      );
+      _discardConfirmOpen = false;
+      if (!confirmed) return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => RfwScreenPage(
+          screenId: 'home',
+          repository: widget.repository,
+          apiService: widget.apiService,
+          preferences: _preferences,
+          onPreferencesChanged: _applyPreferences,
+        ),
+      ),
+    );
   }
 
   /// PopScope: formulário editado não sai em silêncio por
@@ -234,6 +275,10 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// que não passa pelos botões nem pelos atalhos).
   Future<void> _onPopInvoked(bool didPop) async {
     if (didPop || _allowPop || _discardConfirmOpen) return;
+    if (_isRootLogin) {
+      await _replaceLoginWithHome();
+      return;
+    }
     if (!_formIsDirty) {
       _setState(() => _allowPop = true);
       // O PopScope precisa reconstruir (canPop true) antes do

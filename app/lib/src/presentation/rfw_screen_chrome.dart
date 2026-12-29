@@ -276,6 +276,16 @@ extension _RfwScreenChrome on _RfwScreenPageState {
                           update(prefs.copyWith(readingRuler: value)),
                     ),
                     switchTile(
+                      title: 'Régua segue o mouse',
+                      subtitle:
+                          'Com a régua ligada, ela acompanha o ponteiro. '
+                          'Desligue para mover a régua só pelo teclado e '
+                          'pelo foco.',
+                      value: prefs.rulerFollowsMouse,
+                      onChanged: (value) =>
+                          update(prefs.copyWith(rulerFollowsMouse: value)),
+                    ),
+                    switchTile(
                       title: 'Atalhos de teclado',
                       subtitle:
                           'F5 recarrega, F1 e Alt+H mostram a ajuda, '
