@@ -239,13 +239,22 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   bool get _isRootLogin =>
       widget.screenId == 'login' && !Navigator.of(context).canPop();
 
-  /// O "Voltar" do login leva à tela inicial mesmo quando ela não está na
-  /// pilha. Sem isto o botão não fazia nada depois de sair da conta, e a
-  /// tela inicial só voltava reabrindo o app.
+  /// Voltar no login (botão, Alt+Seta, botão ou gesto do sistema) leva à
+  /// tela inicial mesmo quando ela não está na pilha. Sem isto, depois de
+  /// sair da conta, o botão não fazia nada e o voltar do Android fechava
+  /// o app.
   Future<void> _replaceLoginWithHome() async {
-    if (_formIsDirty &&
-        !await _confirmDiscardEditedForm('voltar à tela inicial')) {
+    // Já saindo (toque repetido) ou com diálogo aberto: não repete.
+    if (_discardConfirmOpen || ModalRoute.of(context)?.isCurrent != true) {
       return;
+    }
+    if (_formIsDirty) {
+      _discardConfirmOpen = true;
+      final confirmed = await _confirmDiscardEditedForm(
+        'voltar à tela inicial',
+      );
+      _discardConfirmOpen = false;
+      if (!confirmed) return;
     }
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
@@ -266,6 +275,10 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// que não passa pelos botões nem pelos atalhos).
   Future<void> _onPopInvoked(bool didPop) async {
     if (didPop || _allowPop || _discardConfirmOpen) return;
+    if (_isRootLogin) {
+      await _replaceLoginWithHome();
+      return;
+    }
     if (!_formIsDirty) {
       _setState(() => _allowPop = true);
       // O PopScope precisa reconstruir (canPop true) antes do
