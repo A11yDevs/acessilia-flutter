@@ -208,7 +208,7 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// Alt+Seta esquerda: mesma proteção do F5 para voltar.
   /// Formulário limpo volta direto, mesmo com foco em campo.
   Future<void> _requestBackFromShortcut() async {
-    if (!Navigator.of(context).canPop()) return;
+    if (!Navigator.of(context).canPop() && !_isRootLogin) return;
     if (_focusInEditableText && _formIsDirty) {
       _announce(
         'Voltar ignorado enquanto você está num campo de texto, '
@@ -225,8 +225,40 @@ extension _RfwScreenShortcuts on _RfwScreenPageState {
   /// da página, que confirma o descarte se o formulário foi
   /// editado e volta direto se está limpo.
   Future<void> _requestBack() async {
-    if (!mounted || !Navigator.of(context).canPop()) return;
+    if (!mounted) return;
+    if (_isRootLogin) {
+      await _replaceLoginWithHome();
+      return;
+    }
+    if (!Navigator.of(context).canPop()) return;
     await Navigator.of(context).maybePop();
+  }
+
+  /// Login sem nada embaixo: é como ele fica depois de "Sair da conta",
+  /// que descarta a pilha inteira.
+  bool get _isRootLogin =>
+      widget.screenId == 'login' && !Navigator.of(context).canPop();
+
+  /// O "Voltar" do login leva à tela inicial mesmo quando ela não está na
+  /// pilha. Sem isto o botão não fazia nada depois de sair da conta, e a
+  /// tela inicial só voltava reabrindo o app.
+  Future<void> _replaceLoginWithHome() async {
+    if (_formIsDirty &&
+        !await _confirmDiscardEditedForm('voltar à tela inicial')) {
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => RfwScreenPage(
+          screenId: 'home',
+          repository: widget.repository,
+          apiService: widget.apiService,
+          preferences: _preferences,
+          onPreferencesChanged: _applyPreferences,
+        ),
+      ),
+    );
   }
 
   /// PopScope: formulário editado não sai em silêncio por
