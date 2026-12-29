@@ -126,6 +126,7 @@ void main() {
         'admin_processing_jobs',
         'admin_backups',
         'admin_system_config',
+        'admin_lbi_report',
       ]),
     );
     expect((dashboard['initialData'] as Map)['adminMenuState'], 'ready');
@@ -201,6 +202,7 @@ void main() {
         'classes',
         'enrollments',
         'reviews',
+        'review_compare',
         'certificates',
         'certificate_detail',
         'accessibility_requests',
@@ -227,6 +229,7 @@ void main() {
         'admin_processing_jobs',
         'admin_backups',
         'admin_system_config',
+        'admin_lbi_report',
       ];
       for (final screenId in screenIds) {
         final payload = ScreenBuilders.buildScreen(screenId)!;
@@ -326,6 +329,7 @@ void main() {
       'classes',
       'enrollments',
       'reviews',
+      'review_compare',
       'certificates',
       'certificate_detail',
       'accessibility_requests',
@@ -348,6 +352,7 @@ void main() {
       'admin_processing_jobs',
       'admin_backups',
       'admin_system_config',
+      'admin_lbi_report',
     ];
     for (final screenId in screenIds) {
       final rfwtxt = ScreenBuilders.buildScreen(screenId)!.rfwtxt;

@@ -25,8 +25,8 @@ import 'support/sdui_test_harness.dart'
 ///    com a largura inteira; as ações de status, que já ficam
 ///    abaixo do tile, continuam alcançáveis sem overflow.
 ///
-/// A guideline de contraste HC nas 39 telas e o reflow 320/200%
-/// rolando nas 39 telas vivem em
+/// A guideline de contraste HC nas 41 telas e o reflow 320/200%
+/// rolando nas 41 telas vivem em
 /// accessibility_guidelines_reflow_test.dart; aqui ficam as
 /// variantes sintéticas que as fixtures não exercitam (heading
 /// selecionado) e a geometria do tile espremido.
