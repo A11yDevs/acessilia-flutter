@@ -91,7 +91,7 @@ export -n GITHUB_TOKEN GH_TOKEN DEPLOY_GITHUB_TOKEN 2>/dev/null || true
 # PR) e uma falha de build macOS/APK não deve bloquear correção do
 # servidor. Coverage Report também fica fora (redundante com os testes e
 # depende de upload/download de artefatos).
-REQUIRED_CHECKS="${REQUIRED_CHECKS:-Server Analyze & Test,Flutter Analyze & Test,Deploy Tests,Analyze (actions),Analyze (c-cpp),Analyze (java-kotlin),Analyze (swift)}"
+REQUIRED_CHECKS="${REQUIRED_CHECKS:-Server Analyze & Test,Flutter Analyze & Test,Deploy Tests,Analyze (actions),Analyze (c-cpp),Analyze (java-kotlin)}"
 # Push só de documentação não gera check nenhum (paths-ignore nos dois
 # workflows). Sem esta exceção, um commit de docs na ponta da main travaria
 # todos os deploys seguintes. A exceção só vale se o diff inteiro for

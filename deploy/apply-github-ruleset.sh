@@ -14,7 +14,7 @@ set -euo pipefail
 # atualizado (PUT); senão, criado (POST).
 #
 # ANTES de aplicar, leia os pré-requisitos no deploy/README.md — em
-# especial: confirmar que os sete contextos (incl. "Deploy Tests", job
+# especial: confirmar que os seis contextos (incl. "Deploy Tests", job
 # da Etapa 10) já reportaram em PRs recentes com esses nomes exatos.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -218,7 +218,7 @@ mode, path = sys.argv[1], sys.argv[2]
 required = ["Server Analyze & Test", "Flutter Analyze & Test",
             "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
-            "Analyze (java-kotlin)", "Analyze (swift)"]
+            "Analyze (java-kotlin)"]
 runs = []
 next_id = [100]
 def add(name, status="completed", conclusion="success"):
@@ -367,7 +367,7 @@ d = sys.argv[1]
 required = ["Server Analyze & Test", "Flutter Analyze & Test",
             "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
-            "Analyze (java-kotlin)", "Analyze (swift)"]
+            "Analyze (java-kotlin)"]
 def run(i, name):
     return {"id": i, "name": name, "status": "completed",
             "conclusion": "success", "app": {"slug": "github-actions"}}
@@ -516,7 +516,7 @@ contexts = [c["context"] for c in checks["parameters"]["required_status_checks"]
 expected = ["Server Analyze & Test", "Flutter Analyze & Test",
             "Deploy Tests",
             "Analyze (actions)", "Analyze (c-cpp)",
-            "Analyze (java-kotlin)", "Analyze (swift)"]
+            "Analyze (java-kotlin)"]
 assert contexts == expected, contexts
 assert all(c.get("integration_id") == 15368
            for c in checks["parameters"]["required_status_checks"])

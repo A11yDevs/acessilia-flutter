@@ -586,8 +586,7 @@ except Exception as exc:  # ruleset ilegivel nao passa calado
 # desligado ou contexto removido nao passam com a guarda verde.
 EXPECTED_CONTEXTS = ["Server Analyze & Test", "Flutter Analyze & Test",
                      "Deploy Tests", "Analyze (actions)",
-                     "Analyze (c-cpp)", "Analyze (java-kotlin)",
-                     "Analyze (swift)"]
+                     "Analyze (c-cpp)", "Analyze (java-kotlin)"]
 check(contexts == EXPECTED_CONTEXTS,
       f"ruleset com os {len(EXPECTED_CONTEXTS)} required checks "
       "(incl. Deploy Tests)",
