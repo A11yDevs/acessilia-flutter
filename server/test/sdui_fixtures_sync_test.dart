@@ -9,7 +9,7 @@ import 'sdui_fixture_data.dart';
 /// telas reais do servidor.
 ///
 /// Os testes de semântica do cliente renderizam essas fixtures via
-/// RemoteWidget (39 telas). Se o servidor mudar uma tela e a fixture
+/// RemoteWidget (41 telas). Se o servidor mudar uma tela e a fixture
 /// não for regenerada, o cliente passaria a testar uma tela que não
 /// existe mais — este teste falha e aponta o comando de regeneração:
 ///
@@ -70,7 +70,7 @@ void main() {
             'lista de fixtures difere das telas do servidor; atualize '
             'sduiFixtureScreenIds em sdui_fixture_data.dart e regenere',
       );
-      expect(sduiFixtureScreenIds, hasLength(39));
+      expect(sduiFixtureScreenIds, hasLength(41));
     });
 
     test('arquivo de fixtures está sincronizado com o servidor', () {

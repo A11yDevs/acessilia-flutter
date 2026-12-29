@@ -2,7 +2,7 @@ name: CI
 
 # Etapa 10 (CI reprodutivel): actions pinadas por SHA de commit (comentario
 # = versao; Dependabot github-actions propoe o bump), Flutter 3.50.4,
-# Dart 3.14.5, Temurin 17.0.21.1, runners fixos (ubuntu-26.04/windows-2025/
+# Dart 3.14.5, Temurin 17.0.21.1+2, runners fixos (ubuntu-26.04/windows-2025/
 # macos-15) e pub get --enforce-lockfile. Versoes sao as que o CI verde
 # de 27/12/2026 ja usava via stable/latest — pin, nao upgrade. Bump de
 # Flutter/Dart/Java e manual e conjunto (app+server+Dockerfile+CodeQL);
@@ -272,7 +272,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17.0.21.1'
+          java-version: '17.0.21.1+2'
           # v6: verify-signature explicito torna falha de assinatura
           # fatal (omitido = so warning); force-download ignora o JDK
           # do tool cache do runner, que nao seria reverificado.
