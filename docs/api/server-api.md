@@ -32,8 +32,8 @@ Respostas de erro são sempre JSON (`{"error": "..."}`), inclusive para exceçõ
 ## Arquivos principais
 
 - `server/bin/server.dart`: entry point (porta, bind, CORS, erros, shutdown).
-- `server/lib/src/routes/sdui_routes.dart`: rotas em `createSduiRouter()`.
-- `server/lib/src/screens/screen_builders.dart`: `RfwScreenPayload` e `ScreenBuilders`.
+- `server/lib/src/routes/sdui_routes.dart`: composição em `createSduiRouter()`; registradores de rota por domínio nos arquivos `part` `sdui_routes_*.dart`, helpers em `sdui_helpers_*.dart`/`sdui_screen_data.dart` e contexto compartilhado em `sdui_context.dart` (etapa 12).
+- `server/lib/src/screens/screen_builders.dart`: `RfwScreenPayload` e dispatch de `ScreenBuilders`; builders por domínio nos arquivos `part` `screen_builders_*.dart` (etapa 12).
 - `server/lib/src/data/database.dart`: SQLite + migrations transacionais com checksum; repositórios em `server/lib/src/data/repositories/`.
 - `server/test/sdui_routes_test.dart`: testes das rotas.
 
