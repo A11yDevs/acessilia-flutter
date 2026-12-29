@@ -113,6 +113,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         fontSize: (prefs.getDouble('fontSize') ?? 16.0).clamp(12.0, 28.0),
         dyslexiaFont: prefs.getBool('dyslexiaFont') ?? false,
         readingRuler: prefs.getBool('readingRuler') ?? false,
+        rulerFollowsMouse: prefs.getBool('rulerFollowsMouse') ?? true,
         contrastMode: prefs.getString('contrastMode') ?? 'normal',
         preferredDownloadFormat:
             prefs.getString('preferredDownloadFormat') ?? 'HTML',
@@ -151,6 +152,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     await prefs.setDouble('fontSize', _preferences.fontSize);
     await prefs.setBool('dyslexiaFont', _preferences.dyslexiaFont);
     await prefs.setBool('readingRuler', _preferences.readingRuler);
+    await prefs.setBool('rulerFollowsMouse', _preferences.rulerFollowsMouse);
     await prefs.setString('contrastMode', _preferences.contrastMode);
     await prefs.setString(
       'preferredDownloadFormat',
@@ -228,6 +230,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
           ),
           child: ReadingRulerOverlay(
             enabled: prefs.readingRuler,
+            followMouse: prefs.rulerFollowsMouse,
             shortcutsEnabled: prefs.keyboardShortcutsEnabled,
             child: child ?? const SizedBox.shrink(),
           ),
@@ -468,8 +471,13 @@ class _PreferenceTextScaler extends TextScaler {
 /// O overlay é [IgnorePointer]: nunca intercepta clique, toque, hover,
 /// roda do mouse nem rolagem — tudo atravessa para o conteúdo embaixo,
 /// inclusive botões de diálogo (a régua envolve o Navigator inteiro).
-/// Quem move a régua é o mouse (só de passar, sem arrastar), o
-/// acompanhamento do foco e os atalhos abaixo. Vale o último usado.
+/// Quem move a régua é o mouse (só de passar, sem arrastar; desligável
+/// em [followMouse]), o acompanhamento do foco e os atalhos abaixo.
+/// Vale o último usado, com duas regras para a faixa não saltar:
+/// - foco mudado por clique não a leva ao centro do elemento clicado;
+/// - depois do teclado, o mouse só a retoma com um movimento de verdade
+///   ([_mouseTakeoverDistance]), não com um tremor nem com o evento que
+///   o navegador manda quando a tela rola sob o ponteiro parado.
 ///
 /// Atalhos (funcionam com o foco em qualquer elemento da tela, via
 /// [Shortcuts]/[Actions] no topo da árvore — sem autofocus competindo):
@@ -482,10 +490,15 @@ class ReadingRulerOverlay extends StatefulWidget {
     required this.enabled,
     required this.child,
     this.shortcutsEnabled = true,
+    this.followMouse = true,
   });
 
   final bool enabled;
   final Widget child;
+
+  /// Desligado, o mouse não interfere em nada: a régua só segue o foco e
+  /// os atalhos.
+  final bool followMouse;
 
   /// Atalhos Alt+R/setas/Home/End desligáveis nas preferências
   /// (WCAG 2.1.4). Desligados, a régua continua seguindo o foco de
@@ -499,10 +512,21 @@ class ReadingRulerOverlay extends StatefulWidget {
 class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   late bool _showRuler = widget.enabled;
 
-  /// O último movimento veio do mouse? Então um clique não pode levar a
-  /// faixa ao centro do elemento clicado: ela fica onde a pessoa lê. A
-  /// próxima tecla devolve o comando ao foco.
-  bool _mouseLeads = false;
+  /// Quanto o ponteiro precisa andar, em pixels lógicos, para tirar a
+  /// régua do teclado.
+  static const double _mouseTakeoverDistance = 12;
+
+  /// A última ação foi do mouse (clique ou movimento)? Então a mudança de
+  /// foco que vier é consequência dela, e não move a régua.
+  bool _lastInputWasMouse = false;
+
+  /// A régua está onde o teclado ou o foco a deixou.
+  bool _keyboardLeads = false;
+
+  Offset? _lastMousePosition;
+
+  /// Onde o ponteiro estava quando o teclado assumiu a régua.
+  Offset? _mouseAnchor;
 
   @override
   void initState() {
@@ -524,18 +548,50 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
     super.dispose();
   }
 
+  static final Set<LogicalKeyboardKey> _modifierKeys = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.altGraph,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+  };
+
+  /// A tecla sozinha não move nada: só diz que o próximo foco é dela.
+  /// Modificador não conta: Alt+Tab, por exemplo, devolve o foco à janela
+  /// sem a pessoa ter navegado no app.
   bool _onKey(KeyEvent event) {
-    _mouseLeads = false;
+    if (event is KeyDownEvent && !_modifierKeys.contains(event.logicalKey)) {
+      _lastInputWasMouse = false;
+    }
     return false;
   }
 
+  void _giveLeadToKeyboard() {
+    _keyboardLeads = true;
+    _mouseAnchor = _lastMousePosition;
+  }
+
   void _followMouse(PointerEvent event) {
-    if (event.kind != PointerDeviceKind.mouse) return;
+    if (!widget.followMouse || event.kind != PointerDeviceKind.mouse) return;
+    if (event is PointerDownEvent) {
+      _lastInputWasMouse = true;
+      return;
+    }
     if (event is! PointerHoverEvent && event is! PointerMoveEvent) return;
+    _lastMousePosition = event.position;
     if (!mounted || !_showRuler) return;
+    if (_keyboardLeads) {
+      final anchor = _mouseAnchor ??= event.position;
+      if ((event.position - anchor).distance < _mouseTakeoverDistance) return;
+      _keyboardLeads = false;
+    }
+    _lastInputWasMouse = true;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || box.size.height <= 0) return;
-    _mouseLeads = true;
     final fraction = (box.globalToLocal(event.position).dy / box.size.height)
         .clamp(0.0, 1.0);
     if (fraction != _rulerFraction) {
@@ -544,11 +600,18 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   }
 
   void _followFocus() {
-    if (!_showRuler || !mounted || _mouseLeads) return;
+    if (!_showRuler || !mounted || _lastInputWasMouse) return;
+    // Escopo não é elemento: é o que sobra quando nada está focado, e
+    // segui-lo jogaria a régua para o meio da tela.
+    if (FocusManager.instance.primaryFocus is FocusScopeNode) return;
+    // Já, e não no próximo quadro: um tremor do mouse nesse intervalo
+    // tomaria a régua de volta.
+    _giveLeadToKeyboard();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_showRuler || _mouseLeads) return;
-      final nodeContext = FocusManager.instance.primaryFocus?.context;
-      final renderObject = nodeContext?.findRenderObject();
+      if (!mounted || !_showRuler || _lastInputWasMouse) return;
+      final node = FocusManager.instance.primaryFocus;
+      if (node is FocusScopeNode) return;
+      final renderObject = node?.context?.findRenderObject();
       if (renderObject is! RenderBox || !renderObject.hasSize) return;
       final view = View.of(context);
       final screenHeight =
@@ -577,11 +640,13 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
     } else if (!widget.enabled) {
       _showRuler = false;
     }
+    if (!widget.followMouse) _lastInputWasMouse = false;
   }
 
   void _toggleRuler() => setState(() => _showRuler = !_showRuler);
 
   void _moveRuler(double deltaFraction) {
+    _giveLeadToKeyboard();
     setState(() {
       _showRuler = true;
       _rulerFraction = (_rulerFraction + deltaFraction).clamp(0.0, 1.0);

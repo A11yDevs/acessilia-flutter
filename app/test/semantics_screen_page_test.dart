@@ -408,6 +408,7 @@ widget root = SemanticHeader(text: "Início", level: 1);
       'Alto contraste',
       'Fonte para dislexia',
       'Régua de leitura',
+      'Régua segue o mouse',
       'Atalhos de teclado',
     ]) {
       final node = _singleAnnouncement(tester, title);
