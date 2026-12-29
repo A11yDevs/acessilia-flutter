@@ -10,6 +10,7 @@ import 'src/data/api_service.dart';
 import 'src/data/notification_stream.dart';
 import 'src/data/rfw_repository.dart';
 import 'src/presentation/accessibility_preferences.dart';
+import 'src/presentation/high_contrast_theme.dart';
 import 'src/presentation/rfw_screen_page.dart';
 
 // Build version: 2026-12-13-windows-build
@@ -266,21 +267,12 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     // o negrito do sistema operacional é aplicado estilo a estilo.
     final textTheme =
         boldText ? _boldenTextTheme(scaledTextTheme) : scaledTextTheme;
-    final ColorScheme colorScheme;
-    if (highContrast && isDark) {
-      colorScheme =
-          ColorScheme.highContrastDark(primary: const Color(0xFF8AB4F8));
-    } else if (highContrast) {
-      colorScheme =
-          ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0));
-    } else {
-      colorScheme = ColorScheme.fromSeed(
-        seedColor: const Color(0xFF0B57D0),
-        brightness: brightness,
-      );
-    }
+    final colorScheme = acessiliaColorScheme(
+      brightness: brightness,
+      highContrast: highContrast,
+    );
 
-    return ThemeData(
+    final theme = ThemeData(
       colorScheme: colorScheme,
       // Material 3 já é o padrão; useMaterial3 é desnecessário.
       textTheme: textTheme,
@@ -357,6 +349,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         closeIconColor: colorScheme.onInverseSurface,
       ),
     );
+    return highContrast ? applyHighContrast(theme) : theme;
   }
 }
 
