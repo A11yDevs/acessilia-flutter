@@ -667,5 +667,44 @@ widget root = Column(children: [
       expect(prefs.getString(ApiService.tokenPrefsKey), isNull);
       expect(prefs.getString('acessilia_user_id'), isNull);
     });
+
+    testWidgets('depois de sair, o Voltar do login leva à tela inicial', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ApiService.tokenPrefsKey: 'token-da-sessao',
+        'acessilia_user_id': '1',
+      });
+      await pumpScreenPage(tester, 'material_detail');
+      await tester.tap(find.byTooltip('Sair da conta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Acesse sua conta'), findsOneWidget);
+
+      await tester.tap(find.text('Voltar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Acesse sua conta'), findsNothing);
+      expect(find.text('Entrar na sua conta'), findsOneWidget);
+      expectSingleH1(tester, 'tela inicial depois de sair');
+    });
+
+    testWidgets('login na raiz com campo preenchido confirma antes de voltar', (
+      WidgetTester tester,
+    ) async {
+      ensureSemantics(tester);
+      await pumpScreenPage(tester, 'login');
+      await tester.enterText(find.byType(EditableText).first, 'a@ufg.br');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Voltar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar alterações?'), findsOneWidget);
+
+      await tester.tap(find.text('Descartar e voltar à tela inicial'));
+      await tester.pumpAndSettle();
+      expect(find.text('Entrar na sua conta'), findsOneWidget);
+      expect(find.text('Acesse sua conta'), findsNothing);
+    });
   });
 }

@@ -150,6 +150,9 @@ widget root = AccessibleSwitchTile(
     await tester.pumpWidget(AcessiliaApp(repository: repository));
     await tester.pumpAndSettle();
 
+    ThemeData darkTheme() =>
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).darkTheme!;
+    final darkBefore = darkTheme();
     final surfaceBefore = tester
         .widget<MaterialApp>(find.byType(MaterialApp))
         .theme!
@@ -165,6 +168,19 @@ widget root = AccessibleSwitchTile(
         .colorScheme
         .surface;
     expect(surfaceAfter, isNot(surfaceBefore));
+
+    // No escuro também mudam fontes e botões, não só o fundo.
+    final darkAfter = darkTheme();
+    expect(darkAfter.colorScheme.surface, Colors.black);
+    expect(darkAfter.textTheme.bodyMedium!.color, Colors.white);
+    expect(
+      darkAfter.textTheme.headlineMedium!.color,
+      isNot(darkBefore.textTheme.headlineMedium!.color),
+    );
+    expect(
+      darkAfter.colorScheme.primary,
+      isNot(darkBefore.colorScheme.primary),
+    );
   });
 
   testWidgets('AcessiliaApp ignores corrupted cache and shows offline home', (
