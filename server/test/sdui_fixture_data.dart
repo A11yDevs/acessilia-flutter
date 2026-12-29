@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 
-/// Gera as fixtures das 39 telas SDUI consumidas pelos testes de
+/// Gera as fixtures das 41 telas SDUI consumidas pelos testes de
 /// semântica do cliente (`app/test/fixtures/sdui_screens.json`).
 ///
 /// As fixtures são GERADAS a partir do servidor de verdade
@@ -27,7 +27,7 @@ import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 /// quando há `switch data.listState`; `errorAnonymous` junto de
 /// `error` (`errorAction: login`: botão "Entrar", sem loop de retry).
 
-/// As 39 telas do switch de [ScreenBuilders.buildScreen]. O teste de
+/// As 41 telas do switch de [ScreenBuilders.buildScreen]. O teste de
 /// sincronia confere esta lista contra o código-fonte, para tela nova
 /// não ficar fora da cobertura de semântica em silêncio.
 const List<String> sduiFixtureScreenIds = <String>[
@@ -45,6 +45,7 @@ const List<String> sduiFixtureScreenIds = <String>[
   'classes',
   'enrollments',
   'reviews',
+  'review_compare',
   'certificates',
   'certificate_detail',
   'accessibility_requests',
@@ -70,6 +71,7 @@ const List<String> sduiFixtureScreenIds = <String>[
   'admin_processing_jobs',
   'admin_backups',
   'admin_system_config',
+  'admin_lbi_report',
 ];
 
 const Map<String, String> _queryParams = <String, String>{
@@ -629,6 +631,10 @@ Map<String, Object> _dataFor(String screenId, String variant) {
         {'screenId': 'admin_users', 'label': 'Usuários'},
         {'screenId': 'admin_audit_logs', 'label': 'Logs de Auditoria'},
         {
+          'screenId': 'admin_lbi_report',
+          'label': 'Relatório de Conformidade LBI',
+        },
+        {
           'screenId': 'admin_processing_jobs',
           'label': 'Processamentos de Materiais',
         },
@@ -689,6 +695,51 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'downloadState': 'ready',
       'listenState': 'ready',
       'statusMessage': '',
+      // Detalhe rico (etapa 13), como richDetailScreenData compõe.
+      'imagesState': 'ready',
+      'imagesNotice': '',
+      'imagesNoticeState': 'none',
+      'imagesEmptyLabel': '',
+      'images': <Map<String, Object>>[
+        {
+          'heading': 'Imagem 1',
+          'description':
+              'Gráfico de barras com as vendas subindo de janeiro '
+              'a junho.',
+          'provenanceLabel':
+              'Origem da descrição da imagem 1: descrição revisada '
+              'por pessoa.',
+        },
+        {
+          'heading': 'Imagem 2',
+          'description':
+              'Diagrama do ciclo da água com setas entre o rio, '
+              'as nuvens e a chuva.',
+          'provenanceLabel':
+              'Origem da descrição da imagem 2: descrição '
+              'automática ainda não revisada.',
+        },
+      ],
+      'formulasState': 'ready',
+      'formulasNotice': '',
+      'formulasNoticeState': 'none',
+      'formulasEmptyLabel': '',
+      'formulas': <Map<String, Object>>[
+        {
+          'heading': 'Fórmula 1',
+          'original': 'f(x) = x² + 2x + 1',
+          'spokenLabel':
+              'Lê-se a fórmula 1: f de x igual a x ao quadrado '
+              'mais 2 vezes x mais 1.',
+        },
+        {
+          'heading': 'Fórmula 2',
+          'original': r'\frac{a+b}{2}',
+          'spokenLabel': 'Lê-se a fórmula 2: a mais b sobre 2.',
+        },
+      ],
+      'compareState': 'ready',
+      'compareLabel': 'Comparar versões deste material',
       'downloadOptions': <Map<String, Object>>[
         {
           'format': 'html',
@@ -790,6 +841,9 @@ Map<String, Object> _dataFor(String screenId, String variant) {
           'statusLabel': 'Aguardando revisão',
           'startLabel': 'Iniciar revisão de Cálculo Diferencial e Integral',
           'startEndpoint': '/api/v1/reviews/iniciar?materialVersionId=61',
+          'materialId': '51',
+          'compareLabel': 'Comparar versões de Cálculo Diferencial e Integral',
+          'compareState': 'ready',
         },
         <String, Object>{
           'id': '52',
@@ -801,6 +855,9 @@ Map<String, Object> _dataFor(String screenId, String variant) {
           'statusLabel': 'Aguardando revisão',
           'startLabel': 'Iniciar revisão de História do Brasil Colonial',
           'startEndpoint': '/api/v1/reviews/iniciar?materialVersionId=62',
+          'materialId': '52',
+          'compareLabel': 'Comparar versões de História do Brasil Colonial',
+          'compareState': 'ready',
         },
       ],
       'activeState': 'ready',
@@ -814,6 +871,10 @@ Map<String, Object> _dataFor(String screenId, String variant) {
           'statusLabel': 'Em revisão',
           'supersededNotice': '',
           'supersededNoticeState': 'none',
+          'materialId': '53',
+          'compareLabel':
+              'Comparar versões de Algoritmos e Estruturas de Dados',
+          'compareState': 'ready',
           'concludeActions': <Map<String, Object>>[
             <String, Object>{
               'label': 'Aprovar Algoritmos e Estruturas de Dados',
@@ -870,6 +931,108 @@ Map<String, Object> _dataFor(String screenId, String variant) {
       'canManageState': 'ready',
       'heading': 'Fila de solicitações de acessibilidade',
       'emptyLabel': 'A fila está vazia no momento.',
+    });
+  }
+  if (screenId == 'review_compare') {
+    // Como reviewCompareScreenData compõe: resumo, metadados e
+    // linhas nomeando versão e número.
+    data.addAll(<String, Object>{
+      'heading': 'Comparar versões de Cálculo Diferencial e Integral',
+      'summaryLabel':
+          'Da versão 1 para a versão 2: 2 linhas adicionadas, '
+          '1 linhas removidas, 40 linhas sem alteração e '
+          '2 itens de metadado mudaram.',
+      'metadataState': 'ready',
+      'metadataEmptyLabel': '',
+      'metadataItems': <Map<String, Object>>[
+        {'label': 'Nome do arquivo: de calculo-v1.html para calculo-v2.html.'},
+        {'label': 'Tamanho do arquivo: de 12,0 KB para 15,5 KB.'},
+      ],
+      'changesState': 'ready',
+      'changesEmptyLabel': '',
+      'changesNotice': '',
+      'changesNoticeState': 'none',
+      'changeItems': <Map<String, Object>>[
+        {
+          'heading': 'Linha adicionada na versão 2, linha 5',
+          'text': 'O limite lateral esquerdo também existe neste ponto.',
+        },
+        {
+          'heading': 'Linha removida da versão 1, linha 3',
+          'text': 'Texto antigo sobre limites que saiu na revisão.',
+        },
+      ],
+      'optionsState': 'ready',
+      'compareOptions': <Map<String, Object>>[
+        {
+          'v1': '1',
+          'v2': '2',
+          'label':
+              'Comparar a versão 1 com a versão 2 (mais recente) '
+              '— comparação atual',
+        },
+      ],
+    });
+  }
+  if (screenId == 'admin_lbi_report') {
+    // Como lbiReportScreenData compõe a partir de lbiReportData.
+    data.addAll(<String, Object>{
+      'heading': 'Conformidade com a Lei Brasileira de Inclusão',
+      'periodLabel':
+          'Instituição: Todas as Instituições. Período: Todo o período.',
+      'metricItems': <Map<String, Object>>[
+        {'label': 'Total de materiais: 120'},
+        {'label': 'Materiais processados pelo Core: 110'},
+        {'label': 'Materiais revisados humanamente: 95'},
+        {'label': 'Materiais aprovados: 90'},
+        {'label': 'Materiais certificados: 80'},
+        {
+          'label':
+              'Taxa de conformidade: 66,7% '
+              '(certificados sobre o total de materiais)',
+        },
+      ],
+      'categoryState': 'ready',
+      'categoryEmptyLabel': '',
+      'categoryItems': <Map<String, Object>>[
+        {
+          'label':
+              'Categoria Apostila: 70 materiais no total, '
+              '65 processados, 60 revisados, 58 aprovados e '
+              '50 certificados; taxa de aprovação de 82,9%.',
+        },
+        {
+          'label':
+              'Categoria Slide: 50 materiais no total, '
+              '45 processados, 35 revisados, 32 aprovados e '
+              '30 certificados; taxa de aprovação de 64,0%.',
+        },
+      ],
+      'checklistItems': <Map<String, Object>>[
+        {
+          'heading': 'Art. 63, §1º',
+          'label':
+              'Conteúdo em formatos acessíveis (HTML, TXT, PDF/UA, '
+              'MP3). Situação: Conforme. Evidência: 4 formatos '
+              'disponíveis.',
+        },
+        {
+          'heading': 'Art. 63, §3º',
+          'label':
+              'Revisão humana de materiais processados por IA. '
+              'Situação: Conforme. Evidência: 95 materiais '
+              'revisados.',
+        },
+        {
+          'heading': 'Art. 68',
+          'label':
+              'QR Code para validação pública de certificados. '
+              'Situação: Pendente. Evidência: Validação em '
+              '/certificados/:hash.',
+        },
+      ],
+      'downloadUrl': '/api/v1/reports/conformidade-lbi.html',
+      'downloadFilename': 'conformidade-lbi.html',
     });
   }
   switch (variant) {

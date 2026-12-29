@@ -226,9 +226,11 @@ server/
 ├── lib/
 │   └── src/
 │       ├── routes/
-│       │   └── sdui_routes.dart    # createSduiRouter() — rotas (OpenAPI gerado)
+│       │   ├── sdui_routes.dart    # createSduiRouter() — composição (OpenAPI gerado)
+│       │   └── sdui_*.dart         # parts por domínio: rotas, helpers, contexto (etapa 12)
 │       ├── screens/
-│       │   └── screen_builders.dart# ScreenBuilders — 36 screens RFW
+│       │   ├── screen_builders.dart# ScreenBuilders — dispatch das 36 screens RFW
+│       │   └── screen_builders_*.dart # parts por domínio (etapa 12)
 │       └── data/
 │           └── database.dart# AcessiliaDatabase — SQLite + migrations
 ├── data/
