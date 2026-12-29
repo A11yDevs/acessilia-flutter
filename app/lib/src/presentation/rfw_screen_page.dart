@@ -307,9 +307,11 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
     // Focus externo só escuta atalhos (canRequestFocus: false).
     // PopScope: voltar do sistema/botões/atalho com formulário
     // editado confirma o descarte; limpo, sai direto (inclusive
-    // gesto de voltar). Ver _onPopInvoked.
+    // gesto de voltar). No login sem nada embaixo o app também assume o
+    // voltar do sistema, que senão fecharia o aplicativo. Ver
+    // _onPopInvoked.
     return PopScope(
-      canPop: _allowPop || !_formIsDirty,
+      canPop: _allowPop || (!_formIsDirty && !_isRootLogin),
       onPopInvokedWithResult: (didPop, result) =>
           unawaited(_onPopInvoked(didPop)),
       child: Focus(

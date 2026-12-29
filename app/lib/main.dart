@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +113,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
         fontSize: (prefs.getDouble('fontSize') ?? 16.0).clamp(12.0, 28.0),
         dyslexiaFont: prefs.getBool('dyslexiaFont') ?? false,
         readingRuler: prefs.getBool('readingRuler') ?? false,
+        rulerFollowsMouse: prefs.getBool('rulerFollowsMouse') ?? true,
         contrastMode: prefs.getString('contrastMode') ?? 'normal',
         preferredDownloadFormat:
             prefs.getString('preferredDownloadFormat') ?? 'HTML',
@@ -150,6 +152,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
     await prefs.setDouble('fontSize', _preferences.fontSize);
     await prefs.setBool('dyslexiaFont', _preferences.dyslexiaFont);
     await prefs.setBool('readingRuler', _preferences.readingRuler);
+    await prefs.setBool('rulerFollowsMouse', _preferences.rulerFollowsMouse);
     await prefs.setString('contrastMode', _preferences.contrastMode);
     await prefs.setString(
       'preferredDownloadFormat',
@@ -227,6 +230,7 @@ class _AcessiliaAppState extends State<AcessiliaApp> {
           ),
           child: ReadingRulerOverlay(
             enabled: prefs.readingRuler,
+            followMouse: prefs.rulerFollowsMouse,
             shortcutsEnabled: prefs.keyboardShortcutsEnabled,
             child: child ?? const SizedBox.shrink(),
           ),
@@ -461,14 +465,19 @@ class _PreferenceTextScaler extends TextScaler {
   int get hashCode => Object.hash(system, factor);
 }
 
-/// Régua de leitura: linha guia horizontal apenas visual, movida por
-/// teclado e acompanhando o foco, sem roubar foco nem criar parada de Tab.
+/// Régua de leitura: faixa horizontal apenas visual que acompanha o mouse
+/// e o foco do teclado, sem roubar foco nem criar parada de Tab.
 ///
 /// O overlay é [IgnorePointer]: nunca intercepta clique, toque, hover,
 /// roda do mouse nem rolagem — tudo atravessa para o conteúdo embaixo,
 /// inclusive botões de diálogo (a régua envolve o Navigator inteiro).
-/// Em troca, a régua não é mais arrastável com mouse/toque; quem a move
-/// é o teclado (atalhos abaixo) e o acompanhamento do foco.
+/// Quem move a régua é o mouse (só de passar, sem arrastar; desligável
+/// em [followMouse]), o acompanhamento do foco e os atalhos abaixo.
+/// Vale o último usado, com duas regras para a faixa não saltar:
+/// - foco mudado por clique não a leva ao centro do elemento clicado;
+/// - depois do teclado, o mouse só a retoma com um movimento de verdade
+///   ([_mouseTakeoverDistance]), não com um tremor nem com o evento que
+///   o navegador manda quando a tela rola sob o ponteiro parado.
 ///
 /// Atalhos (funcionam com o foco em qualquer elemento da tela, via
 /// [Shortcuts]/[Actions] no topo da árvore — sem autofocus competindo):
@@ -481,10 +490,15 @@ class ReadingRulerOverlay extends StatefulWidget {
     required this.enabled,
     required this.child,
     this.shortcutsEnabled = true,
+    this.followMouse = true,
   });
 
   final bool enabled;
   final Widget child;
+
+  /// Desligado, o mouse não interfere em nada: a régua só segue o foco e
+  /// os atalhos.
+  final bool followMouse;
 
   /// Atalhos Alt+R/setas/Home/End desligáveis nas preferências
   /// (WCAG 2.1.4). Desligados, a régua continua seguindo o foco de
@@ -498,9 +512,29 @@ class ReadingRulerOverlay extends StatefulWidget {
 class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   late bool _showRuler = widget.enabled;
 
+  /// Quanto o ponteiro precisa andar, em pixels lógicos, para tirar a
+  /// régua do teclado.
+  static const double _mouseTakeoverDistance = 12;
+
+  /// A última ação foi do mouse (clique ou movimento)? Então a mudança de
+  /// foco que vier é consequência dela, e não move a régua.
+  bool _lastInputWasMouse = false;
+
+  /// A régua está onde o teclado ou o foco a deixou.
+  bool _keyboardLeads = false;
+
+  Offset? _lastMousePosition;
+
+  /// Onde o ponteiro estava quando o teclado assumiu a régua.
+  Offset? _mouseAnchor;
+
   @override
   void initState() {
     super.initState();
+    // Rota global: ouve o mouse sem entrar no hit test, então o
+    // conteúdo continua recebendo tudo.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_followMouse);
+    HardwareKeyboard.instance.addHandler(_onKey);
     // A régua acompanha o foco de teclado: a faixa de leitura vai para o
     // elemento focado, em vez de cobrir/escurecer onde o foco está.
     FocusManager.instance.addListener(_followFocus);
@@ -509,15 +543,75 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_followFocus);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_followMouse);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
 
+  static final Set<LogicalKeyboardKey> _modifierKeys = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.altGraph,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+  };
+
+  /// A tecla sozinha não move nada: só diz que o próximo foco é dela.
+  /// Modificador não conta: Alt+Tab, por exemplo, devolve o foco à janela
+  /// sem a pessoa ter navegado no app.
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent && !_modifierKeys.contains(event.logicalKey)) {
+      _lastInputWasMouse = false;
+    }
+    return false;
+  }
+
+  void _giveLeadToKeyboard() {
+    _keyboardLeads = true;
+    _mouseAnchor = _lastMousePosition;
+  }
+
+  void _followMouse(PointerEvent event) {
+    if (!widget.followMouse || event.kind != PointerDeviceKind.mouse) return;
+    if (event is PointerDownEvent) {
+      _lastInputWasMouse = true;
+      return;
+    }
+    if (event is! PointerHoverEvent && event is! PointerMoveEvent) return;
+    _lastMousePosition = event.position;
+    if (!mounted || !_showRuler) return;
+    if (_keyboardLeads) {
+      final anchor = _mouseAnchor ??= event.position;
+      if ((event.position - anchor).distance < _mouseTakeoverDistance) return;
+      _keyboardLeads = false;
+    }
+    _lastInputWasMouse = true;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.height <= 0) return;
+    final fraction = (box.globalToLocal(event.position).dy / box.size.height)
+        .clamp(0.0, 1.0);
+    if (fraction != _rulerFraction) {
+      setState(() => _rulerFraction = fraction);
+    }
+  }
+
   void _followFocus() {
-    if (!_showRuler || !mounted) return;
+    if (!_showRuler || !mounted || _lastInputWasMouse) return;
+    // Escopo não é elemento: é o que sobra quando nada está focado, e
+    // segui-lo jogaria a régua para o meio da tela.
+    if (FocusManager.instance.primaryFocus is FocusScopeNode) return;
+    // Já, e não no próximo quadro: um tremor do mouse nesse intervalo
+    // tomaria a régua de volta.
+    _giveLeadToKeyboard();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_showRuler) return;
-      final nodeContext = FocusManager.instance.primaryFocus?.context;
-      final renderObject = nodeContext?.findRenderObject();
+      if (!mounted || !_showRuler || _lastInputWasMouse) return;
+      final node = FocusManager.instance.primaryFocus;
+      if (node is FocusScopeNode) return;
+      final renderObject = node?.context?.findRenderObject();
       if (renderObject is! RenderBox || !renderObject.hasSize) return;
       final view = View.of(context);
       final screenHeight =
@@ -546,11 +640,13 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
     } else if (!widget.enabled) {
       _showRuler = false;
     }
+    if (!widget.followMouse) _lastInputWasMouse = false;
   }
 
   void _toggleRuler() => setState(() => _showRuler = !_showRuler);
 
   void _moveRuler(double deltaFraction) {
+    _giveLeadToKeyboard();
     setState(() {
       _showRuler = true;
       _rulerFraction = (_rulerFraction + deltaFraction).clamp(0.0, 1.0);
@@ -624,8 +720,8 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
                 // ponteiro (clique, toque, arrastar, roda do mouse) é
                 // interceptado — tudo chega ao conteúdo embaixo, sem
                 // disputar a arena de gestos nem bloquear rolagem ou
-                // botões de diálogo. Mover a régua é papel do teclado
-                // (atalhos) e do acompanhamento do foco.
+                // botões de diálogo. O mouse é ouvido por uma rota
+                // global (_followMouse), fora do hit test.
                 return IgnorePointer(
                   key: const ValueKey<String>('reading-ruler-overlay'),
                   child: ExcludeSemantics(
@@ -633,6 +729,7 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
                       painter: _ReadingRulerPainter(
                         rulerY: _rulerFraction * height,
                         color: Theme.of(context).colorScheme.primary,
+                        bandHeight: MediaQuery.textScalerOf(context).scale(44),
                       ),
                       child: const SizedBox.expand(),
                     ),
@@ -656,18 +753,26 @@ class _MoveReadingRulerIntent extends Intent {
 }
 
 class _ReadingRulerPainter extends CustomPainter {
-  _ReadingRulerPainter({required this.rulerY, required this.color});
+  _ReadingRulerPainter({
+    required this.rulerY,
+    required this.color,
+    required this.bandHeight,
+  });
 
   final double rulerY;
   final Color color;
+
+  /// Altura da faixa: cresce com o tamanho do texto, para as bordas não
+  /// passarem por cima da linha que está sendo lida.
+  final double bandHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Sem escurecer o resto da tela: escurecer cobre o indicador de foco
     // quando ele está fora da faixa (WCAG 2.4.11, foco não obscurecido).
-    // A faixa é só um realce translúcido + linhas guia fortes; o conteúdo
-    // fora dela continua com contraste total.
-    const bandHeight = 44.0;
+    // A faixa é só um realce translúcido entre duas linhas guia; o
+    // conteúdo fora dela continua com contraste total. Nada é desenhado no
+    // meio: uma linha ali risca o texto que a régua ajuda a ler.
     final bandTop = (rulerY - bandHeight / 2).clamp(0.0, size.height);
     final bandBottom = (rulerY + bandHeight / 2).clamp(0.0, size.height);
     final bandPaint = Paint()
@@ -682,12 +787,7 @@ class _ReadingRulerPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(0, rulerY), Offset(size.width, rulerY), linePaint);
-    canvas.drawLine(
-      Offset(0, bandTop),
-      Offset(size.width, bandTop),
-      linePaint..strokeWidth = 1.5,
-    );
+    canvas.drawLine(Offset(0, bandTop), Offset(size.width, bandTop), linePaint);
     canvas.drawLine(
       Offset(0, bandBottom),
       Offset(size.width, bandBottom),
@@ -697,6 +797,8 @@ class _ReadingRulerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ReadingRulerPainter oldDelegate) {
-    return oldDelegate.rulerY != rulerY || oldDelegate.color != color;
+    return oldDelegate.rulerY != rulerY ||
+        oldDelegate.color != color ||
+        oldDelegate.bandHeight != bandHeight;
   }
 }
