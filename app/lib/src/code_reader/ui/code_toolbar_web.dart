@@ -9,7 +9,9 @@ import '../navigation/tree_navigator.dart';
 import '../semantic/code_language.dart';
 import '../settings/code_reader_settings.dart';
 import 'html_key_passthrough.dart';
+import 'html_route_guard_web.dart';
 import 'html_theme_web.dart';
+import 'shortcuts_dialog_web.dart';
 import 'tree_focus_bridge.dart';
 
 Widget? buildPlatformToolbar({
@@ -17,7 +19,6 @@ Widget? buildPlatformToolbar({
   required List<CodeLanguage> languages,
   required CodeLanguage? language,
   required ValueChanged<String> onLanguage,
-  required VoidCallback onShortcuts,
   required TreeFocusBridge bridge,
 }) =>
     DomToolbar(
@@ -25,7 +26,6 @@ Widget? buildPlatformToolbar({
       languages: languages,
       language: language,
       onLanguage: onLanguage,
-      onShortcuts: onShortcuts,
       bridge: bridge,
     );
 
@@ -39,7 +39,6 @@ class DomToolbar extends StatefulWidget {
     required this.languages,
     required this.language,
     required this.onLanguage,
-    required this.onShortcuts,
     required this.bridge,
   });
 
@@ -47,7 +46,6 @@ class DomToolbar extends StatefulWidget {
   final List<CodeLanguage> languages;
   final CodeLanguage? language;
   final ValueChanged<String> onLanguage;
-  final VoidCallback onShortcuts;
   final TreeFocusBridge bridge;
 
   @override
@@ -75,6 +73,7 @@ class _DomToolbarState extends State<DomToolbar> {
   web.HTMLSelectElement? _font;
   web.HTMLSpanElement? _parser;
   web.HTMLDivElement? _host;
+  final HtmlRouteGuard _guard = HtmlRouteGuard();
   web.ResizeObserver? _observer;
   double _height = 60;
 
@@ -98,6 +97,7 @@ class _DomToolbarState extends State<DomToolbar> {
     super.didChangeDependencies();
     // Tema, tamanho de texto ou fonte mudaram nas preferências do app.
     _applyTheme();
+    _guard.active = ModalRoute.isCurrentOf(context) ?? true;
   }
 
   void _applyTheme() {
@@ -108,6 +108,7 @@ class _DomToolbarState extends State<DomToolbar> {
   @override
   void dispose() {
     _observer?.disconnect();
+    _guard.detach();
     c.removeListener(_sync);
     super.dispose();
   }
@@ -262,7 +263,7 @@ class _DomToolbarState extends State<DomToolbar> {
       ..type = 'button'
       ..setAttribute('aria-haspopup', 'dialog')
       ..textContent = 'Atalhos de teclado';
-    shortcuts.addEventListener('click', ((web.Event _) => widget.onShortcuts()).toJS);
+    shortcuts.addEventListener('click', ((web.Event _) => showHtmlShortcutsDialog(host)).toJS);
     bar.append(shortcuts);
 
     // Tab, setas e Espaço ficam com o navegador (ver installHtmlKeyPassthrough).
@@ -272,6 +273,7 @@ class _DomToolbarState extends State<DomToolbar> {
       ..append(style)
       ..append(bar);
     _host = host;
+    _guard.attach(host);
     _applyTheme();
     _sync();
 

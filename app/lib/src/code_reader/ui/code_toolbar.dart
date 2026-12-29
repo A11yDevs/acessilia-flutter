@@ -16,7 +16,6 @@ Widget? buildPlatformToolbar({
   required List<CodeLanguage> languages,
   required CodeLanguage? language,
   required ValueChanged<String> onLanguage,
-  required VoidCallback onShortcuts,
   required TreeFocusBridge bridge,
 }) =>
     impl.buildPlatformToolbar(
@@ -24,6 +23,5 @@ Widget? buildPlatformToolbar({
       languages: languages,
       language: language,
       onLanguage: onLanguage,
-      onShortcuts: onShortcuts,
       bridge: bridge,
     );

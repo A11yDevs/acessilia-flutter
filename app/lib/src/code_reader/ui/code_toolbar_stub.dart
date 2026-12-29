@@ -10,7 +10,6 @@ Widget? buildPlatformToolbar({
   required List<CodeLanguage> languages,
   required CodeLanguage? language,
   required ValueChanged<String> onLanguage,
-  required VoidCallback onShortcuts,
   required TreeFocusBridge bridge,
 }) =>
     null;

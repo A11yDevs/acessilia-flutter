@@ -6,6 +6,7 @@ import 'package:web/web.dart' as web;
 import '../controller/code_reader_controller.dart';
 import '../navigation/tree_navigator.dart';
 import 'html_key_passthrough.dart';
+import 'html_route_guard_web.dart';
 import 'html_theme_web.dart';
 import 'tree_focus_bridge.dart';
 import 'tree_keymap.dart';
@@ -42,6 +43,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
 ''';
 
   web.HTMLDivElement? _host;
+  final HtmlRouteGuard _guard = HtmlRouteGuard();
   web.HTMLUListElement? _tree;
   web.HTMLDivElement? _live;
   final Map<String, web.HTMLLIElement> _liById = <String, web.HTMLLIElement>{};
@@ -66,6 +68,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     super.didChangeDependencies();
     // Tema, tamanho de texto ou fonte mudaram nas preferências do app.
     _applyTheme();
+    _guard.active = ModalRoute.isCurrentOf(context) ?? true;
   }
 
   void _applyTheme() {
@@ -76,6 +79,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
   @override
   void dispose() {
     c.removeListener(_render);
+    _guard.detach();
     super.dispose();
   }
 
@@ -110,6 +114,7 @@ class _AriaTreeDomState extends State<AriaTreeDom> {
     tree.addEventListener('click', _onClick.toJS);
     tree.addEventListener('focusin', _onFocusIn.toJS);
     _host = host;
+    _guard.attach(host);
     _tree = tree;
     _live = live;
     _render();

@@ -19,6 +19,7 @@ import 'code_editor_pane.dart';
 import 'code_toolbar.dart';
 import 'code_tree.dart';
 import 'html_key_passthrough.dart';
+import 'shortcuts_list.dart';
 import 'tree_focus_bridge.dart';
 
 /// Leitor e navegador estrutural de código: árvore WAI-ARIA + editor.
@@ -260,7 +261,6 @@ class _CodeNavigatorState extends State<CodeNavigator> {
                   languages: _languages.values.toList(),
                   language: _language,
                   onLanguage: _switchLanguage,
-                  onShortcuts: () => showShortcutsDialog(context),
                   bridge: _bridge,
                 ) ??
                 _Toolbar(
@@ -455,36 +455,20 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-const List<(String, String)> _shortcutKeys = <(String, String)>[
-  ('Seta para baixo / para cima', 'Próximo / anterior item visível, mesmo de outro bloco'),
-  ('] / [', 'Próximo / anterior item no mesmo nível'),
-  ('O', 'Onde estou: caminho do item atual'),
-  ('Seta para a direita', 'Expandir e entrar no bloco'),
-  ('Seta para a esquerda', 'Recolher ou voltar ao pai'),
-  ('Home / End', 'Primeiro / último item da árvore'),
-  ('Enter', 'Selecionar o trecho no editor'),
-  ('Espaço', 'Detalhe do nó'),
-  ('L', 'Alternar Estrutural / Literal no nó'),
-  ('T, D, R', 'Tipo, declaração, referências'),
-  ('V', 'Ver a última versão sem erros'),
-  ('*', 'Expandir todos os irmãos'),
-  ('F6', 'Ir para a estrutura (da estrutura, vai ao editor)'),
-  ('F8', 'Ir para as opções: linguagem, modo de leitura, sons'),
-];
-
-/// Janela com os atalhos do leitor (botão "Atalhos" da barra).
+/// Janela com os atalhos do leitor no nativo (botão "Atalhos" da barra). Na web
+/// a barra é HTML e abre a sua própria (`shortcuts_dialog_web.dart`).
 void showShortcutsDialog(BuildContext context) => showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Semantics(header: true, headingLevel: 2, child: const Text('Atalhos do leitor de código')),
+        title: Semantics(header: true, headingLevel: 2, child: const Text(shortcutsTitle)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              for (final (k, d) in _shortcutKeys) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('$k: $d')),
+              for (final (k, d) in shortcutKeys) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('$k: $d')),
               const SizedBox(height: 8),
-              const Text('VoiceOver no macOS: desligue a Navegação Rápida para as setas chegarem à árvore.'),
+              const Text(shortcutsNote),
             ],
           ),
         ),
