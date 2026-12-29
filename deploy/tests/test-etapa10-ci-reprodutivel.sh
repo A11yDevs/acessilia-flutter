@@ -12,7 +12,7 @@
 #  1. setup sem versao num job (remover flutter-version/sdk/java-version
 #     de um passo passava: a versao unica vinha dos outros jobs) — agora
 #     cada passo setup-* tem de declarar a versao, no formato exato
-#     (Flutter/Dart x.y.z, Java x.y.z.w, ex. Temurin 17.0.21.1), e a
+#     (Flutter/Dart x.y.z, Java x.y.z.w+build, ex. Temurin 17.0.21.1+2 — sem o +build o setup-java normaliza p/ 17.0.21+1, que nao existe no Adoptium), e a
 #     contagem de passos casa com a de versoes declaradas;
 #  2. versao divergente com aspas duplas/sem aspas era ignorada pela
 #     extracao so-entre-aspas-simples — agora todo valor e lido e
@@ -395,7 +395,7 @@ for wf in workflows:
 # --- Versoes: formato exato, unicas, declaradas em cada setup ------
 VERSION_FORMATS = {
     "flutter-version": r"\d+\.\d+\.\d+",
-    "java-version": r"\d+\.\d+\.\d+\.\d+",  # Temurin exato, ex. 17.0.21.1
+    "java-version": r"\d+\.\d+\.\d+\.\d+\+\d+",  # Temurin exato c/ build, ex. 17.0.21.1+2
 }
 declared = {k: [] for k in VERSION_FORMATS}
 for wf in workflows:

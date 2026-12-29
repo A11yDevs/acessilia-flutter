@@ -29,7 +29,7 @@ import 'support/sdui_test_harness.dart';
 ///   em todas as telas (ready, errorAnonymous, empty e listEmpty) e
 ///   nos diálogos — a viewport alta 1200x5000 do harness mascara corte;
 /// - reflow ETAPA E: 320x568 com texto a 200% rolando até o fim nas
-///   39 telas (ready), e o status/trailing de accessibility_requests
+///   41 telas (ready), e o status/trailing de accessibility_requests
 ///   sem espremer o título do item;
 /// - cliente: título da AppBar sem ellipsis a 200%, diálogo de
 ///   preferências devolvendo o foco ao botão que abriu, preferências
@@ -185,7 +185,7 @@ void main() {
       });
     }
 
-    // ETAPA E: escuro e alto contraste nas 39 telas, não só nas
+    // ETAPA E: escuro e alto contraste nas 41 telas, não só nas
     // principais — item selecionado/status fora das principais
     // (accessibility_requests) reprovava sem ninguém medir.
     for (final screen in screens) {

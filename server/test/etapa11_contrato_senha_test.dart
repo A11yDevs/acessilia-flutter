@@ -33,8 +33,22 @@ void main() {
       spec = jsonDecode(
         File('lib/src/data/openapi.json').readAsStringSync(),
       ) as Map<String, dynamic>;
-      final source =
-          File('lib/src/routes/sdui_routes.dart').readAsStringSync();
+      // Etapa 12: as rotas vivem nos arquivos part da biblioteca
+      // sdui_routes.dart (um registrador por domínio); a enumeração
+      // lê a biblioteca inteira, na ordem dos `part`, não só o
+      // arquivo principal.
+      final mainSource = File(
+        'lib/src/routes/sdui_routes.dart',
+      ).readAsStringSync();
+      final partNames = RegExp(
+        r"^part '([^']+)';",
+        multiLine: true,
+      ).allMatches(mainSource).map((m) => m.group(1)!);
+      final source = <String>[
+        mainSource,
+        for (final name in partNames)
+          File('lib/src/routes/$name').readAsStringSync(),
+      ].join('\n');
       routeOps = <String>{};
       for (final match in RegExp(
         r"router\.(get|post|put|patch|delete)\(\s*'([^']+)'",
