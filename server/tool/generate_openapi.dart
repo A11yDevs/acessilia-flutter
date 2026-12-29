@@ -1,5 +1,6 @@
-/// Regenera `lib/src/data/openapi.json` a partir das rotas REAIS de
-/// `lib/src/routes/sdui_routes.dart` (etapa 11 — contrato).
+/// Regenera `lib/src/data/openapi.json` a partir das rotas REAIS da
+/// biblioteca `lib/src/routes/sdui_routes.dart` e seus arquivos part
+/// por domínio (etapa 11 — contrato; etapa 12 — quebra do monolito).
 ///
 /// Uso (a partir de `server/`):
 ///   dart tool/generate_openapi.dart          # grava o arquivo
@@ -25,7 +26,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-const _routesPath = 'lib/src/routes/sdui_routes.dart';
+const _routesDir = 'lib/src/routes';
 const _specPath = 'lib/src/data/openapi.json';
 
 /// Rotas sem sessão (públicas de verdade no handler).
@@ -620,7 +621,18 @@ Map<String, Map<String, dynamic>> _overrides() => {
 
 void main(List<String> args) {
   final checkOnly = args.contains('--check');
-  final source = File(_routesPath).readAsStringSync();
+  // Etapa 12: concatena a biblioteca inteira na ordem dos `part`
+  // declarados em sdui_routes.dart (a ordem original do monolito),
+  // para enumerar todas as rotas com os mesmos trechos de handler.
+  final mainSource = File('$_routesDir/sdui_routes.dart').readAsStringSync();
+  final partNames = RegExp(
+    r"^part '([^']+)';",
+    multiLine: true,
+  ).allMatches(mainSource).map((m) => m.group(1)!);
+  final source = <String>[
+    mainSource,
+    for (final name in partNames) File('$_routesDir/$name').readAsStringSync(),
+  ].join('\n');
   final routes = _enumerateRoutes(source);
   final existing = jsonDecode(File(_specPath).readAsStringSync())
       as Map<String, dynamic>;
@@ -713,7 +725,7 @@ void main(List<String> args) {
         'additionalProperties': true,
         'description':
             'Objeto devolvido pela rota; campos conforme o '
-            'handler em sdui_routes.dart.',
+            'handler nas rotas SDUI.',
       },
     );
   }

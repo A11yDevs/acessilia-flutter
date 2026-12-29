@@ -50,8 +50,20 @@ void main() {
     // shelf_router mantém a PRIMEIRA rota registrada; a segunda vira
     // código morto. As 24 duplicidades de 25/12/2026 foram removidas
     // (ver docs/PARIDADE_CHECKLIST.md); este teste impede regressão.
-    final source =
+    // Etapa 12: rotas nos arquivos part da biblioteca sdui_routes
+    // (um registrador por domínio); lê a biblioteca inteira, na
+    // ordem dos `part`, senão o teste ficaria vácuo.
+    final mainSource =
         File('lib/src/routes/sdui_routes.dart').readAsStringSync();
+    final partNames = RegExp(
+      r"^part '([^']+)';",
+      multiLine: true,
+    ).allMatches(mainSource).map((m) => m.group(1)!);
+    final source = <String>[
+      mainSource,
+      for (final name in partNames)
+        File('lib/src/routes/$name').readAsStringSync(),
+    ].join('\n');
     final pattern = RegExp(r"router\.(get|post|put|delete|patch)\('([^']+)'");
     final counts = <String, int>{};
     for (final match in pattern.allMatches(source)) {
