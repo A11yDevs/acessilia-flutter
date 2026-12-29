@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:acessilia_app/main.dart';
 import 'package:acessilia_app/src/data/rfw_repository.dart';
+import 'package:acessilia_app/src/presentation/high_contrast_theme.dart';
 import 'package:acessilia_app/src/presentation/rfw_screen_page.dart';
 import 'package:acessilia_app/src/rfw/acessilia_local_widgets.dart';
 import 'package:flutter/material.dart';
@@ -172,19 +173,11 @@ ThemeData acessiliaTestTheme({
   bool highContrast = false,
   TargetPlatform platform = TargetPlatform.android,
 }) {
-  final isDark = brightness == Brightness.dark;
-  final ColorScheme scheme;
-  if (highContrast && isDark) {
-    scheme = ColorScheme.highContrastDark(primary: const Color(0xFF8AB4F8));
-  } else if (highContrast) {
-    scheme = ColorScheme.highContrastLight(primary: const Color(0xFF0B57D0));
-  } else {
-    scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0B57D0),
-      brightness: brightness,
-    );
-  }
-  return ThemeData(
+  final scheme = acessiliaColorScheme(
+    brightness: brightness,
+    highContrast: highContrast,
+  );
+  final theme = ThemeData(
     platform: platform,
     colorScheme: scheme,
     useMaterial3: true,
@@ -208,6 +201,7 @@ ThemeData acessiliaTestTheme({
       closeIconColor: scheme.onInverseSurface,
     ),
   );
+  return highContrast ? applyHighContrast(theme) : theme;
 }
 
 /// Repositório que serve as fixtures como o servidor serviria
