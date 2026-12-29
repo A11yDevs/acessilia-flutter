@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -468,14 +469,14 @@ class _PreferenceTextScaler extends TextScaler {
   int get hashCode => Object.hash(system, factor);
 }
 
-/// Régua de leitura: linha guia horizontal apenas visual, movida por
-/// teclado e acompanhando o foco, sem roubar foco nem criar parada de Tab.
+/// Régua de leitura: faixa horizontal apenas visual que acompanha o mouse
+/// e o foco do teclado, sem roubar foco nem criar parada de Tab.
 ///
 /// O overlay é [IgnorePointer]: nunca intercepta clique, toque, hover,
 /// roda do mouse nem rolagem — tudo atravessa para o conteúdo embaixo,
 /// inclusive botões de diálogo (a régua envolve o Navigator inteiro).
-/// Em troca, a régua não é mais arrastável com mouse/toque; quem a move
-/// é o teclado (atalhos abaixo) e o acompanhamento do foco.
+/// Quem move a régua é o mouse (só de passar, sem arrastar), o
+/// acompanhamento do foco e os atalhos abaixo. Vale o último usado.
 ///
 /// Atalhos (funcionam com o foco em qualquer elemento da tela, via
 /// [Shortcuts]/[Actions] no topo da árvore — sem autofocus competindo):
@@ -505,9 +506,18 @@ class ReadingRulerOverlay extends StatefulWidget {
 class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   late bool _showRuler = widget.enabled;
 
+  /// O último movimento veio do mouse? Então um clique não pode levar a
+  /// faixa ao centro do elemento clicado: ela fica onde a pessoa lê. A
+  /// próxima tecla devolve o comando ao foco.
+  bool _mouseLeads = false;
+
   @override
   void initState() {
     super.initState();
+    // Rota global: ouve o mouse sem entrar no hit test, então o
+    // conteúdo continua recebendo tudo.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_followMouse);
+    HardwareKeyboard.instance.addHandler(_onKey);
     // A régua acompanha o foco de teclado: a faixa de leitura vai para o
     // elemento focado, em vez de cobrir/escurecer onde o foco está.
     FocusManager.instance.addListener(_followFocus);
@@ -516,13 +526,34 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_followFocus);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_followMouse);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
 
+  bool _onKey(KeyEvent event) {
+    _mouseLeads = false;
+    return false;
+  }
+
+  void _followMouse(PointerEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) return;
+    if (event is! PointerHoverEvent && event is! PointerMoveEvent) return;
+    if (!mounted || !_showRuler) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.height <= 0) return;
+    _mouseLeads = true;
+    final fraction = (box.globalToLocal(event.position).dy / box.size.height)
+        .clamp(0.0, 1.0);
+    if (fraction != _rulerFraction) {
+      setState(() => _rulerFraction = fraction);
+    }
+  }
+
   void _followFocus() {
-    if (!_showRuler || !mounted) return;
+    if (!_showRuler || !mounted || _mouseLeads) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_showRuler) return;
+      if (!mounted || !_showRuler || _mouseLeads) return;
       final nodeContext = FocusManager.instance.primaryFocus?.context;
       final renderObject = nodeContext?.findRenderObject();
       if (renderObject is! RenderBox || !renderObject.hasSize) return;
@@ -631,8 +662,8 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
                 // ponteiro (clique, toque, arrastar, roda do mouse) é
                 // interceptado — tudo chega ao conteúdo embaixo, sem
                 // disputar a arena de gestos nem bloquear rolagem ou
-                // botões de diálogo. Mover a régua é papel do teclado
-                // (atalhos) e do acompanhamento do foco.
+                // botões de diálogo. O mouse é ouvido por uma rota
+                // global (_followMouse), fora do hit test.
                 return IgnorePointer(
                   key: const ValueKey<String>('reading-ruler-overlay'),
                   child: ExcludeSemantics(
@@ -640,6 +671,7 @@ class _ReadingRulerOverlayState extends State<ReadingRulerOverlay> {
                       painter: _ReadingRulerPainter(
                         rulerY: _rulerFraction * height,
                         color: Theme.of(context).colorScheme.primary,
+                        bandHeight: MediaQuery.textScalerOf(context).scale(44),
                       ),
                       child: const SizedBox.expand(),
                     ),
@@ -663,18 +695,26 @@ class _MoveReadingRulerIntent extends Intent {
 }
 
 class _ReadingRulerPainter extends CustomPainter {
-  _ReadingRulerPainter({required this.rulerY, required this.color});
+  _ReadingRulerPainter({
+    required this.rulerY,
+    required this.color,
+    required this.bandHeight,
+  });
 
   final double rulerY;
   final Color color;
+
+  /// Altura da faixa: cresce com o tamanho do texto, para as bordas não
+  /// passarem por cima da linha que está sendo lida.
+  final double bandHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Sem escurecer o resto da tela: escurecer cobre o indicador de foco
     // quando ele está fora da faixa (WCAG 2.4.11, foco não obscurecido).
-    // A faixa é só um realce translúcido + linhas guia fortes; o conteúdo
-    // fora dela continua com contraste total.
-    const bandHeight = 44.0;
+    // A faixa é só um realce translúcido entre duas linhas guia; o
+    // conteúdo fora dela continua com contraste total. Nada é desenhado no
+    // meio: uma linha ali risca o texto que a régua ajuda a ler.
     final bandTop = (rulerY - bandHeight / 2).clamp(0.0, size.height);
     final bandBottom = (rulerY + bandHeight / 2).clamp(0.0, size.height);
     final bandPaint = Paint()
@@ -689,12 +729,7 @@ class _ReadingRulerPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(0, rulerY), Offset(size.width, rulerY), linePaint);
-    canvas.drawLine(
-      Offset(0, bandTop),
-      Offset(size.width, bandTop),
-      linePaint..strokeWidth = 1.5,
-    );
+    canvas.drawLine(Offset(0, bandTop), Offset(size.width, bandTop), linePaint);
     canvas.drawLine(
       Offset(0, bandBottom),
       Offset(size.width, bandBottom),
@@ -704,6 +739,8 @@ class _ReadingRulerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ReadingRulerPainter oldDelegate) {
-    return oldDelegate.rulerY != rulerY || oldDelegate.color != color;
+    return oldDelegate.rulerY != rulerY ||
+        oldDelegate.color != color ||
+        oldDelegate.bandHeight != bandHeight;
   }
 }

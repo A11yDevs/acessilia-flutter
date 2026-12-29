@@ -1,4 +1,5 @@
 import 'package:acessilia_app/main.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,5 +177,74 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
     expect(rulerPaint(), findsOneWidget);
+  });
+
+  double rulerY(WidgetTester tester) =>
+      // ignore: avoid_dynamic_calls
+      (tester.widget<CustomPaint>(rulerPaint()).painter as dynamic).rulerY
+          as double;
+
+  testWidgets('segue o mouse; clicar não a tira do lugar; o Tab a leva', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      app(
+        home: Scaffold(
+          body: Column(
+            children: <Widget>[
+              SizedBox(
+                height: 300,
+                width: 300,
+                child: ElevatedButton(
+                  onPressed: () => taps++,
+                  child: const Text('alto'),
+                ),
+              ),
+              const SizedBox(height: 200),
+              ElevatedButton(onPressed: () {}, child: const Text('baixo')),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(150, 40));
+    await tester.pump();
+    expect(rulerY(tester), moreOrLessEquals(40, epsilon: 1));
+
+    await mouse.down(const Offset(150, 40));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(taps, 1, reason: 'o clique continua chegando ao botão');
+    expect(rulerY(tester), moreOrLessEquals(40, epsilon: 1));
+
+    // Teclado de volta no comando: a faixa vai ao elemento focado.
+    bool lowHasFocus() => Focus.of(tester.element(find.text('baixo'))).hasFocus;
+    for (var i = 0; i < 5 && !lowHasFocus(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(lowHasFocus(), isTrue);
+    expect(
+      rulerY(tester),
+      moreOrLessEquals(tester.getCenter(find.text('baixo')).dy, epsilon: 8),
+    );
+  });
+
+  testWidgets('não desenha linha no meio da faixa', (tester) async {
+    await tester.pumpWidget(app(home: const Scaffold(body: SizedBox.expand())));
+    final y = rulerY(tester);
+    expect(
+      rulerPaint(),
+      paints
+        ..rect()
+        ..line(p1: Offset(0, y - 22), p2: Offset(800, y - 22))
+        ..line(p1: Offset(0, y + 22), p2: Offset(800, y + 22)),
+    );
+    expect(rulerPaint(), paintsExactlyCountTimes(#drawLine, 2));
   });
 }
