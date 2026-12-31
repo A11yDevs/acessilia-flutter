@@ -246,12 +246,10 @@ extension _RfwScreenSubmit on _RfwScreenPageState {
         if (mounted) {
           if (result.ok) {
             _showMessage('Autenticação bem-sucedida.');
-            // Navega para o dashboard autenticado com dados do usuário.
             _formValues.clear();
-            await _navigateToDashboard(
-              userName: result.userName ?? email.split('@').first,
-              role: result.role,
-            );
+            await widget.repository.clearCachedScreens();
+            if (!mounted) return;
+            await _navigateToDashboard();
           } else {
             _showMessage(
               result.message ??

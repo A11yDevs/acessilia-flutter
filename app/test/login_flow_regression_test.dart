@@ -35,8 +35,10 @@ void main() {
     final requests = <String>[];
     Future<http.Response> fakeServer(http.Request request) async {
       final path = request.url.path;
+      final query = request.url.hasQuery ? '?${request.url.query}' : '';
       requests.add(
-        '${request.method} $path auth=${request.headers['authorization']}',
+        '${request.method} $path$query '
+        'auth=${request.headers['authorization']}',
       );
       if (request.method == 'POST' && path.endsWith('/api/v1/auth/login')) {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -182,6 +184,41 @@ void main() {
     final requests = await pumpAppAtLogin(tester);
     await tester.tap(find.text('Entrar'));
     await expectDashboard(tester, requests);
+  });
+
+  // A URL vai para o log do servidor: nome, perfil e e-mail de quem
+  // entrou não podem aparecer nela (#46).
+  testWidgets('login não põe dados da pessoa na URL do painel', (
+    WidgetTester tester,
+  ) async {
+    final requests = await pumpAppAtLogin(tester);
+    await tester.tap(find.text('Entrar'));
+    await expectDashboard(tester, requests);
+    expect(
+      requests.where((request) => request.contains('/screens/dashboard')),
+      <String>[
+        'GET /app/api/v1/screens/dashboard auth=Bearer token-de-teste',
+      ],
+    );
+    for (final request in requests) {
+      expect(request, isNot(contains('?')), reason: request);
+    }
+  });
+
+  testWidgets('login apaga as telas em cache de quem usou antes', (
+    WidgetTester tester,
+  ) async {
+    const oldKey = 'rfw_cache_dashboard_role=ADMIN&userName=Outra Pessoa';
+    final requests = await pumpAppAtLogin(tester);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(oldKey, '{}');
+    await prefs.setString('rfw_cache_materials', '{}');
+    await tester.tap(find.text('Entrar'));
+    await expectDashboard(tester, requests);
+    expect(prefs.containsKey(oldKey), isFalse);
+    expect(prefs.containsKey('rfw_cache_materials'), isFalse);
+    // Só a cópia da pessoa atual fica.
+    expect(prefs.getString('rfw_cache_dashboard'), contains('Maria Silva'));
   });
 
   testWidgets('login válido com Enter no botão Entrar fica no dashboard', (
