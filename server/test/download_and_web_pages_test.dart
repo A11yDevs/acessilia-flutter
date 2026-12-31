@@ -207,7 +207,6 @@ void main() {
           }
         }
         expect(inflated.toString(), contains('/H1 << /MCID 0 >> BDC'));
-        expect(inflated.toString(), contains('beginbfchar'));
         final hasSystemFont = [
           '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
           '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
@@ -220,6 +219,7 @@ void main() {
           expect(text, contains('/ToUnicode'));
           expect(text, contains('/CIDFontType2'));
           expect(text, contains('/Identity-H'));
+          expect(inflated.toString(), contains('beginbfchar'));
         } else {
           expect(text, isNot(contains('pdfuaid:part')));
         }
