@@ -194,9 +194,18 @@ List<String> _roleCodesValue(Map<String, dynamic> data) {
   ];
 }
 
-/// Middleware de controle de CORS
-Middleware corsMiddleware() {
-  final configured = Platform.environment['SDUI_ALLOWED_ORIGINS'] ?? '';
+/// Middleware de controle de CORS.
+///
+/// É o único do servidor (usado em `bin/server.dart`). Um cabeçalho
+/// novo enviado pelo app precisa entrar em `Allow-Headers`: sem isso
+/// o navegador barra a chamada no preflight quando app e servidor
+/// estão em origens diferentes. `Cache-Control` é do canal de
+/// notificações e `X-CSRF-Token`, das páginas com cookie.
+///
+/// [allowedOrigins] substitui `SDUI_ALLOWED_ORIGINS` (para testes).
+Middleware corsMiddleware({String? allowedOrigins}) {
+  final configured =
+      allowedOrigins ?? Platform.environment['SDUI_ALLOWED_ORIGINS'] ?? '';
   final allowed = configured
       .split(',')
       .map((origin) => origin.trim())
@@ -204,9 +213,10 @@ Middleware corsMiddleware() {
       .toSet();
 
   const baseHeaders = <String, String>{
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
-        'Origin, Content-Type, Accept, Authorization',
+        'Origin, Content-Type, Accept, Authorization, Cache-Control, '
+        'X-CSRF-Token',
     'Vary': 'Origin',
   };
 
