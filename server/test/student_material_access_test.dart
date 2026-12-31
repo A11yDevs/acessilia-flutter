@@ -386,6 +386,70 @@ void main() {
     );
   });
 
+  // Lista e acesso direto usam caminhos diferentes (SQL e Dart) e
+  // precisam concordar em qualquer formato gravado e em qualquer fuso
+  // do servidor (#47).
+  test('publish_at: lista e acesso direto concordam em todo formato', () async {
+    final body = await uploadOk();
+    final materialId = (body['material'] as Map)['id'] as int;
+    await concludeReview(markProcessed(materialId), 'APROVADO');
+
+    final now = DateTime.now().toUtc();
+    String naive(DateTime t) => t.toIso8601String().substring(0, 19);
+    String withOffset(DateTime t) =>
+        '${naive(t.subtract(const Duration(hours: 3)))}-03:00';
+    for (final (moment, visible) in [
+      (now.subtract(const Duration(minutes: 5)), true),
+      (now.subtract(const Duration(hours: 2)), true),
+      (now.add(const Duration(minutes: 5)), false),
+      (now.add(const Duration(hours: 2)), false),
+    ]) {
+      for (final stored in [
+        naive(moment).replaceFirst('T', ' '),
+        naive(moment),
+        moment.toIso8601String(),
+        withOffset(moment),
+      ]) {
+        database.db.execute(
+          'UPDATE materials SET publish_at = ? WHERE id = ?',
+          [stored, materialId],
+        );
+        final list = await get(alunoCtx(), '/api/v1/materials');
+        final listText = await list.readAsString();
+        expect(list.statusCode, 200, reason: listText);
+        final ids = (jsonDecode(listText)['materials'] as List)
+            .map((m) => (m as Map)['id']);
+        expect(ids.contains(materialId), visible, reason: 'lista: $stored');
+        expect(
+          (await get(alunoCtx(), '/api/v1/materials/$materialId')).statusCode,
+          visible ? 200 : 403,
+          reason: 'acesso direto: $stored',
+        );
+      }
+    }
+  });
+
+  test('publishAt com fuso é gravado em UTC; sem fuso ou inválido, 400', () async {
+    final ok = await uploadOk(publishAt: '2099-02-01T08:00:00-03:00');
+    final id = (ok['material'] as Map)['id'] as int;
+    expect(
+      database.db
+          .select('SELECT publish_at FROM materials WHERE id = ?', [id])
+          .first['publish_at'],
+      '2099-02-01T11:00:00.000Z',
+    );
+    expect((ok['material'] as Map)['publishAt'], '2099-02-01T11:00:00.000Z');
+
+    final before = materials.count();
+    for (final bad in ['2099-02-01T08:00:00', '2099-02-01', 'amanhã']) {
+      final res = await upload(publishAt: bad);
+      final text = await res.readAsString();
+      expect(res.statusCode, 400, reason: '$bad: $text');
+      expect(text, contains('fuso'), reason: bad);
+    }
+    expect(materials.count(), before, reason: 'nenhum material criado');
+  });
+
   test('revisão reprovada não publica', () async {
     final body = await uploadOk();
     final materialId = (body['material'] as Map)['id'] as int;

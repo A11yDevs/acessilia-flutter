@@ -81,7 +81,8 @@ class MaterialUploadService {
   ///   exactly one); with several classes it stays unlinked rather
   ///   than guessing. When present, the class must belong to
   ///   `subjectId`.
-  /// - `publishAt` (optional): ISO8601 datetime for scheduled publishing
+  /// - `publishAt` (optional): ISO8601 datetime for scheduled publishing;
+  ///   must carry a time zone (`Z` or an offset such as `-03:00`)
   Future<UploadResult> handleUpload(
     Request request,
     AuthIdentity identity,
@@ -144,10 +145,7 @@ class MaterialUploadService {
           throw UploadError(400, 'Turma inválida');
         }
       }
-      final publishAtStr = _optionalField(fields, 'publishAt');
-      final publishAt = publishAtStr != null
-          ? DateTime.tryParse(publishAtStr)
-          : null;
+      final publishAt = _parsePublishAt(_optionalField(fields, 'publishAt'));
 
       // Scope check: teacher must own the subject or class
       if (!_users.hasPermission(identity.user.id, 'materiais.enviar')) {
@@ -295,6 +293,23 @@ class MaterialUploadService {
 
   String? _optionalField(Map<String, String> fields, String name) =>
       fields[name]?.trim();
+
+  /// Data de publicação agendada, em UTC.
+  ///
+  /// Data inválida ou sem fuso é recusada: ignorá-la publicaria o
+  /// material na hora, e supor um fuso erraria o horário em silêncio.
+  DateTime? _parsePublishAt(String? value) {
+    if (value == null || value.isEmpty) return null;
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null || !parsed.isUtc) {
+      throw UploadError(
+        400,
+        'Data de publicação inválida. Informe data, hora e fuso horário, '
+        'por exemplo 2027-02-01T08:00:00-03:00.',
+      );
+    }
+    return parsed;
+  }
 
   Future<String> _readField(FormData data) async {
     final bytes = <int>[];
