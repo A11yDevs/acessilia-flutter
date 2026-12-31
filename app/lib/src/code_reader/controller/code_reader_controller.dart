@@ -96,6 +96,10 @@ class CodeReaderController extends ChangeNotifier {
 
   SyntaxParser? _parser;
   String _source;
+
+  /// Texto da última análise: é dele a árvore que o parser reaproveita.
+  /// `null` = a próxima análise é completa.
+  String? _parsedSource;
   CstNode? _cst;
   SemanticDocument? _document;
   SemanticDocument? _lastValid;
@@ -174,19 +178,26 @@ class CodeReaderController extends ChangeNotifier {
         _status ??= 'Parser indisponível.';
       }
     }
-    await _reparse(null);
+    await _reparse();
   }
 
   SyntaxParser? get _activeParser => _parser ?? (_readOnly ? fallbackParser : null);
 
-  Future<void> _reparse(TextEdit? edit) async {
+  Future<void> _reparse() async {
     final p = _activeParser;
     if (p == null) {
       _notify();
       return;
     }
+    // A edição vai do texto da última análise ao atual. Uma tecla por vez não
+    // serve: na digitação rápida várias entram antes da análise, e a árvore
+    // anterior ficaria com as posições erradas.
+    final before = _parsedSource;
+    final edit = p.isIncremental && before != null ? TextEdit.diff(before, _source) : null;
+    _parsedSource = null; // se a análise falhar, a próxima é completa
     try {
       _cst = p.parse(_source, edit: edit);
+      _parsedSource = _source;
     } on ParserUnavailableException catch (e) {
       _status = e.message;
       _notify();
@@ -226,10 +237,9 @@ class CodeReaderController extends ChangeNotifier {
   /// O texto mudou no editor. O reparse acontece após [reparseDelay].
   void updateSource(String text) {
     if (_readOnly || text == _source) return;
-    final edit = TextEdit.diff(_source, text);
     _source = text;
     _reparseTimer?.cancel();
-    _reparseTimer = Timer(reparseDelay, () => _reparse(_parser?.isIncremental == true ? edit : null));
+    _reparseTimer = Timer(reparseDelay, _reparse);
   }
 
   /// O cursor do editor mudou. A árvore segue após [caretSyncDelay], sem

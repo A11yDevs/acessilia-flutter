@@ -25,7 +25,109 @@ Future<(CodeReaderController, SilentEarconPlayer)> _controller({
   return (c, earcons);
 }
 
+/// Parser incremental de mentira: confere, como o Tree-sitter exige, que cada
+/// edição parte do texto da análise anterior e chega ao texto atual.
+class _IncrementalParser implements SyntaxParser {
+  final List<String> parsed = <String>[];
+  final List<TextEdit?> edits = <TextEdit?>[];
+  bool failNext = false;
+
+  @override
+  String get name => 'incremental de teste';
+  @override
+  String get language => 'javascript';
+  @override
+  bool get isIncremental => true;
+  @override
+  Future<void> ensureReady() async {}
+  @override
+  void dispose() {}
+
+  @override
+  CstNode parse(String source, {TextEdit? edit}) {
+    if (failNext) {
+      failNext = false;
+      throw ParserUnavailableException('falha de teste');
+    }
+    if (edit != null) {
+      final before = parsed.last;
+      expect(source.substring(0, edit.startOffset), before.substring(0, edit.startOffset), reason: 'antes da edição');
+      expect(source.substring(edit.newEndOffset), before.substring(edit.oldEndOffset), reason: 'depois da edição');
+    }
+    parsed.add(source);
+    edits.add(edit);
+    return CstNode(
+      type: 'program',
+      isNamed: true,
+      range: SourceRange(
+        start: const SourcePoint(0, 0),
+        end: SourcePoint(0, source.length),
+        startOffset: 0,
+        endOffset: source.length,
+      ),
+      children: const <CstNode>[],
+    );
+  }
+}
+
 void main() {
+  group('Digitação no editor (#7)', () {
+    const delay = Duration(milliseconds: 20);
+    Future<void> settle() => Future<void>.delayed(delay * 5);
+
+    Future<(CodeReaderController, _IncrementalParser)> open(String source) async {
+      final parser = _IncrementalParser();
+      final c = CodeReaderController(
+        source: source,
+        pack: loadPack(),
+        language: loadLanguage('javascript'),
+        parser: parser,
+        earcons: SilentEarconPlayer(),
+        reparseDelay: delay,
+      );
+      await c.init();
+      return (c, parser);
+    }
+
+    test('várias teclas antes da análise viram uma edição só, desde o último texto analisado', () async {
+      final (c, parser) = await open('f();');
+      for (final text in <String>['/f();', '//f();', '// f();', '// af();']) {
+        c.updateSource(text);
+      }
+      await settle();
+      expect(parser.parsed, <String>['f();', '// af();']);
+      expect(parser.edits.first, isNull); // a primeira análise é completa
+      final edit = parser.edits.last!;
+      expect((edit.startOffset, edit.oldEndOffset, edit.newEndOffset), (0, 0, 4));
+      c.dispose();
+    });
+
+    test('digitar em pontos diferentes, apagar e continuar mantém as edições coerentes', () async {
+      final (c, parser) = await open('const a = 1;');
+      c.updateSource('const ab = 1;');
+      c.updateSource('const ab = 12;');
+      await settle();
+      c.updateSource('const b = 12;');
+      c.updateSource('b = 12;');
+      c.updateSource('b = 12');
+      await settle();
+      expect(parser.parsed, <String>['const a = 1;', 'const ab = 12;', 'b = 12']);
+      c.dispose();
+    });
+
+    test('depois de uma análise que falhou, a próxima é completa', () async {
+      final (c, parser) = await open('a;');
+      parser.failNext = true;
+      c.updateSource('ab;');
+      await settle();
+      c.updateSource('abc;');
+      await settle();
+      expect(parser.parsed, <String>['a;', 'abc;']);
+      expect(parser.edits.last, isNull);
+      c.dispose();
+    });
+  });
+
   group('Earcons no controlador (#6)', () {
     test('Enter seleciona o trecho no editor e toca o som de seleção', () async {
       final (c, earcons) = await _controller();

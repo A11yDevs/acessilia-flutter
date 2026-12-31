@@ -52,7 +52,8 @@ abstract class SyntaxParser {
   /// Carrega bibliotecas ou WASM. Pode lançar [ParserUnavailableException].
   Future<void> ensureReady();
 
-  /// Analisa [source]. Com [edit] e uma árvore anterior, o reparse é incremental.
+  /// Analisa [source]. Com [edit] e uma árvore anterior, o reparse é
+  /// incremental. [edit] parte do texto da última chamada a [parse].
   CstNode parse(String source, {TextEdit? edit});
 
   void dispose();
