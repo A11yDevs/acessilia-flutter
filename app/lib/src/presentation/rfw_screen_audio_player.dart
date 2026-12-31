@@ -190,9 +190,7 @@ extension _RfwScreenAudioPlayer on _RfwScreenPageState {
     if (bytes == null) return false;
     if (identical(_loadedAudioBytes, bytes) &&
         _audioPlayer.processingState != ProcessingState.idle) {
-      if (_audioPlayer.processingState == ProcessingState.completed) {
-        await _audioPlayer.seek(Duration.zero);
-      }
+      await rewindFinishedAudio(_audioPlayer);
       return true;
     }
     // Data URI quebra no media_kit/libmpv (Linux/Windows): vira

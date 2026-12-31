@@ -16,6 +16,7 @@ import '../data/file_download.dart';
 import '../data/file_pick.dart';
 import '../data/notification_stream.dart';
 import 'accessibility_preferences.dart';
+import 'audio_replay.dart';
 import '../data/rfw_repository.dart';
 import '../rfw/acessilia_local_widgets.dart';
 import '../rfw/field_validation.dart';
