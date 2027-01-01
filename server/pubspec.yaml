@@ -7,7 +7,7 @@ environment:
   sdk: ^3.10.0
 
 dependencies:
-  archive: ^4.7.1
+  archive: ^4.8.3
   crypto: ^3.0.8
   qr: ^4.0.1
   hashlib: ^4.1.0
