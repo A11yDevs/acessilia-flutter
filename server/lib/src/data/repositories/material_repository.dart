@@ -364,7 +364,7 @@ class MaterialRepository {
         description,
         category,
         'ENVIADO',
-        publishAt?.toIso8601String(),
+        publishAt?.toUtc().toIso8601String(),
         now,
         now,
       ],
@@ -392,7 +392,7 @@ class MaterialRepository {
     add('description', description);
     add('category', category);
     add('current_status', currentStatus);
-    add('publish_at', publishAt?.toIso8601String());
+    add('publish_at', publishAt?.toUtc().toIso8601String());
     if (sets.isEmpty) return;
     sets.add('updated_at = CURRENT_TIMESTAMP');
     params.add(id);
@@ -591,7 +591,7 @@ class MaterialRepository {
         scope.add("(EXISTS (SELECT 1 FROM class_students cs "
             "WHERE cs.class_id = m.class_id AND cs.student_user_id = ? "
             "AND cs.status = 'MATRICULADO')"
-            '${studentRequirePublished ? " AND m.current_status = 'PUBLICADO' AND (m.publish_at IS NULL OR m.publish_at <= ?)" : ''})');
+            '${studentRequirePublished ? " AND m.current_status = 'PUBLICADO' AND (m.publish_at IS NULL OR datetime(m.publish_at) <= datetime(?))" : ''})');
         scopeParams.add(user.id);
         if (studentRequirePublished) {
           scopeParams.add(DateTime.now().toUtc().toIso8601String());
@@ -1035,6 +1035,17 @@ class MaterialRepository {
   // Helpers
   // ──────────────────────────────────────────────────────────────
 
+  /// Data do banco como instante UTC. Sem fuso no texto (o formato do
+  /// `datetime()` do SQLite), já é UTC: `DateTime.parse` sozinho leria
+  /// como hora local do servidor.
+  static DateTime _parseUtc(String raw) {
+    final text = raw.trim();
+    final parsed = DateTime.parse(text);
+    if (parsed.isUtc) return parsed;
+    final dateOnly = !text.contains(RegExp('[ Tt]'));
+    return DateTime.parse(dateOnly ? '${text}T00:00:00Z' : '${text}Z');
+  }
+
   Material _materialFromRow(Row row) {
     final createdAtStr = row['created_at'] as String;
     final updatedAtStr = row['updated_at'] as String;
@@ -1048,7 +1059,7 @@ class MaterialRepository {
       description: row['description'] as String?,
       category: row['category'] as String,
       currentStatus: row['current_status'] as String,
-      publishAt: publishAtStr != null ? DateTime.parse(publishAtStr) : null,
+      publishAt: publishAtStr != null ? _parseUtc(publishAtStr) : null,
       createdAt: DateTime.parse(createdAtStr),
       updatedAt: DateTime.parse(updatedAtStr),
       subjectName: row['subject_name'] as String?,
