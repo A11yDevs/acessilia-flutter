@@ -9,6 +9,7 @@ import 'package:rfw/formats.dart';
 import 'package:rfw/rfw.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../code_reader/code_reader_widgets.dart';
 import '../data/api_service.dart';
 import '../data/audio_source_uri.dart';
 import '../data/file_download.dart';
@@ -81,6 +82,10 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
   static const LibraryName _formWidgetsName = LibraryName(<String>[
     'acessilia',
     'forms',
+  ]);
+  static const LibraryName _codeWidgetsName = LibraryName(<String>[
+    'acessilia',
+    'code',
   ]);
   static const LibraryName _mainName = LibraryName(<String>['main']);
 
@@ -200,7 +205,8 @@ class _RfwScreenPageState extends State<RfwScreenPage> {
       ..update(_coreWidgetsName, createAcessiliaCoreWidgets())
       ..update(_materialWidgetsName, createAcessiliaMaterialWidgets())
       ..update(_accessibilityWidgetsName, createAcessiliaAccessibilityWidgets())
-      ..update(_formWidgetsName, createAcessiliaFormWidgets());
+      ..update(_formWidgetsName, createAcessiliaFormWidgets())
+      ..update(_codeWidgetsName, createAcessiliaCodeWidgets());
     _playerStateSubscription = _audioPlayer.playerStateStream.listen((state) {
       if (!mounted) return;
       final playing =

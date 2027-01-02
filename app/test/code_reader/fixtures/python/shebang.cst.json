@@ -1,0 +1,243 @@
+{
+ "source": "#!/usr/bin/env python3\n# Script de linha de comando.\nprint(\"oi\")\n",
+ "language": "python",
+ "root": {
+  "type": "module",
+  "named": true,
+  "field": null,
+  "error": false,
+  "missing": false,
+  "start": {
+   "line": 0,
+   "column": 0
+  },
+  "end": {
+   "line": 3,
+   "column": 0
+  },
+  "startOffset": 0,
+  "endOffset": 65,
+  "children": [
+   {
+    "type": "comment",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 0,
+     "column": 0
+    },
+    "end": {
+     "line": 0,
+     "column": 22
+    },
+    "startOffset": 0,
+    "endOffset": 22,
+    "children": []
+   },
+   {
+    "type": "comment",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 1,
+     "column": 0
+    },
+    "end": {
+     "line": 1,
+     "column": 29
+    },
+    "startOffset": 23,
+    "endOffset": 52,
+    "children": []
+   },
+   {
+    "type": "expression_statement",
+    "named": true,
+    "field": null,
+    "error": false,
+    "missing": false,
+    "start": {
+     "line": 2,
+     "column": 0
+    },
+    "end": {
+     "line": 2,
+     "column": 11
+    },
+    "startOffset": 53,
+    "endOffset": 64,
+    "children": [
+     {
+      "type": "call",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 2,
+       "column": 0
+      },
+      "end": {
+       "line": 2,
+       "column": 11
+      },
+      "startOffset": 53,
+      "endOffset": 64,
+      "children": [
+       {
+        "type": "identifier",
+        "named": true,
+        "field": "function",
+        "error": false,
+        "missing": false,
+        "start": {
+         "line": 2,
+         "column": 0
+        },
+        "end": {
+         "line": 2,
+         "column": 5
+        },
+        "startOffset": 53,
+        "endOffset": 58,
+        "children": []
+       },
+       {
+        "type": "argument_list",
+        "named": true,
+        "field": "arguments",
+        "error": false,
+        "missing": false,
+        "start": {
+         "line": 2,
+         "column": 5
+        },
+        "end": {
+         "line": 2,
+         "column": 11
+        },
+        "startOffset": 58,
+        "endOffset": 64,
+        "children": [
+         {
+          "type": "(",
+          "named": false,
+          "field": null,
+          "error": false,
+          "missing": false,
+          "start": {
+           "line": 2,
+           "column": 5
+          },
+          "end": {
+           "line": 2,
+           "column": 6
+          },
+          "startOffset": 58,
+          "endOffset": 59,
+          "children": []
+         },
+         {
+          "type": "string",
+          "named": true,
+          "field": null,
+          "error": false,
+          "missing": false,
+          "start": {
+           "line": 2,
+           "column": 6
+          },
+          "end": {
+           "line": 2,
+           "column": 10
+          },
+          "startOffset": 59,
+          "endOffset": 63,
+          "children": [
+           {
+            "type": "string_start",
+            "named": true,
+            "field": null,
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 2,
+             "column": 6
+            },
+            "end": {
+             "line": 2,
+             "column": 7
+            },
+            "startOffset": 59,
+            "endOffset": 60,
+            "children": []
+           },
+           {
+            "type": "string_content",
+            "named": true,
+            "field": null,
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 2,
+             "column": 7
+            },
+            "end": {
+             "line": 2,
+             "column": 9
+            },
+            "startOffset": 60,
+            "endOffset": 62,
+            "children": []
+           },
+           {
+            "type": "string_end",
+            "named": true,
+            "field": null,
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 2,
+             "column": 9
+            },
+            "end": {
+             "line": 2,
+             "column": 10
+            },
+            "startOffset": 62,
+            "endOffset": 63,
+            "children": []
+           }
+          ]
+         },
+         {
+          "type": ")",
+          "named": false,
+          "field": null,
+          "error": false,
+          "missing": false,
+          "start": {
+           "line": 2,
+           "column": 10
+          },
+          "end": {
+           "line": 2,
+           "column": 11
+          },
+          "startOffset": 63,
+          "endOffset": 64,
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

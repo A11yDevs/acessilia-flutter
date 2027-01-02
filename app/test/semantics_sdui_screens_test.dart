@@ -32,7 +32,16 @@ import 'support/sdui_test_harness.dart';
 void main() {
   final screens = loadSduiFixtures();
 
-  test('fixtures cobrem as 41 telas', () {
+  test('fixtures cobrem as 41 telas e as ferramentas do cliente', () {
+    // As ferramentas do cliente (leitor de código) ficam fora da
+    // varredura genérica, com teste próprio; nada mais pode sair dela.
+    expect(
+      loadSduiFixtures(includeClientTools: true)
+          .map((SduiFixtureScreen s) => s.screenId)
+          .toSet()
+          .difference(screens.map((SduiFixtureScreen s) => s.screenId).toSet()),
+      clientToolScreenIds,
+    );
     expect(screens, hasLength(41));
     expect(
       screens.map((SduiFixtureScreen s) => s.screenId).toSet(),

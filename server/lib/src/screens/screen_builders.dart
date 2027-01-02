@@ -6,6 +6,7 @@ part 'screen_builders_academic.dart';
 part 'screen_builders_reviews.dart';
 part 'screen_builders_admin.dart';
 part 'screen_builders_admin_forms.dart';
+part 'screen_builders_code_reader.dart';
 
 /// Represents an RFW screen payload served by the backend.
 class RfwScreenPayload {
@@ -179,6 +180,8 @@ class ScreenBuilders {
         return _buildAdminSystemConfigScreen(data);
       case 'admin_lbi_report':
         return _buildAdminLbiReportScreen(data);
+      case 'code_reader':
+        return _buildCodeReaderScreen(queryParams);
       default:
         return null;
     }

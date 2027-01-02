@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:acessilia_app/main.dart';
+import 'package:acessilia_app/src/code_reader/code_reader_widgets.dart';
 import 'package:acessilia_app/src/data/rfw_repository.dart';
 import 'package:acessilia_app/src/presentation/high_contrast_theme.dart';
 import 'package:acessilia_app/src/presentation/rfw_screen_page.dart';
@@ -66,7 +67,18 @@ Object? _sanitize(Object? value) {
   return value;
 }
 
-List<SduiFixtureScreen> loadSduiFixtures() {
+/// Telas cujo conteúdo é um widget do CLIENTE, não um template do
+/// servidor: o rfwtxt é só a moldura. As varreduras genéricas não se
+/// aplicam a elas — a árvore de código repete rótulos por natureza (o
+/// mesmo `peso` em vários pontos do código), o que
+/// `expectNoDuplicateAnnouncements` acusaria. Cada uma tem teste
+/// próprio: `code_reader` em
+/// `test/code_reader/code_reader_screen_test.dart`.
+const Set<String> clientToolScreenIds = <String>{'code_reader'};
+
+/// Telas para as varreduras genéricas. [includeClientTools] traz também
+/// as de [clientToolScreenIds].
+List<SduiFixtureScreen> loadSduiFixtures({bool includeClientTools = false}) {
   const candidates = <String>[
     'test/fixtures/sdui_screens.json',
     'app/test/fixtures/sdui_screens.json',
@@ -87,7 +99,7 @@ List<SduiFixtureScreen> loadSduiFixtures() {
   }
   final decoded = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   final screens = decoded['screens'] as List<dynamic>;
-  return screens.map((dynamic raw) {
+  final loaded = screens.map((dynamic raw) {
     final screen = raw as Map<String, dynamic>;
     final variants = <String, SduiFixturePayload>{};
     for (final entry in (screen['variants'] as Map<String, dynamic>).entries) {
@@ -106,10 +118,14 @@ List<SduiFixtureScreen> loadSduiFixtures() {
       variants: variants,
     );
   }).toList();
+  if (includeClientTools) return loaded;
+  return loaded
+      .where((SduiFixtureScreen s) => !clientToolScreenIds.contains(s.screenId))
+      .toList();
 }
 
 SduiFixturePayload fixturePayload(String screenId, [String variant = 'ready']) {
-  for (final screen in loadSduiFixtures()) {
+  for (final screen in loadSduiFixtures(includeClientTools: true)) {
     if (screen.screenId == screenId) {
       final payload = screen.variants[variant];
       if (payload != null) return payload;
@@ -210,7 +226,7 @@ ThemeData acessiliaTestTheme({
 /// Requer `SharedPreferences.setMockInitialValues` no setUp.
 RfwRepository repositoryServingFixtures({String variant = 'ready'}) {
   final byId = <String, SduiFixturePayload>{
-    for (final screen in loadSduiFixtures())
+    for (final screen in loadSduiFixtures(includeClientTools: true))
       if (screen.variants[variant] != null)
         screen.screenId: screen.variants[variant]!,
   };
@@ -307,6 +323,10 @@ Future<List<CapturedEvent>> pumpFixture(
     ..update(
       const LibraryName(<String>['acessilia', 'forms']),
       createAcessiliaFormWidgets(),
+    )
+    ..update(
+      const LibraryName(<String>['acessilia', 'code']),
+      createAcessiliaCodeWidgets(),
     );
   addTearDown(runtime.dispose);
   runtime.update(

@@ -1,0 +1,1215 @@
+{
+  "version": "1.0",
+  "language": "python",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-python"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "module",
+    "type": "module",
+    "speechSummary": "módulo, 11 instruções",
+    "rawCode": "class A:\n    @property\n    async def f(self, *, k=1, **kw): ...\nasync def g():\n    async with a as b, c:\n        pass\n    async for x in y:\n        yield x\n    else:\n        pass\nfrom . import q\nfrom .m import *\nimport a.b as c, d\nx = y = 1\na, b = b, a\nlambda: 0\nprint(*args, **kw, sep=\"\")\ns = a[1:2]\ntry:\n    pass\nexcept (A, B):\n    pass\nelse:\n    pass\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 24,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 354
+    },
+    "children": [
+      {
+        "id": "module/class_definition:0",
+        "type": "class_definition",
+        "speechSummary": "classe A, 1 membro",
+        "rawCode": "class A:\n    @property\n    async def f(self, *, k=1, **kw): ...",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 40
+          },
+          "startOffset": 0,
+          "endOffset": 63
+        },
+        "children": [
+          {
+            "id": "module/class_definition:0/decorator:0",
+            "type": "decorator",
+            "speechSummary": "decorador property",
+            "rawCode": "@property",
+            "range": {
+              "start": {
+                "line": 1,
+                "column": 4
+              },
+              "end": {
+                "line": 1,
+                "column": 13
+              },
+              "startOffset": 13,
+              "endOffset": 22
+            },
+            "children": []
+          },
+          {
+            "id": "module/class_definition:0/definition:0",
+            "type": "function_definition",
+            "role": "definition",
+            "speechSummary": "método assíncrono f, 4 parâmetros: self, daqui em diante só nomeados, k com padrão 1, nomeados restantes kw, corpo com 1 instrução",
+            "rawCode": "async def f(self, *, k=1, **kw): ...",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 4
+              },
+              "end": {
+                "line": 2,
+                "column": 40
+              },
+              "startOffset": 27,
+              "endOffset": 63
+            },
+            "children": [
+              {
+                "id": "module/class_definition:0/definition:0/parameters:0",
+                "type": "parameters",
+                "role": "parameters",
+                "speechSummary": "4 parâmetros: self, daqui em diante só nomeados, k com padrão 1, nomeados restantes kw",
+                "rawCode": "(self, *, k=1, **kw)",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 35
+                  },
+                  "startOffset": 38,
+                  "endOffset": 58
+                },
+                "children": [
+                  {
+                    "id": "module/class_definition:0/definition:0/parameters:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "parâmetro self",
+                    "rawCode": "self",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 16
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 20
+                      },
+                      "startOffset": 39,
+                      "endOffset": 43
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "module/class_definition:0/definition:0/parameters:0/keyword_separator:0",
+                    "type": "keyword_separator",
+                    "speechSummary": "daqui em diante só nomeados",
+                    "rawCode": "*",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 22
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 23
+                      },
+                      "startOffset": 45,
+                      "endOffset": 46
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "module/class_definition:0/definition:0/parameters:0/default_parameter:0",
+                    "type": "default_parameter",
+                    "speechSummary": "parâmetro k com padrão 1",
+                    "rawCode": "k=1",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 25
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 28
+                      },
+                      "startOffset": 48,
+                      "endOffset": 51
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "module/class_definition:0/definition:0/parameters:0/dictionary_splat_pattern:0",
+                    "type": "dictionary_splat_pattern",
+                    "speechSummary": "parâmetro com nomeados restantes kw",
+                    "rawCode": "**kw",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 30
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 34
+                      },
+                      "startOffset": 53,
+                      "endOffset": 57
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "module/class_definition:0/definition:0/ellipsis:0",
+                "type": "ellipsis",
+                "speechSummary": "reticências",
+                "rawCode": "...",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 37
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 40
+                  },
+                  "startOffset": 60,
+                  "endOffset": 63
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "module/function_definition:0",
+        "type": "function_definition",
+        "speechSummary": "função assíncrona g, sem parâmetros, corpo com 2 instruções",
+        "rawCode": "async def g():\n    async with a as b, c:\n        pass\n    async for x in y:\n        yield x\n    else:\n        pass",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 0
+          },
+          "end": {
+            "line": 9,
+            "column": 12
+          },
+          "startOffset": 64,
+          "endOffset": 178
+        },
+        "children": [
+          {
+            "id": "module/function_definition:0/with_statement:0",
+            "type": "with_statement",
+            "speechSummary": "gerenciador de contexto assíncrono a como b, c, corpo com 1 instrução",
+            "rawCode": "async with a as b, c:\n        pass",
+            "range": {
+              "start": {
+                "line": 4,
+                "column": 4
+              },
+              "end": {
+                "line": 5,
+                "column": 12
+              },
+              "startOffset": 83,
+              "endOffset": 117
+            },
+            "children": [
+              {
+                "id": "module/function_definition:0/with_statement:0/with_item:0",
+                "type": "with_item",
+                "speechSummary": "a como b",
+                "rawCode": "a as b",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 21
+                  },
+                  "startOffset": 94,
+                  "endOffset": 100
+                },
+                "children": []
+              },
+              {
+                "id": "module/function_definition:0/with_statement:0/with_item:1",
+                "type": "with_item",
+                "speechSummary": "c",
+                "rawCode": "c",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 24
+                  },
+                  "startOffset": 102,
+                  "endOffset": 103
+                },
+                "children": []
+              },
+              {
+                "id": "module/function_definition:0/with_statement:0/pass_statement:0",
+                "type": "pass_statement",
+                "speechSummary": "não faz nada",
+                "rawCode": "pass",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 5,
+                    "column": 12
+                  },
+                  "startOffset": 113,
+                  "endOffset": 117
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "module/function_definition:0/for_statement:0",
+            "type": "for_statement",
+            "speechSummary": "laço assíncrono para cada x em y, corpo com 1 instrução, com senão",
+            "rawCode": "async for x in y:\n        yield x\n    else:\n        pass",
+            "range": {
+              "start": {
+                "line": 6,
+                "column": 4
+              },
+              "end": {
+                "line": 9,
+                "column": 12
+              },
+              "startOffset": 122,
+              "endOffset": 178
+            },
+            "children": [
+              {
+                "id": "module/function_definition:0/for_statement:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: x",
+                "rawCode": "x",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 14
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 15
+                  },
+                  "startOffset": 132,
+                  "endOffset": 133
+                },
+                "children": []
+              },
+              {
+                "id": "module/function_definition:0/for_statement:0/right:0",
+                "type": "identifier",
+                "role": "right",
+                "speechSummary": "lado direito: y",
+                "rawCode": "y",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 19
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 20
+                  },
+                  "startOffset": 137,
+                  "endOffset": 138
+                },
+                "children": []
+              },
+              {
+                "id": "module/function_definition:0/for_statement:0/yield:0",
+                "type": "yield",
+                "speechSummary": "produz x",
+                "rawCode": "yield x",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 15
+                  },
+                  "startOffset": 148,
+                  "endOffset": 155
+                },
+                "children": [
+                  {
+                    "id": "module/function_definition:0/for_statement:0/yield:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "x",
+                    "rawCode": "x",
+                    "range": {
+                      "start": {
+                        "line": 7,
+                        "column": 14
+                      },
+                      "end": {
+                        "line": 7,
+                        "column": 15
+                      },
+                      "startOffset": 154,
+                      "endOffset": 155
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "module/function_definition:0/for_statement:0/alternative:0",
+                "type": "else_clause",
+                "role": "alternative",
+                "speechSummary": "senão, 1 instrução",
+                "rawCode": "else:\n        pass",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 9,
+                    "column": 12
+                  },
+                  "startOffset": 160,
+                  "endOffset": 178
+                },
+                "children": [
+                  {
+                    "id": "module/function_definition:0/for_statement:0/alternative:0/pass_statement:0",
+                    "type": "pass_statement",
+                    "speechSummary": "não faz nada",
+                    "rawCode": "pass",
+                    "range": {
+                      "start": {
+                        "line": 9,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 9,
+                        "column": 12
+                      },
+                      "startOffset": 174,
+                      "endOffset": 178
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "module/import_from_statement:0",
+        "type": "import_from_statement",
+        "speechSummary": "importa de módulo relativo .: q",
+        "rawCode": "from . import q",
+        "range": {
+          "start": {
+            "line": 10,
+            "column": 0
+          },
+          "end": {
+            "line": 10,
+            "column": 15
+          },
+          "startOffset": 179,
+          "endOffset": 194
+        },
+        "children": []
+      },
+      {
+        "id": "module/import_from_statement:1",
+        "type": "import_from_statement",
+        "speechSummary": "importa de módulo relativo .m: tudo",
+        "rawCode": "from .m import *",
+        "range": {
+          "start": {
+            "line": 11,
+            "column": 0
+          },
+          "end": {
+            "line": 11,
+            "column": 16
+          },
+          "startOffset": 195,
+          "endOffset": 211
+        },
+        "children": []
+      },
+      {
+        "id": "module/import_statement:0",
+        "type": "import_statement",
+        "speechSummary": "importa a.b como c, d",
+        "rawCode": "import a.b as c, d",
+        "range": {
+          "start": {
+            "line": 12,
+            "column": 0
+          },
+          "end": {
+            "line": 12,
+            "column": 18
+          },
+          "startOffset": 212,
+          "endOffset": 230
+        },
+        "children": []
+      },
+      {
+        "id": "module/assignment:0",
+        "type": "assignment",
+        "speechSummary": "x recebe y recebe 1",
+        "rawCode": "x = y = 1",
+        "range": {
+          "start": {
+            "line": 13,
+            "column": 0
+          },
+          "end": {
+            "line": 13,
+            "column": 9
+          },
+          "startOffset": 231,
+          "endOffset": 240
+        },
+        "children": [
+          {
+            "id": "module/assignment:0/left:0",
+            "type": "identifier",
+            "role": "left",
+            "speechSummary": "lado esquerdo: x",
+            "rawCode": "x",
+            "range": {
+              "start": {
+                "line": 13,
+                "column": 0
+              },
+              "end": {
+                "line": 13,
+                "column": 1
+              },
+              "startOffset": 231,
+              "endOffset": 232
+            },
+            "children": []
+          },
+          {
+            "id": "module/assignment:0/right:0",
+            "type": "assignment",
+            "role": "right",
+            "speechSummary": "lado direito: y recebe 1",
+            "rawCode": "y = 1",
+            "range": {
+              "start": {
+                "line": 13,
+                "column": 4
+              },
+              "end": {
+                "line": 13,
+                "column": 9
+              },
+              "startOffset": 235,
+              "endOffset": 240
+            },
+            "children": [
+              {
+                "id": "module/assignment:0/right:0/left:0",
+                "type": "identifier",
+                "role": "left",
+                "speechSummary": "lado esquerdo: y",
+                "rawCode": "y",
+                "range": {
+                  "start": {
+                    "line": 13,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 13,
+                    "column": 5
+                  },
+                  "startOffset": 235,
+                  "endOffset": 236
+                },
+                "children": []
+              },
+              {
+                "id": "module/assignment:0/right:0/right:0",
+                "type": "integer",
+                "role": "right",
+                "speechSummary": "lado direito: 1",
+                "rawCode": "1",
+                "range": {
+                  "start": {
+                    "line": 13,
+                    "column": 8
+                  },
+                  "end": {
+                    "line": 13,
+                    "column": 9
+                  },
+                  "startOffset": 239,
+                  "endOffset": 240
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "module/assignment:1",
+        "type": "assignment",
+        "speechSummary": "a, b recebe b, a",
+        "rawCode": "a, b = b, a",
+        "range": {
+          "start": {
+            "line": 14,
+            "column": 0
+          },
+          "end": {
+            "line": 14,
+            "column": 11
+          },
+          "startOffset": 241,
+          "endOffset": 252
+        },
+        "children": [
+          {
+            "id": "module/assignment:1/left:0",
+            "type": "pattern_list",
+            "role": "left",
+            "speechSummary": "a, b",
+            "rawCode": "a, b",
+            "range": {
+              "start": {
+                "line": 14,
+                "column": 0
+              },
+              "end": {
+                "line": 14,
+                "column": 4
+              },
+              "startOffset": 241,
+              "endOffset": 245
+            },
+            "children": [
+              {
+                "id": "module/assignment:1/left:0/identifier:0",
+                "type": "identifier",
+                "speechSummary": "a",
+                "rawCode": "a",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 14,
+                    "column": 1
+                  },
+                  "startOffset": 241,
+                  "endOffset": 242
+                },
+                "children": []
+              },
+              {
+                "id": "module/assignment:1/left:0/identifier:1",
+                "type": "identifier",
+                "speechSummary": "b",
+                "rawCode": "b",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "column": 3
+                  },
+                  "end": {
+                    "line": 14,
+                    "column": 4
+                  },
+                  "startOffset": 244,
+                  "endOffset": 245
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "module/assignment:1/right:0",
+            "type": "expression_list",
+            "role": "right",
+            "speechSummary": "b, a",
+            "rawCode": "b, a",
+            "range": {
+              "start": {
+                "line": 14,
+                "column": 7
+              },
+              "end": {
+                "line": 14,
+                "column": 11
+              },
+              "startOffset": 248,
+              "endOffset": 252
+            },
+            "children": [
+              {
+                "id": "module/assignment:1/right:0/identifier:0",
+                "type": "identifier",
+                "speechSummary": "b",
+                "rawCode": "b",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "column": 7
+                  },
+                  "end": {
+                    "line": 14,
+                    "column": 8
+                  },
+                  "startOffset": 248,
+                  "endOffset": 249
+                },
+                "children": []
+              },
+              {
+                "id": "module/assignment:1/right:0/identifier:1",
+                "type": "identifier",
+                "speechSummary": "a",
+                "rawCode": "a",
+                "range": {
+                  "start": {
+                    "line": 14,
+                    "column": 10
+                  },
+                  "end": {
+                    "line": 14,
+                    "column": 11
+                  },
+                  "startOffset": 251,
+                  "endOffset": 252
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "module/lambda:0",
+        "type": "lambda",
+        "speechSummary": "função anônima, sem parâmetros, retorna 0",
+        "rawCode": "lambda: 0",
+        "range": {
+          "start": {
+            "line": 15,
+            "column": 0
+          },
+          "end": {
+            "line": 15,
+            "column": 9
+          },
+          "startOffset": 253,
+          "endOffset": 262
+        },
+        "children": [
+          {
+            "id": "module/lambda:0/body:0",
+            "type": "integer",
+            "role": "body",
+            "speechSummary": "resultado: 0",
+            "rawCode": "0",
+            "range": {
+              "start": {
+                "line": 15,
+                "column": 8
+              },
+              "end": {
+                "line": 15,
+                "column": 9
+              },
+              "startOffset": 261,
+              "endOffset": 262
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "module/call:0",
+        "type": "call",
+        "speechSummary": "chamada de print, 3 argumentos: espalha args, espalha nomeados kw, sep recebe texto vazio",
+        "rawCode": "print(*args, **kw, sep=\"\")",
+        "range": {
+          "start": {
+            "line": 16,
+            "column": 0
+          },
+          "end": {
+            "line": 16,
+            "column": 26
+          },
+          "startOffset": 263,
+          "endOffset": 289
+        },
+        "children": [
+          {
+            "id": "module/call:0/argument:0",
+            "type": "list_splat",
+            "role": "argument",
+            "speechSummary": "argumento: espalha args",
+            "rawCode": "*args",
+            "range": {
+              "start": {
+                "line": 16,
+                "column": 6
+              },
+              "end": {
+                "line": 16,
+                "column": 11
+              },
+              "startOffset": 269,
+              "endOffset": 274
+            },
+            "children": [
+              {
+                "id": "module/call:0/argument:0/identifier:0",
+                "type": "identifier",
+                "speechSummary": "args",
+                "rawCode": "args",
+                "range": {
+                  "start": {
+                    "line": 16,
+                    "column": 7
+                  },
+                  "end": {
+                    "line": 16,
+                    "column": 11
+                  },
+                  "startOffset": 270,
+                  "endOffset": 274
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "module/call:0/argument:1",
+            "type": "dictionary_splat",
+            "role": "argument",
+            "speechSummary": "argumento: espalha nomeados kw",
+            "rawCode": "**kw",
+            "range": {
+              "start": {
+                "line": 16,
+                "column": 13
+              },
+              "end": {
+                "line": 16,
+                "column": 17
+              },
+              "startOffset": 276,
+              "endOffset": 280
+            },
+            "children": [
+              {
+                "id": "module/call:0/argument:1/identifier:0",
+                "type": "identifier",
+                "speechSummary": "kw",
+                "rawCode": "kw",
+                "range": {
+                  "start": {
+                    "line": 16,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 16,
+                    "column": 17
+                  },
+                  "startOffset": 278,
+                  "endOffset": 280
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "module/call:0/argument:2",
+            "type": "keyword_argument",
+            "role": "argument",
+            "speechSummary": "sep recebe texto vazio",
+            "rawCode": "sep=\"\"",
+            "range": {
+              "start": {
+                "line": 16,
+                "column": 19
+              },
+              "end": {
+                "line": 16,
+                "column": 25
+              },
+              "startOffset": 282,
+              "endOffset": 288
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "module/assignment:2",
+        "type": "assignment",
+        "speechSummary": "s recebe a índice fatia 1:2",
+        "rawCode": "s = a[1:2]",
+        "range": {
+          "start": {
+            "line": 17,
+            "column": 0
+          },
+          "end": {
+            "line": 17,
+            "column": 10
+          },
+          "startOffset": 290,
+          "endOffset": 300
+        },
+        "children": [
+          {
+            "id": "module/assignment:2/left:0",
+            "type": "identifier",
+            "role": "left",
+            "speechSummary": "lado esquerdo: s",
+            "rawCode": "s",
+            "range": {
+              "start": {
+                "line": 17,
+                "column": 0
+              },
+              "end": {
+                "line": 17,
+                "column": 1
+              },
+              "startOffset": 290,
+              "endOffset": 291
+            },
+            "children": []
+          },
+          {
+            "id": "module/assignment:2/right:0",
+            "type": "subscript",
+            "role": "right",
+            "speechSummary": "lado direito: a índice fatia 1:2",
+            "rawCode": "a[1:2]",
+            "range": {
+              "start": {
+                "line": 17,
+                "column": 4
+              },
+              "end": {
+                "line": 17,
+                "column": 10
+              },
+              "startOffset": 294,
+              "endOffset": 300
+            },
+            "children": [
+              {
+                "id": "module/assignment:2/right:0/value:0",
+                "type": "identifier",
+                "role": "value",
+                "speechSummary": "valor: a",
+                "rawCode": "a",
+                "range": {
+                  "start": {
+                    "line": 17,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 17,
+                    "column": 5
+                  },
+                  "startOffset": 294,
+                  "endOffset": 295
+                },
+                "children": []
+              },
+              {
+                "id": "module/assignment:2/right:0/subscript:0",
+                "type": "slice",
+                "role": "subscript",
+                "speechSummary": "fatia 1:2",
+                "rawCode": "1:2",
+                "range": {
+                  "start": {
+                    "line": 17,
+                    "column": 6
+                  },
+                  "end": {
+                    "line": 17,
+                    "column": 9
+                  },
+                  "startOffset": 296,
+                  "endOffset": 299
+                },
+                "children": [
+                  {
+                    "id": "module/assignment:2/right:0/subscript:0/integer:0",
+                    "type": "integer",
+                    "speechSummary": "1",
+                    "rawCode": "1",
+                    "range": {
+                      "start": {
+                        "line": 17,
+                        "column": 6
+                      },
+                      "end": {
+                        "line": 17,
+                        "column": 7
+                      },
+                      "startOffset": 296,
+                      "endOffset": 297
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "module/assignment:2/right:0/subscript:0/integer:1",
+                    "type": "integer",
+                    "speechSummary": "2",
+                    "rawCode": "2",
+                    "range": {
+                      "start": {
+                        "line": 17,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 17,
+                        "column": 9
+                      },
+                      "startOffset": 298,
+                      "endOffset": 299
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "module/try_statement:0",
+        "type": "try_statement",
+        "speechSummary": "bloco tentar, 1 instrução, com captura, com senão",
+        "rawCode": "try:\n    pass\nexcept (A, B):\n    pass\nelse:\n    pass",
+        "range": {
+          "start": {
+            "line": 18,
+            "column": 0
+          },
+          "end": {
+            "line": 23,
+            "column": 8
+          },
+          "startOffset": 301,
+          "endOffset": 353
+        },
+        "children": [
+          {
+            "id": "module/try_statement:0/pass_statement:0",
+            "type": "pass_statement",
+            "speechSummary": "não faz nada",
+            "rawCode": "pass",
+            "range": {
+              "start": {
+                "line": 19,
+                "column": 4
+              },
+              "end": {
+                "line": 19,
+                "column": 8
+              },
+              "startOffset": 310,
+              "endOffset": 314
+            },
+            "children": []
+          },
+          {
+            "id": "module/try_statement:0/except_clause:0",
+            "type": "except_clause",
+            "speechSummary": "captura tupla com 2 itens, 1 instrução",
+            "rawCode": "except (A, B):\n    pass",
+            "range": {
+              "start": {
+                "line": 20,
+                "column": 0
+              },
+              "end": {
+                "line": 21,
+                "column": 8
+              },
+              "startOffset": 315,
+              "endOffset": 338
+            },
+            "children": [
+              {
+                "id": "module/try_statement:0/except_clause:0/value:0",
+                "type": "tuple",
+                "role": "value",
+                "speechSummary": "tupla com 2 itens",
+                "rawCode": "(A, B)",
+                "range": {
+                  "start": {
+                    "line": 20,
+                    "column": 7
+                  },
+                  "end": {
+                    "line": 20,
+                    "column": 13
+                  },
+                  "startOffset": 322,
+                  "endOffset": 328
+                },
+                "children": [
+                  {
+                    "id": "module/try_statement:0/except_clause:0/value:0/identifier:0",
+                    "type": "identifier",
+                    "speechSummary": "A",
+                    "rawCode": "A",
+                    "range": {
+                      "start": {
+                        "line": 20,
+                        "column": 8
+                      },
+                      "end": {
+                        "line": 20,
+                        "column": 9
+                      },
+                      "startOffset": 323,
+                      "endOffset": 324
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "module/try_statement:0/except_clause:0/value:0/identifier:1",
+                    "type": "identifier",
+                    "speechSummary": "B",
+                    "rawCode": "B",
+                    "range": {
+                      "start": {
+                        "line": 20,
+                        "column": 11
+                      },
+                      "end": {
+                        "line": 20,
+                        "column": 12
+                      },
+                      "startOffset": 326,
+                      "endOffset": 327
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "module/try_statement:0/except_clause:0/pass_statement:0",
+                "type": "pass_statement",
+                "speechSummary": "não faz nada",
+                "rawCode": "pass",
+                "range": {
+                  "start": {
+                    "line": 21,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 21,
+                    "column": 8
+                  },
+                  "startOffset": 334,
+                  "endOffset": 338
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "module/try_statement:0/else_clause:0",
+            "type": "else_clause",
+            "speechSummary": "senão, 1 instrução",
+            "rawCode": "else:\n    pass",
+            "range": {
+              "start": {
+                "line": 22,
+                "column": 0
+              },
+              "end": {
+                "line": 23,
+                "column": 8
+              },
+              "startOffset": 339,
+              "endOffset": 353
+            },
+            "children": [
+              {
+                "id": "module/try_statement:0/else_clause:0/pass_statement:0",
+                "type": "pass_statement",
+                "speechSummary": "não faz nada",
+                "rawCode": "pass",
+                "range": {
+                  "start": {
+                    "line": 23,
+                    "column": 4
+                  },
+                  "end": {
+                    "line": 23,
+                    "column": 8
+                  },
+                  "startOffset": 349,
+                  "endOffset": 353
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

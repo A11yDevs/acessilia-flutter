@@ -7,7 +7,7 @@
         "ready": {
           "screenId": "home",
           "title": "Acessília",
-          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\n\nwidget root = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(\n      text: data.heading,\n      level: 2,\n    ),\n    SizedBox(height: 12.0),\n    Text(\n      text: data.subheading,\n    ),\n    SizedBox(height: 32.0),\n    switch data.authState {\n      \"authenticated\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"dashboard\" },\n        child: Padding(\n          padding: [16.0, 12.0],\n          child: Text(text: \"Ir para o painel\"),\n        ),\n      ),\n      default: ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Padding(\n          padding: [16.0, 12.0],\n          child: Text(text: \"Entrar na sua conta\"),\n        ),\n      ),\n    },\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"navigate\" { screenId: \"details\" },\n      child: Text(text: \"Sobre a acessibilidade do aplicativo\"),\n    ),\n  ],\n);\n",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.accessibility;\n\nwidget root = ListView(\n  padding: [24.0],\n  children: [\n    SemanticHeader(\n      text: data.heading,\n      level: 2,\n    ),\n    SizedBox(height: 12.0),\n    Text(\n      text: data.subheading,\n    ),\n    SizedBox(height: 32.0),\n    switch data.authState {\n      \"authenticated\": ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"dashboard\" },\n        child: Padding(\n          padding: [16.0, 12.0],\n          child: Text(text: \"Ir para o painel\"),\n        ),\n      ),\n      default: ElevatedButton(\n        onPressed: event \"navigate\" { screenId: \"login\" },\n        child: Padding(\n          padding: [16.0, 12.0],\n          child: Text(text: \"Entrar na sua conta\"),\n        ),\n      ),\n    },\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"navigate\" { screenId: \"code_reader\" },\n      child: Text(text: \"Leitor de código acessível\"),\n    ),\n    SizedBox(height: 12.0),\n    OutlinedButton(\n      onPressed: event \"navigate\" { screenId: \"details\" },\n      child: Text(text: \"Sobre a acessibilidade do aplicativo\"),\n    ),\n  ],\n);\n",
           "initialData": {
             "authState": "anonymous",
             "heading": "Bem-vindo à Acessília",
@@ -108,6 +108,10 @@
               {
                 "screenId": "accessibility_requests",
                 "label": "Solicitações de Acessibilidade"
+              },
+              {
+                "screenId": "code_reader",
+                "label": "Leitor de código acessível"
               },
               {
                 "screenId": "preferences",
@@ -259,6 +263,10 @@
                 "label": "Solicitações de Acessibilidade"
               },
               {
+                "screenId": "code_reader",
+                "label": "Leitor de código acessível"
+              },
+              {
                 "screenId": "preferences",
                 "label": "Preferências de Acessibilidade"
               },
@@ -408,6 +416,10 @@
                 "label": "Solicitações de Acessibilidade"
               },
               {
+                "screenId": "code_reader",
+                "label": "Leitor de código acessível"
+              },
+              {
                 "screenId": "preferences",
                 "label": "Preferências de Acessibilidade"
               },
@@ -555,6 +567,10 @@
               {
                 "screenId": "accessibility_requests",
                 "label": "Solicitações de Acessibilidade"
+              },
+              {
+                "screenId": "code_reader",
+                "label": "Leitor de código acessível"
               },
               {
                 "screenId": "preferences",
@@ -13849,6 +13865,22 @@
             "versionLabel": "Versão do Sistema: 1.0.0",
             "environmentLabel": "Ambiente: production",
             "debugLabel": "Debug Mode: Não"
+          }
+        }
+      }
+    },
+    {
+      "screenId": "code_reader",
+      "variants": {
+        "ready": {
+          "screenId": "code_reader",
+          "title": "Leitor de código",
+          "rfwtxt": "import core.widgets;\nimport core.material;\nimport acessilia.code;\n\nwidget root = Column(\n  crossAxisAlignment: \"stretch\",\n  children: [\n    Padding(\n      padding: [16.0, 8.0, 16.0, 0.0],\n      child: Row(\n        children: [\n          OutlinedButton(\n            onPressed: event \"back\" {},\n            child: Text(text: \"Voltar\"),\n          ),\n        ],\n      ),\n    ),\n    Expanded(\n      child: CodeNavigator(\n        source: data.code.source,\n        title: data.code.title,\n        language: data.code.language,\n        locale: \"pt-BR\",\n      ),\n    ),\n  ],\n);\n",
+          "initialData": {
+            "code": {
+              "source": "function calcularFrete(peso, destino) {\n  const taxaBase = 10;\n  if (peso > 30 && destino !== \"local\") {\n    return taxaBase + peso * 1.5;\n  } else if (peso === 0) {\n    return 0;\n  }\n  const ajustar = (valor) => valor * 1.1;\n  return ajustar(taxaBase);\n}\n",
+              "title": "calcular-frete.js"
+            }
           }
         }
       }

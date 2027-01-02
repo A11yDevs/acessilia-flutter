@@ -108,6 +108,7 @@ void main() {
         'reviews',
         'certificates',
         'accessibility_requests',
+        'code_reader',
         'preferences',
         'details',
       ]),
@@ -169,6 +170,7 @@ void main() {
         'subjects',
         'notifications',
         'accessibility_requests',
+        'code_reader',
         'preferences',
         'details',
       ]),
@@ -230,6 +232,7 @@ void main() {
         'admin_backups',
         'admin_system_config',
         'admin_lbi_report',
+        'code_reader',
       ];
       for (final screenId in screenIds) {
         final payload = ScreenBuilders.buildScreen(screenId)!;

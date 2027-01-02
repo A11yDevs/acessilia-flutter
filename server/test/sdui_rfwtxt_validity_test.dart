@@ -24,6 +24,7 @@ const Set<String> _allowedImports = <String>{
   'core.material',
   'acessilia.accessibility',
   'acessilia.forms',
+  'acessilia.code',
 };
 
 /// Telas que existiam no veredito. Se uma sumir do switch, este teste falha
@@ -65,6 +66,7 @@ const List<String> _knownScreens = <String>[
   'admin_processing_jobs',
   'admin_backups',
   'admin_system_config',
+  'code_reader',
 ];
 
 /// Parâmetros ricos para exercitar os ramos dos builders que dependem de

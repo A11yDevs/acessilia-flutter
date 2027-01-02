@@ -65,6 +65,9 @@ extension _SduiScreenData on _SduiContext {
                 'accessibility_requests',
                 'Solicitações de Acessibilidade',
               ),
+            // Ferramenta pública, sem permissão: quem entrou não volta à
+            // home, então o painel também precisa oferecê-la.
+            menuEntry('code_reader', 'Leitor de código acessível'),
             menuEntry('preferences', 'Preferências de Acessibilidade'),
             menuEntry('details', 'Sobre a acessibilidade do aplicativo'),
           ];

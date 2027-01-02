@@ -49,6 +49,11 @@ widget root = ListView(
     },
     SizedBox(height: 12.0),
     OutlinedButton(
+      onPressed: event "navigate" { screenId: "code_reader" },
+      child: Text(text: "Leitor de código acessível"),
+    ),
+    SizedBox(height: 12.0),
+    OutlinedButton(
       onPressed: event "navigate" { screenId: "details" },
       child: Text(text: "Sobre a acessibilidade do aplicativo"),
     ),

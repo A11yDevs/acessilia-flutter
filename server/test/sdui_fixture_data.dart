@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 
-/// Gera as fixtures das 41 telas SDUI consumidas pelos testes de
+/// Gera as fixtures das 42 telas SDUI consumidas pelos testes de
 /// semântica do cliente (`app/test/fixtures/sdui_screens.json`).
 ///
 /// As fixtures são GERADAS a partir do servidor de verdade
@@ -27,7 +27,7 @@ import 'package:acessilia_sdui_server/src/screens/screen_builders.dart';
 /// quando há `switch data.listState`; `errorAnonymous` junto de
 /// `error` (`errorAction: login`: botão "Entrar", sem loop de retry).
 
-/// As 41 telas do switch de [ScreenBuilders.buildScreen]. O teste de
+/// As 42 telas do switch de [ScreenBuilders.buildScreen]. O teste de
 /// sincronia confere esta lista contra o código-fonte, para tela nova
 /// não ficar fora da cobertura de semântica em silêncio.
 const List<String> sduiFixtureScreenIds = <String>[
@@ -72,6 +72,7 @@ const List<String> sduiFixtureScreenIds = <String>[
   'admin_backups',
   'admin_system_config',
   'admin_lbi_report',
+  'code_reader',
 ];
 
 const Map<String, String> _queryParams = <String, String>{
@@ -615,6 +616,7 @@ Map<String, Object> _dataFor(String screenId, String variant) {
           'screenId': 'accessibility_requests',
           'label': 'Solicitações de Acessibilidade',
         },
+        {'screenId': 'code_reader', 'label': 'Leitor de código acessível'},
         {'screenId': 'preferences', 'label': 'Preferências de Acessibilidade'},
         {
           'screenId': 'details',

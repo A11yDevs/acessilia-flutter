@@ -1,0 +1,88 @@
+{
+  "version": "1.0",
+  "language": "python",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-python"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "module",
+    "type": "module",
+    "speechSummary": "módulo, vazio, 3 comentários",
+    "rawCode": "# Arquivo só com comentários.\n# Segunda linha.\n\n# Fim.\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 4,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 55
+    },
+    "children": [
+      {
+        "id": "module/comment:0",
+        "type": "comment",
+        "speechSummary": "comentário: Arquivo só com comentários.",
+        "rawCode": "# Arquivo só com comentários.",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 0,
+            "column": 29
+          },
+          "startOffset": 0,
+          "endOffset": 29
+        },
+        "children": []
+      },
+      {
+        "id": "module/comment:1",
+        "type": "comment",
+        "speechSummary": "comentário: Segunda linha.",
+        "rawCode": "# Segunda linha.",
+        "range": {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 16
+          },
+          "startOffset": 30,
+          "endOffset": 46
+        },
+        "children": []
+      },
+      {
+        "id": "module/comment:2",
+        "type": "comment",
+        "speechSummary": "comentário: Fim.",
+        "rawCode": "# Fim.",
+        "range": {
+          "start": {
+            "line": 3,
+            "column": 0
+          },
+          "end": {
+            "line": 3,
+            "column": 6
+          },
+          "startOffset": 48,
+          "endOffset": 54
+        },
+        "children": []
+      }
+    ]
+  }
+}

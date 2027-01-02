@@ -1,0 +1,22 @@
+{
+ "source": "",
+ "language": "python",
+ "root": {
+  "type": "module",
+  "named": true,
+  "field": null,
+  "error": false,
+  "missing": false,
+  "start": {
+   "line": 0,
+   "column": 0
+  },
+  "end": {
+   "line": 0,
+   "column": 0
+  },
+  "startOffset": 0,
+  "endOffset": 0,
+  "children": []
+ }
+}

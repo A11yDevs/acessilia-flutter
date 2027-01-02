@@ -1,0 +1,352 @@
+{
+ "source": "def soma(a, b:\n    if a > b\n        return a\n",
+ "language": "python",
+ "root": {
+  "type": "module",
+  "named": true,
+  "field": null,
+  "error": false,
+  "missing": false,
+  "start": {
+   "line": 0,
+   "column": 0
+  },
+  "end": {
+   "line": 3,
+   "column": 0
+  },
+  "startOffset": 0,
+  "endOffset": 45,
+  "children": [
+   {
+    "type": "ERROR",
+    "named": true,
+    "field": null,
+    "error": true,
+    "missing": false,
+    "start": {
+     "line": 0,
+     "column": 0
+    },
+    "end": {
+     "line": 2,
+     "column": 16
+    },
+    "startOffset": 0,
+    "endOffset": 44,
+    "children": [
+     {
+      "type": "def",
+      "named": false,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 0
+      },
+      "end": {
+       "line": 0,
+       "column": 3
+      },
+      "startOffset": 0,
+      "endOffset": 3,
+      "children": []
+     },
+     {
+      "type": "identifier",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 4
+      },
+      "end": {
+       "line": 0,
+       "column": 8
+      },
+      "startOffset": 4,
+      "endOffset": 8,
+      "children": []
+     },
+     {
+      "type": "(",
+      "named": false,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 8
+      },
+      "end": {
+       "line": 0,
+       "column": 9
+      },
+      "startOffset": 8,
+      "endOffset": 9,
+      "children": []
+     },
+     {
+      "type": "identifier",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 9
+      },
+      "end": {
+       "line": 0,
+       "column": 10
+      },
+      "startOffset": 9,
+      "endOffset": 10,
+      "children": []
+     },
+     {
+      "type": ",",
+      "named": false,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 10
+      },
+      "end": {
+       "line": 0,
+       "column": 11
+      },
+      "startOffset": 10,
+      "endOffset": 11,
+      "children": []
+     },
+     {
+      "type": "typed_parameter",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 0,
+       "column": 12
+      },
+      "end": {
+       "line": 1,
+       "column": 12
+      },
+      "startOffset": 12,
+      "endOffset": 27,
+      "children": [
+       {
+        "type": "identifier",
+        "named": true,
+        "field": null,
+        "error": false,
+        "missing": false,
+        "start": {
+         "line": 0,
+         "column": 12
+        },
+        "end": {
+         "line": 0,
+         "column": 13
+        },
+        "startOffset": 12,
+        "endOffset": 13,
+        "children": []
+       },
+       {
+        "type": ":",
+        "named": false,
+        "field": null,
+        "error": false,
+        "missing": false,
+        "start": {
+         "line": 0,
+         "column": 13
+        },
+        "end": {
+         "line": 0,
+         "column": 14
+        },
+        "startOffset": 13,
+        "endOffset": 14,
+        "children": []
+       },
+       {
+        "type": "ERROR",
+        "named": true,
+        "field": null,
+        "error": true,
+        "missing": false,
+        "start": {
+         "line": 1,
+         "column": 4
+        },
+        "end": {
+         "line": 1,
+         "column": 6
+        },
+        "startOffset": 19,
+        "endOffset": 21,
+        "children": [
+         {
+          "type": "if",
+          "named": false,
+          "field": null,
+          "error": false,
+          "missing": false,
+          "start": {
+           "line": 1,
+           "column": 4
+          },
+          "end": {
+           "line": 1,
+           "column": 6
+          },
+          "startOffset": 19,
+          "endOffset": 21,
+          "children": []
+         }
+        ]
+       },
+       {
+        "type": "type",
+        "named": true,
+        "field": "type",
+        "error": false,
+        "missing": false,
+        "start": {
+         "line": 1,
+         "column": 7
+        },
+        "end": {
+         "line": 1,
+         "column": 12
+        },
+        "startOffset": 22,
+        "endOffset": 27,
+        "children": [
+         {
+          "type": "comparison_operator",
+          "named": true,
+          "field": null,
+          "error": false,
+          "missing": false,
+          "start": {
+           "line": 1,
+           "column": 7
+          },
+          "end": {
+           "line": 1,
+           "column": 12
+          },
+          "startOffset": 22,
+          "endOffset": 27,
+          "children": [
+           {
+            "type": "identifier",
+            "named": true,
+            "field": null,
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 1,
+             "column": 7
+            },
+            "end": {
+             "line": 1,
+             "column": 8
+            },
+            "startOffset": 22,
+            "endOffset": 23,
+            "children": []
+           },
+           {
+            "type": ">",
+            "named": false,
+            "field": "operators",
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 1,
+             "column": 9
+            },
+            "end": {
+             "line": 1,
+             "column": 10
+            },
+            "startOffset": 24,
+            "endOffset": 25,
+            "children": []
+           },
+           {
+            "type": "identifier",
+            "named": true,
+            "field": null,
+            "error": false,
+            "missing": false,
+            "start": {
+             "line": 1,
+             "column": 11
+            },
+            "end": {
+             "line": 1,
+             "column": 12
+            },
+            "startOffset": 26,
+            "endOffset": 27,
+            "children": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "identifier",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 2,
+       "column": 8
+      },
+      "end": {
+       "line": 2,
+       "column": 14
+      },
+      "startOffset": 36,
+      "endOffset": 42,
+      "children": []
+     },
+     {
+      "type": "identifier",
+      "named": true,
+      "field": null,
+      "error": false,
+      "missing": false,
+      "start": {
+       "line": 2,
+       "column": 15
+      },
+      "end": {
+       "line": 2,
+       "column": 16
+      },
+      "startOffset": 43,
+      "endOffset": 44,
+      "children": []
+     }
+    ]
+   }
+  ]
+ }
+}

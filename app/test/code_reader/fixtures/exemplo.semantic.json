@@ -1,0 +1,805 @@
+{
+  "version": "1.0",
+  "language": "javascript",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-javascript"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": false,
+  "root": {
+    "id": "program",
+    "type": "program",
+    "speechSummary": "programa, 1 instrução",
+    "rawCode": "function calcularFrete(peso, destino) {\n  const taxaBase = 10;\n  if (peso > 30 && destino !== \"local\") {\n    return taxaBase + peso * 1.5;\n  } else if (peso === 0) {\n    return 0;\n  }\n  const ajustar = (valor) => valor * 1.1;\n  return ajustar(taxaBase);\n}\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 10,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 256
+    },
+    "children": [
+      {
+        "id": "program/function_declaration:0",
+        "type": "function_declaration",
+        "speechSummary": "função calcularFrete, 2 parâmetros: peso, destino, corpo com 4 instruções",
+        "rawCode": "function calcularFrete(peso, destino) {\n  const taxaBase = 10;\n  if (peso > 30 && destino !== \"local\") {\n    return taxaBase + peso * 1.5;\n  } else if (peso === 0) {\n    return 0;\n  }\n  const ajustar = (valor) => valor * 1.1;\n  return ajustar(taxaBase);\n}",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 9,
+            "column": 1
+          },
+          "startOffset": 0,
+          "endOffset": 255
+        },
+        "children": [
+          {
+            "id": "program/function_declaration:0/parameters:0",
+            "type": "formal_parameters",
+            "role": "parameters",
+            "speechSummary": "2 parâmetros: peso, destino",
+            "rawCode": "(peso, destino)",
+            "range": {
+              "start": {
+                "line": 0,
+                "column": 22
+              },
+              "end": {
+                "line": 0,
+                "column": 37
+              },
+              "startOffset": 22,
+              "endOffset": 37
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/parameters:0/identifier:0",
+                "type": "identifier",
+                "speechSummary": "parâmetro peso",
+                "rawCode": "peso",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 27
+                  },
+                  "startOffset": 23,
+                  "endOffset": 27
+                },
+                "children": []
+              },
+              {
+                "id": "program/function_declaration:0/parameters:0/identifier:1",
+                "type": "identifier",
+                "speechSummary": "parâmetro destino",
+                "rawCode": "destino",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 29
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 36
+                  },
+                  "startOffset": 29,
+                  "endOffset": 36
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/function_declaration:0/lexical_declaration:0",
+            "type": "lexical_declaration",
+            "speechSummary": "constante taxaBase recebe 10",
+            "rawCode": "const taxaBase = 10;",
+            "range": {
+              "start": {
+                "line": 1,
+                "column": 2
+              },
+              "end": {
+                "line": 1,
+                "column": 22
+              },
+              "startOffset": 42,
+              "endOffset": 62
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/lexical_declaration:0/value:0",
+                "type": "number",
+                "role": "value",
+                "speechSummary": "valor: 10",
+                "rawCode": "10",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 19
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 21
+                  },
+                  "startOffset": 59,
+                  "endOffset": 61
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "program/function_declaration:0/if_statement:0",
+            "type": "if_statement",
+            "speechSummary": "condicional se: peso maior que 30 e destino estritamente diferente de texto local, bloco com 1 instrução, com senão se",
+            "rawCode": "if (peso > 30 && destino !== \"local\") {\n    return taxaBase + peso * 1.5;\n  } else if (peso === 0) {\n    return 0;\n  }",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 2
+              },
+              "end": {
+                "line": 6,
+                "column": 3
+              },
+              "startOffset": 65,
+              "endOffset": 183
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/if_statement:0/condition:0",
+                "type": "binary_expression",
+                "role": "condition",
+                "speechSummary": "condição: peso maior que 30 e destino estritamente diferente de texto local",
+                "rawCode": "peso > 30 && destino !== \"local\"",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 6
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 38
+                  },
+                  "startOffset": 69,
+                  "endOffset": 101
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/if_statement:0/condition:0/left:0",
+                    "type": "binary_expression",
+                    "role": "left",
+                    "speechSummary": "lado esquerdo: peso maior que 30",
+                    "rawCode": "peso > 30",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 6
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 15
+                      },
+                      "startOffset": 69,
+                      "endOffset": 78
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/condition:0/left:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: peso",
+                        "rawCode": "peso",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 6
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 10
+                          },
+                          "startOffset": 69,
+                          "endOffset": 73
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/condition:0/left:0/right:0",
+                        "type": "number",
+                        "role": "right",
+                        "speechSummary": "lado direito: 30",
+                        "rawCode": "30",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 13
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 15
+                          },
+                          "startOffset": 76,
+                          "endOffset": 78
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/function_declaration:0/if_statement:0/condition:0/right:0",
+                    "type": "binary_expression",
+                    "role": "right",
+                    "speechSummary": "lado direito: destino estritamente diferente de texto local",
+                    "rawCode": "destino !== \"local\"",
+                    "range": {
+                      "start": {
+                        "line": 2,
+                        "column": 19
+                      },
+                      "end": {
+                        "line": 2,
+                        "column": 38
+                      },
+                      "startOffset": 82,
+                      "endOffset": 101
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/condition:0/right:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: destino",
+                        "rawCode": "destino",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 19
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 26
+                          },
+                          "startOffset": 82,
+                          "endOffset": 89
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/condition:0/right:0/right:0",
+                        "type": "string",
+                        "role": "right",
+                        "speechSummary": "lado direito: texto local",
+                        "rawCode": "\"local\"",
+                        "range": {
+                          "start": {
+                            "line": 2,
+                            "column": 31
+                          },
+                          "end": {
+                            "line": 2,
+                            "column": 38
+                          },
+                          "startOffset": 94,
+                          "endOffset": 101
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ],
+                "flags": {
+                  "grouped": true
+                }
+              },
+              {
+                "id": "program/function_declaration:0/if_statement:0/consequence:0",
+                "type": "statement_block",
+                "role": "consequence",
+                "speechSummary": "então: bloco com 1 instrução",
+                "rawCode": "{\n    return taxaBase + peso * 1.5;\n  }",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 40
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 3
+                  },
+                  "startOffset": 103,
+                  "endOffset": 142
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0",
+                    "type": "return_statement",
+                    "speechSummary": "retorna taxaBase mais peso vezes 1,5",
+                    "rawCode": "return taxaBase + peso * 1.5;",
+                    "range": {
+                      "start": {
+                        "line": 3,
+                        "column": 4
+                      },
+                      "end": {
+                        "line": 3,
+                        "column": 33
+                      },
+                      "startOffset": 109,
+                      "endOffset": 138
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0",
+                        "type": "binary_expression",
+                        "speechSummary": "taxaBase mais peso vezes 1,5",
+                        "rawCode": "taxaBase + peso * 1.5",
+                        "range": {
+                          "start": {
+                            "line": 3,
+                            "column": 11
+                          },
+                          "end": {
+                            "line": 3,
+                            "column": 32
+                          },
+                          "startOffset": 116,
+                          "endOffset": 137
+                        },
+                        "children": [
+                          {
+                            "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/left:0",
+                            "type": "identifier",
+                            "role": "left",
+                            "speechSummary": "lado esquerdo: taxaBase",
+                            "rawCode": "taxaBase",
+                            "range": {
+                              "start": {
+                                "line": 3,
+                                "column": 11
+                              },
+                              "end": {
+                                "line": 3,
+                                "column": 19
+                              },
+                              "startOffset": 116,
+                              "endOffset": 124
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0",
+                            "type": "binary_expression",
+                            "role": "right",
+                            "speechSummary": "lado direito: peso vezes 1,5",
+                            "rawCode": "peso * 1.5",
+                            "range": {
+                              "start": {
+                                "line": 3,
+                                "column": 22
+                              },
+                              "end": {
+                                "line": 3,
+                                "column": 32
+                              },
+                              "startOffset": 127,
+                              "endOffset": 137
+                            },
+                            "children": [
+                              {
+                                "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0/left:0",
+                                "type": "identifier",
+                                "role": "left",
+                                "speechSummary": "lado esquerdo: peso",
+                                "rawCode": "peso",
+                                "range": {
+                                  "start": {
+                                    "line": 3,
+                                    "column": 22
+                                  },
+                                  "end": {
+                                    "line": 3,
+                                    "column": 26
+                                  },
+                                  "startOffset": 127,
+                                  "endOffset": 131
+                                },
+                                "children": []
+                              },
+                              {
+                                "id": "program/function_declaration:0/if_statement:0/consequence:0/return_statement:0/binary_expression:0/right:0/right:0",
+                                "type": "number",
+                                "role": "right",
+                                "speechSummary": "lado direito: 1,5",
+                                "rawCode": "1.5",
+                                "range": {
+                                  "start": {
+                                    "line": 3,
+                                    "column": 29
+                                  },
+                                  "end": {
+                                    "line": 3,
+                                    "column": 32
+                                  },
+                                  "startOffset": 134,
+                                  "endOffset": 137
+                                },
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "program/function_declaration:0/if_statement:0/alternative:0",
+                "type": "if_statement",
+                "role": "alternative",
+                "speechSummary": "senão se: peso estritamente igual a 0, bloco com 1 instrução",
+                "rawCode": "if (peso === 0) {\n    return 0;\n  }",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 3
+                  },
+                  "startOffset": 148,
+                  "endOffset": 183
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/if_statement:0/alternative:0/condition:0",
+                    "type": "binary_expression",
+                    "role": "condition",
+                    "speechSummary": "condição: peso estritamente igual a 0",
+                    "rawCode": "peso === 0",
+                    "range": {
+                      "start": {
+                        "line": 4,
+                        "column": 13
+                      },
+                      "end": {
+                        "line": 4,
+                        "column": 23
+                      },
+                      "startOffset": 152,
+                      "endOffset": 162
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/alternative:0/condition:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: peso",
+                        "rawCode": "peso",
+                        "range": {
+                          "start": {
+                            "line": 4,
+                            "column": 13
+                          },
+                          "end": {
+                            "line": 4,
+                            "column": 17
+                          },
+                          "startOffset": 152,
+                          "endOffset": 156
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/alternative:0/condition:0/right:0",
+                        "type": "number",
+                        "role": "right",
+                        "speechSummary": "lado direito: 0",
+                        "rawCode": "0",
+                        "range": {
+                          "start": {
+                            "line": 4,
+                            "column": 22
+                          },
+                          "end": {
+                            "line": 4,
+                            "column": 23
+                          },
+                          "startOffset": 161,
+                          "endOffset": 162
+                        },
+                        "children": []
+                      }
+                    ],
+                    "flags": {
+                      "grouped": true
+                    }
+                  },
+                  {
+                    "id": "program/function_declaration:0/if_statement:0/alternative:0/consequence:0",
+                    "type": "statement_block",
+                    "role": "consequence",
+                    "speechSummary": "então: bloco com 1 instrução",
+                    "rawCode": "{\n    return 0;\n  }",
+                    "range": {
+                      "start": {
+                        "line": 4,
+                        "column": 25
+                      },
+                      "end": {
+                        "line": 6,
+                        "column": 3
+                      },
+                      "startOffset": 164,
+                      "endOffset": 183
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/if_statement:0/alternative:0/consequence:0/return_statement:0",
+                        "type": "return_statement",
+                        "speechSummary": "retorna 0",
+                        "rawCode": "return 0;",
+                        "range": {
+                          "start": {
+                            "line": 5,
+                            "column": 4
+                          },
+                          "end": {
+                            "line": 5,
+                            "column": 13
+                          },
+                          "startOffset": 170,
+                          "endOffset": 179
+                        },
+                        "children": [
+                          {
+                            "id": "program/function_declaration:0/if_statement:0/alternative:0/consequence:0/return_statement:0/number:0",
+                            "type": "number",
+                            "speechSummary": "0",
+                            "rawCode": "0",
+                            "range": {
+                              "start": {
+                                "line": 5,
+                                "column": 11
+                              },
+                              "end": {
+                                "line": 5,
+                                "column": 12
+                              },
+                              "startOffset": 177,
+                              "endOffset": 178
+                            },
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/function_declaration:0/lexical_declaration:1",
+            "type": "lexical_declaration",
+            "speechSummary": "constante ajustar recebe função anônima, 1 parâmetro: valor",
+            "rawCode": "const ajustar = (valor) => valor * 1.1;",
+            "range": {
+              "start": {
+                "line": 7,
+                "column": 2
+              },
+              "end": {
+                "line": 7,
+                "column": 41
+              },
+              "startOffset": 186,
+              "endOffset": 225
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/lexical_declaration:1/value:0",
+                "type": "arrow_function",
+                "role": "value",
+                "speechSummary": "função anônima, 1 parâmetro: valor, retorna valor vezes 1,1",
+                "rawCode": "(valor) => valor * 1.1",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 18
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 40
+                  },
+                  "startOffset": 202,
+                  "endOffset": 224
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/lexical_declaration:1/value:0/parameters:0",
+                    "type": "formal_parameters",
+                    "role": "parameters",
+                    "speechSummary": "1 parâmetro: valor",
+                    "rawCode": "(valor)",
+                    "range": {
+                      "start": {
+                        "line": 7,
+                        "column": 18
+                      },
+                      "end": {
+                        "line": 7,
+                        "column": 25
+                      },
+                      "startOffset": 202,
+                      "endOffset": 209
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/lexical_declaration:1/value:0/parameters:0/identifier:0",
+                        "type": "identifier",
+                        "speechSummary": "parâmetro valor",
+                        "rawCode": "valor",
+                        "range": {
+                          "start": {
+                            "line": 7,
+                            "column": 19
+                          },
+                          "end": {
+                            "line": 7,
+                            "column": 24
+                          },
+                          "startOffset": 203,
+                          "endOffset": 208
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program/function_declaration:0/lexical_declaration:1/value:0/body:0",
+                    "type": "binary_expression",
+                    "role": "body",
+                    "speechSummary": "resultado: valor vezes 1,1",
+                    "rawCode": "valor * 1.1",
+                    "range": {
+                      "start": {
+                        "line": 7,
+                        "column": 29
+                      },
+                      "end": {
+                        "line": 7,
+                        "column": 40
+                      },
+                      "startOffset": 213,
+                      "endOffset": 224
+                    },
+                    "children": [
+                      {
+                        "id": "program/function_declaration:0/lexical_declaration:1/value:0/body:0/left:0",
+                        "type": "identifier",
+                        "role": "left",
+                        "speechSummary": "lado esquerdo: valor",
+                        "rawCode": "valor",
+                        "range": {
+                          "start": {
+                            "line": 7,
+                            "column": 29
+                          },
+                          "end": {
+                            "line": 7,
+                            "column": 34
+                          },
+                          "startOffset": 213,
+                          "endOffset": 218
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "program/function_declaration:0/lexical_declaration:1/value:0/body:0/right:0",
+                        "type": "number",
+                        "role": "right",
+                        "speechSummary": "lado direito: 1,1",
+                        "rawCode": "1.1",
+                        "range": {
+                          "start": {
+                            "line": 7,
+                            "column": 37
+                          },
+                          "end": {
+                            "line": 7,
+                            "column": 40
+                          },
+                          "startOffset": 221,
+                          "endOffset": 224
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "program/function_declaration:0/return_statement:0",
+            "type": "return_statement",
+            "speechSummary": "retorna chamada de ajustar com taxaBase",
+            "rawCode": "return ajustar(taxaBase);",
+            "range": {
+              "start": {
+                "line": 8,
+                "column": 2
+              },
+              "end": {
+                "line": 8,
+                "column": 27
+              },
+              "startOffset": 228,
+              "endOffset": 253
+            },
+            "children": [
+              {
+                "id": "program/function_declaration:0/return_statement:0/call_expression:0",
+                "type": "call_expression",
+                "speechSummary": "chamada de ajustar, 1 argumento: taxaBase",
+                "rawCode": "ajustar(taxaBase)",
+                "range": {
+                  "start": {
+                    "line": 8,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 8,
+                    "column": 26
+                  },
+                  "startOffset": 235,
+                  "endOffset": 252
+                },
+                "children": [
+                  {
+                    "id": "program/function_declaration:0/return_statement:0/call_expression:0/argument:0",
+                    "type": "identifier",
+                    "role": "argument",
+                    "speechSummary": "argumento: taxaBase",
+                    "rawCode": "taxaBase",
+                    "range": {
+                      "start": {
+                        "line": 8,
+                        "column": 17
+                      },
+                      "end": {
+                        "line": 8,
+                        "column": 25
+                      },
+                      "startOffset": 243,
+                      "endOffset": 251
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

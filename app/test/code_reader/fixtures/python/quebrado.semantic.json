@@ -1,0 +1,149 @@
+{
+  "version": "1.0",
+  "language": "python",
+  "parser": {
+    "name": "tree-sitter",
+    "grammar": "tree-sitter-python"
+  },
+  "locale": "pt-BR",
+  "mode": "structural",
+  "hasErrors": true,
+  "root": {
+    "id": "module",
+    "type": "module",
+    "speechSummary": "módulo, 1 instrução",
+    "rawCode": "def soma(a, b:\n    if a > b\n        return a\n",
+    "range": {
+      "start": {
+        "line": 0,
+        "column": 0
+      },
+      "end": {
+        "line": 3,
+        "column": 0
+      },
+      "startOffset": 0,
+      "endOffset": 45
+    },
+    "children": [
+      {
+        "id": "module/ERROR:0",
+        "type": "ERROR",
+        "speechSummary": "trecho com erro de sintaxe: def soma abre parêntese a vírgula b dois pontos",
+        "rawCode": "def soma(a, b:\n    if a > b\n        return a",
+        "range": {
+          "start": {
+            "line": 0,
+            "column": 0
+          },
+          "end": {
+            "line": 2,
+            "column": 16
+          },
+          "startOffset": 0,
+          "endOffset": 44
+        },
+        "children": [
+          {
+            "id": "module/ERROR:0/identifier:0",
+            "type": "identifier",
+            "speechSummary": "soma",
+            "rawCode": "soma",
+            "range": {
+              "start": {
+                "line": 0,
+                "column": 4
+              },
+              "end": {
+                "line": 0,
+                "column": 8
+              },
+              "startOffset": 4,
+              "endOffset": 8
+            },
+            "children": []
+          },
+          {
+            "id": "module/ERROR:0/identifier:1",
+            "type": "identifier",
+            "speechSummary": "a",
+            "rawCode": "a",
+            "range": {
+              "start": {
+                "line": 0,
+                "column": 9
+              },
+              "end": {
+                "line": 0,
+                "column": 10
+              },
+              "startOffset": 9,
+              "endOffset": 10
+            },
+            "children": []
+          },
+          {
+            "id": "module/ERROR:0/typed_parameter:0",
+            "type": "typed_parameter",
+            "speechSummary": "parâmetro b do tipo a > b",
+            "rawCode": "b:\n    if a > b",
+            "range": {
+              "start": {
+                "line": 0,
+                "column": 12
+              },
+              "end": {
+                "line": 1,
+                "column": 12
+              },
+              "startOffset": 12,
+              "endOffset": 27
+            },
+            "children": []
+          },
+          {
+            "id": "module/ERROR:0/identifier:2",
+            "type": "identifier",
+            "speechSummary": "return",
+            "rawCode": "return",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 8
+              },
+              "end": {
+                "line": 2,
+                "column": 14
+              },
+              "startOffset": 36,
+              "endOffset": 42
+            },
+            "children": []
+          },
+          {
+            "id": "module/ERROR:0/identifier:3",
+            "type": "identifier",
+            "speechSummary": "a",
+            "rawCode": "a",
+            "range": {
+              "start": {
+                "line": 2,
+                "column": 15
+              },
+              "end": {
+                "line": 2,
+                "column": 16
+              },
+              "startOffset": 43,
+              "endOffset": 44
+            },
+            "children": []
+          }
+        ],
+        "flags": {
+          "error": true
+        }
+      }
+    ]
+  }
+}
