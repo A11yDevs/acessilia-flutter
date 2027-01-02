@@ -352,15 +352,15 @@ extension _RfwScreenSubmitActions on _RfwScreenPageState {
   /// sua conta", como se o login não tivesse acontecido. Sair e
   /// voltar ao início continuam existindo como ações explícitas
   /// do próprio painel.
-  Future<void> _navigateToDashboard({
-    required String userName,
-    required String role,
-  }) async {
+  ///
+  /// O servidor identifica a pessoa pelo Bearer da sessão. Nome e
+  /// perfil não vão na URL: ela aparece nos logs do servidor e de
+  /// qualquer proxy no caminho.
+  Future<void> _navigateToDashboard() async {
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => RfwScreenPage(
           screenId: 'dashboard',
-          queryParams: <String, String>{'userName': userName, 'role': role},
           repository: widget.repository,
           apiService: widget.apiService,
           preferences: _preferences,

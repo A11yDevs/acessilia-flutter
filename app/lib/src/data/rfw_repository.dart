@@ -198,11 +198,12 @@ class RfwRepository {
     _httpClient.close();
   }
 
-  /// Logout de verdade no cliente: apaga o cache de TODAS as telas SDUI
-  /// (que podem conter dados do usuário) e a sessão salva (token/userId).
-  /// As preferências de acessibilidade locais NÃO são apagadas: elas valem
-  /// também antes do login e precisam sobreviver ao sair.
-  Future<void> clearCachedScreensAndSession() async {
+  /// Apaga o cache de TODAS as telas SDUI, sem mexer na sessão.
+  ///
+  /// O login também chama: a chave do painel é a mesma para qualquer
+  /// usuário, e a cópia de quem usou o aparelho antes não pode
+  /// aparecer se a primeira carga do painel falhar.
+  Future<void> clearCachedScreens() async {
     try {
       final prefs = await _prefsProvider();
       final cacheKeys = prefs
@@ -212,6 +213,19 @@ class RfwRepository {
       for (final key in cacheKeys) {
         await prefs.remove(key);
       }
+    } catch (_) {
+      // Sem acesso às preferências: nada a limpar por aqui.
+    }
+  }
+
+  /// Logout de verdade no cliente: apaga o cache de TODAS as telas SDUI
+  /// (que podem conter dados do usuário) e a sessão salva (token/userId).
+  /// As preferências de acessibilidade locais NÃO são apagadas: elas valem
+  /// também antes do login e precisam sobreviver ao sair.
+  Future<void> clearCachedScreensAndSession() async {
+    await clearCachedScreens();
+    try {
+      final prefs = await _prefsProvider();
       await prefs.remove(ApiService.tokenPrefsKey);
       await prefs.remove('acessilia_user_id');
     } catch (_) {
