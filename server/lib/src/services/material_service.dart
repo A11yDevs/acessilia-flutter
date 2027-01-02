@@ -341,19 +341,24 @@ class MaterialUploadService {
     try {
       await for (final chunk in data.part) {
         size += chunk.length;
-        if (size > _config.maxBytes) {
-          throw UploadError(
-            413,
-            'Arquivo excede o limite de '
-            '${(_config.maxBytes / (1024 * 1024)).toStringAsFixed(0)} MB',
-          );
-        }
+        // Passou do teto: nada mais é gravado, mas o resto é lido até
+        // o fim. Parar no meio fecha a conexão com o cliente ainda
+        // enviando, e ele vê um erro de rede em vez do 413. O teto da
+        // rota já limita quanto se lê aqui.
+        if (size > _config.maxBytes) continue;
         if (head.length < 16) {
           head.addAll(chunk.take(16 - head.length));
         }
         if (!hasNul && chunk.contains(0)) hasNul = true;
         hashInput.add(chunk);
         sink.add(chunk);
+      }
+      if (size > _config.maxBytes) {
+        throw UploadError(
+          413,
+          'Arquivo excede o limite de '
+          '${(_config.maxBytes / (1024 * 1024)).toStringAsFixed(0)} MB',
+        );
       }
       await sink.flush();
       await sink.close();

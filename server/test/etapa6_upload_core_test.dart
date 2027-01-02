@@ -252,6 +252,28 @@ void main() {
           : <File>[];
       expect(leftovers, isEmpty, reason: 'órfãos: $leftovers');
     });
+
+    // Bem maior que os buffers do socket: se o servidor responder sem
+    // ler o resto, o cliente recebe conexão encerrada em vez do 413.
+    test('arquivo muito acima do teto: o cliente recebe o 413', () async {
+      final h = await _Harness.start(fileLimit: 1024 * 1024);
+      addTearDown(h.close);
+      for (final chunked in [false, true]) {
+        final res = await h.upload(
+          _pdfBytes(8 * 1024 * 1024),
+          filename: 'grande.pdf',
+          chunked: chunked,
+        );
+        expect(res.status, 413, reason: res.body);
+        expect(res.body, contains('excede o limite'));
+      }
+      expect(h.db.select('SELECT COUNT(*) AS c FROM materials').first['c'], 0);
+      final leftovers = h.uploadDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .toList();
+      expect(leftovers, isEmpty, reason: 'órfãos: $leftovers');
+    });
   });
 
   group('dispatch assíncrono e cancelamento', () {
@@ -855,11 +877,38 @@ class _Harness {
     return harness;
   }
 
+  /// O envio ao Core segue em segundo plano depois do 202. Espera ele
+  /// terminar antes de fechar o banco e apagar a pasta: o Windows não
+  /// apaga arquivo aberto.
   Future<void> close() async {
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (_hasActiveJob && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     _client.close(force: true);
     await server.close(force: true);
     database.close();
-    if (uploadDir.existsSync()) uploadDir.deleteSync(recursive: true);
+    await _deleteUploadDir();
+  }
+
+  bool get _hasActiveJob => db
+      .select(
+        'SELECT 1 FROM processing_jobs '
+        "WHERE status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED') LIMIT 1",
+      )
+      .isNotEmpty;
+
+  /// Antivírus e indexador do Windows também seguram o arquivo por um
+  /// instante; tenta de novo antes de desistir.
+  Future<void> _deleteUploadDir() async {
+    for (var attempt = 1; uploadDir.existsSync(); attempt++) {
+      try {
+        uploadDir.deleteSync(recursive: true);
+      } on FileSystemException {
+        if (attempt == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   }
 
   Future<void> until(bool Function() condition) async {
